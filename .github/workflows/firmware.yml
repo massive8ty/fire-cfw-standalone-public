@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -28,9 +28,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y make gcc-arm-none-eabi libnewlib-arm-none-eabi
 
-      - name: Fetch TinyUSB and its STM32/CMSIS submodules
+      - name: Fetch TinyUSB and required CMSIS dependencies
         run: |
-          git clone --depth 1 --recurse-submodules https://github.com/hathach/tinyusb.git deps/tinyusb
+          set -eux
+          mkdir -p deps
+          git clone --depth 1 https://github.com/hathach/tinyusb.git deps/tinyusb
+          git clone https://github.com/STMicroelectronics/cmsis_device_f4.git deps/tinyusb/hw/mcu/st/cmsis_device_f4
+          git -C deps/tinyusb/hw/mcu/st/cmsis_device_f4 checkout 3c77349ce04c8af401454cc51f85ea9a50e34fc1
+          git clone https://github.com/ARM-software/CMSIS_5.git deps/tinyusb/lib/CMSIS_5
+          git -C deps/tinyusb/lib/CMSIS_5 checkout 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
           test -f deps/tinyusb/src/tusb.h
           test -f deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include/stm32f4xx.h
           test -f deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include/core_cm4.h
