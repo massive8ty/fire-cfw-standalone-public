@@ -681,6 +681,7 @@ static int armed_track = -1;
 static int arm_row_gesture = -1;
 static int held_mute_track = -1;
 static bool held_mute_used;
+static bool held_mute_pending;
 static uint32_t held_mute_ms;
 static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
@@ -3672,7 +3673,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (!down) {
                 if (i >= 0 && held_mute_track == vtrack(i)) {
                     if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
-                    held_mute_track = -1; held_mute_used = false;
+                    if (held_mute_pending && !held_mute_used) mute_flip(held_mute_track);
+                    held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
                 }
                 /* a track held during a solo: back out when let go */
@@ -3693,7 +3695,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
             else if (sv & b) solo_to(sv & ~b);      /* a soloed track tapped: it leaves the solo */
             else if (sv) mom_v |= b;                /* a solo on: heard while held (at once, whatever the timing) */
-            else mute_flip(t);
+            else { held_mute_pending = true; }       /* defer plain mute until release so hold + GRID can claim the gesture */
             dirty = true;
             continue;
         }
@@ -4017,7 +4019,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
-            if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+            if (mode == MODE_STEP && held_row >= 0 && row_clear_ok()) {
+                track_length_step(held_row_t, idx == IN_GRID_R ? 1 : -1);
+                held_row_turned = true;
+            } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
                 track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
             } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
@@ -4084,7 +4089,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;
-            if (!is_cc(held_row_t)) trk_level_set(held_row_t, trk_level(held_row_t) + d);
+            if (!is_cc(held_row_t)) {
+                undo_begin(CURPAT, false);
+                if (steps_rotate_track(CURPAT, held_row_t, d)) { edited_pattern(CURPAT); dirty = true; }
+            }
         }
         else if (fire_held(IN_SHIFT)) {             /* SHIFT + SELECT: tempo (with ALT: x10) */
             int b = BPM + d * (fire_held(IN_ALT) ? 10 : 1);
