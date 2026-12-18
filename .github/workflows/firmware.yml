@@ -1,0 +1,61 @@
+name: Firmware build
+
+on:
+  push:
+    branches:
+      - main
+      - feature/step-row-modifiers
+    tags:
+      - "v0.5"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build FLAME firmware
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out firmware source
+        uses: actions/checkout@v4
+
+      - name: Install ARM embedded toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y make gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Fetch TinyUSB and its STM32/CMSIS submodules
+        run: |
+          git clone --depth 1 --recurse-submodules https://github.com/hathach/tinyusb.git deps/tinyusb
+          test -f deps/tinyusb/src/tusb.h
+          test -f deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include/stm32f4xx.h
+          test -f deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include/core_cm4.h
+
+      - name: Compile firmware
+        run: make -C fw/fireseq DEPS="$GITHUB_WORKSPACE/deps/tinyusb" clean all
+
+      - name: Verify firmware image
+        run: |
+          test "$(stat -c%s fw/fireseq/fireseq.bin)" -eq 98304
+          tail -c 16 fw/fireseq/fireseq.bin | grep -q EndOfFlashToken
+          sha256sum fw/fireseq/fireseq.bin
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flame-firmware-${{ github.ref_name }}
+          path: fw/fireseq/fireseq.bin
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub release asset
+        if: startsWith(github.ref, 'refs/tags/v0.5')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: FLAME v0.5
+          generate_release_notes: true
+          files: fw/fireseq/fireseq.bin
