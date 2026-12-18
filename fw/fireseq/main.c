@@ -677,6 +677,11 @@ static int grid_sel;                                /* DRUM mode: grid being edi
 static uint8_t m_cur[MTRACKS] = {60, 60, 60, 60, 60, 60, 60, 60};   /* the note a newly lit melodic step gets */
 static uint32_t flash_ms[TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
+static int armed_track = -1;
+static int arm_row_gesture = -1;
+static int held_mute_track = -1;
+static bool held_mute_used;
+static uint32_t held_mute_ms;
 static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 32
@@ -1660,6 +1665,21 @@ static void paint_chord(void)
 static int cg_cur = 1;                              /* the choke group ALT + pads edit (1-8), RAM */
 static const uint8_t CG_RGB[8][3] = {{7, 3, 0}, {0, 7, 3}, {3, 3, 7}, {7, 0, 5}, {6, 7, 0}, {0, 5, 7}, {7, 2, 2}, {4, 2, 7}};
 static bool in_chain(int p) { for (int k = 0; k < chain_n; k++) if (chain[k] == p) return true; return false; }
+static void track_length_step(int t, int dir)
+{
+    if (t < 0 || t >= TRACKS || !dir) return;
+    int old = tlen(CURPAT, t), next;
+    if (old % 16) next = dir > 0 ? ((old / 16) + 1) * 16 : (old / 16) * 16;
+    else next = old + (dir > 0 ? 16 : -16);
+    if (next < 16) next = 16;
+    if (next > MAXSTEPS) next = MAXSTEPS;
+    if (next == old) return;
+    undo_begin(CURPAT, false);
+    steps_len[CURPAT][t] = (uint8_t)next;
+    edited_pattern(CURPAT);
+    dirty = true;
+}
+
 static void paint_mute(void)
 {
     bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT);
@@ -1677,7 +1697,8 @@ static void paint_mute(void)
                 int k = steps_track_empty(t) ? 0 : muted(t) ? 1 : (solo_v >> t & 1) ? 7 : 4;
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
                 else { if (pend && blink) k = k > 1 ? 1 : 4; R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7; }
-                if (mute_bit(t) && !k) R = 1;               /* an empty track that is muted: a faint red */
+                if (mute_bit(t) && !k) R = 1;
+                if (armed_track == t) { R = blink ? 7 : 1; Gn = blink ? 7 : 1; B = blink ? 7 : 1; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
                 else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;   /* next: blinks white */
@@ -1800,9 +1821,9 @@ static void paint_trkvol(void)
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (muted(t) ? 0 : 3));
+        led_set(LED_ROW_G[r], armed_track == t ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], 0);
+        led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
     }
 }
 
@@ -1868,7 +1889,8 @@ static void __attribute__((noinline)) paint(void)
     else if (song_edit) paint_song_editor();
     else if (trkvol) paint_trkvol();
     else {
-    uint32_t last = gstep ? gstep - 1 : 0;          /* the step that most recently played */
+    uint32_t last = gstep ? gstep - 1 : 0;
+    bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
         int len = tlen(CURPAT, t), head = track_pos(t, roll_g(t, last));   /* (a rolling track: its loop position) */
@@ -2965,6 +2987,15 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 {
     if (!rec_arm || !vel || note > 127 || ch0 > 15) return;
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
+    if (armed_track >= 0 && armed_track < TRACKS) {
+        int t = armed_track;
+        set_tchan(t, (uint8_t)(ch0 + 1));
+        if (!is_mel(t)) set_tnote(t, note);
+        edited_global();
+        record_step(t, note, lv, vel, now, is_mel(t) ? REC_KEY_MIDI(ch0, note) : 0);
+        dirty = true;
+        return;
+    }
     uint8_t c = (uint8_t)(ch0 + 1);
     int t = drum_track_for(note, c);
     if (t < 0 && tchan(kb_track()) == c) t = kb_track();
@@ -3636,9 +3667,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (down) trk_level_set(vtrack(view_top + pad / 16), ctl_trk_pad_level(pad % 16));
             continue;
         }
-        if (pad >= 0 && mode == MODE_MUTE) {        /* v0.41 MUTE mode (see paint_mute) */
+        if (pad >= 0 && mode == MODE_MUTE) {
             int r = pad / 16, c = pad % 16, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
-            if (!down) {                            /* a track held during a solo: back out when let go */
+            if (!down) {
+                if (i >= 0 && held_mute_track == vtrack(i)) {
+                    if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
+                    held_mute_track = -1; held_mute_used = false;
+                    continue;
+                }
+                /* a track held during a solo: back out when let go */
                 if (i >= 0 && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
                 continue;
             }
@@ -3649,6 +3686,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (i < 0) continue;
             int t = vtrack(i);
+            if (fire_held(IN_REC)) { armed_track = t; held_mute_track = t; held_mute_used = true; edited_global(); dirty = true; continue; }
+            held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             uint32_t sv = solo_next(), b = 1u << t;
             if (fire_held(IN_ALT)) { mgrp_set(G.mgrp, i, mgrp_get(G.mgrp, i) == cg_cur ? 0 : cg_cur); edited_global(); }   /* choke group in / out */
             else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
@@ -3881,6 +3920,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
+        if (row >= 0 && mode == MODE_STEP && fire_held(IN_REC)) {
+            if (down) { armed_track = vtrack(view_top + row); arm_row_gesture = row; held_row = row; held_row_t = armed_track; held_row_turned = true; edited_global(); }
+            else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
+            dirty = true;
+            continue;
+        }
         if (row >= 0) {                             /* hold = track settings, tap = mute; rows can be pressed together */
             int turned = held_row_turned;
             if (down) {
@@ -3972,7 +4017,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
-            if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
+            if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+                held_mute_used = true;
+                track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
+            } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
                 int s1 = idx == IN_GRID_R ? 1 : -1;
                 if (cpick) kbd_oct_step(cpick - 1, s1); else ch_oct_step(s1);
                 touched_global();
@@ -3994,6 +4042,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_PAT_UP:
         case IN_PAT_DN:
+            if (mode == MODE_STEP && row_clear_ok() && held_row_t >= 0 && !is_mel(held_row_t) && held_row_t < TRACKS) {
+                int n = (int)tnote(held_row_t) + (idx == IN_PAT_UP ? 1 : -1);
+                if (n < 1) n = 1;
+                if (n > 127) n = 127;
+                if (n != tnote(held_row_t)) { set_tnote(held_row_t, (uint8_t)n); edited_global(); }
+                held_row_turned = true; dirty = true; break;
+            }
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN: scroll tracks a page */
                 scroll_tracks(idx == IN_PAT_UP ? -VIEW_ROWS : VIEW_ROWS);
                 break;
