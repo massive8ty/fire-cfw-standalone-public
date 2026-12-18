@@ -3923,7 +3923,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (row >= 0 && mode == MODE_STEP && fire_held(IN_REC)) {
+        if (row >= 0 && mode == MODE_STEP && (fire_held(IN_REC) || arm_row_gesture == row)) {
             if (down) { armed_track = vtrack(view_top + row); arm_row_gesture = row; held_row = row; held_row_t = armed_track; held_row_turned = true; }
             else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
             dirty = true;
