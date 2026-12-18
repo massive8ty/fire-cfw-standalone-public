@@ -154,6 +154,30 @@ bool steps_write(int p, int t, int s, const step_t *v)
     return true;
 }
 
+/* Rotate a track's complete step records inside its current pattern. Read the full track first, then
+   clear it before writing so the sparse pool never needs temporary extra capacity. */
+bool steps_rotate_track(int p, int t, int delta)
+{
+    if (p < 0 || p >= ST_PATTERNS || t < 0 || t >= ST_TRACKS) return false;
+    int n = steps_len[p][t] ? steps_len[p][t] : 16;
+    if (n < 1 || n > ST_MAXSTEPS) return false;
+    step_t v[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
+    for (int s = 0; s < n; s++) have[s] = steps_read(p, t, s, &v[s]);
+    delta %= n;
+    if (delta < 0) delta += n;
+    if (!delta) return true;
+    for (int s = 0; s < n; s++) if (have[s]) {
+        step_t z = {0};
+        if (!steps_write(p, t, s, &z)) return false;
+    }
+    for (int s = 0; s < n; s++) if (have[s]) {
+        int d = (s + delta) % n;
+        if (!steps_write(p, t, d, &v[s])) return false;
+    }
+    return true;
+}
+
 uint8_t steps_get(int p, int t, int s) { step_t v; steps_read(p, t, s, &v); return v.b; }
 uint8_t steps_note(int p, int t, int s) { step_t v; steps_read(p, t, s, &v); return mel(t) ? v.note : 0; }
 
