@@ -53,7 +53,7 @@ jobs:
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: flame-firmware-${{ github.ref_name }}
+          name: flame-firmware-run-${{ github.run_number }}
           path: fw/fireseq/fireseq.bin
           if-no-files-found: error
           retention-days: 30
