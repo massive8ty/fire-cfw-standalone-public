@@ -1822,9 +1822,9 @@ static void paint_trkvol(void)
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], armed_track == t ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
+        led_set(LED_ROW_G[r], held_row == r ? 7 : (muted(t) ? 0 : 3));
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
+        led_set(LED_ROWSIDE_G[r], 0);
     }
 }
 
@@ -1892,6 +1892,7 @@ static void __attribute__((noinline)) paint(void)
     else {
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
+    bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
         int len = tlen(CURPAT, t), head = track_pos(t, roll_g(t, last));   /* (a rolling track: its loop position) */
@@ -1924,9 +1925,9 @@ static void __attribute__((noinline)) paint(void)
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (muted(t) ? 0 : 3));
+        led_set(LED_ROW_G[r], armed_track == t ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], 0);
+        led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
     }
     }
     led_set(LED_PATSONG_G, G.song_on ? 7 : 0);       /* song mode */
