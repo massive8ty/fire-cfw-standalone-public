@@ -577,7 +577,7 @@ static int clock_k = 6;
 static bool ext_clock, ext_playing;
 static uint32_t ext_last_ms, ext_ticks;
 static char status_line[22] = "";
-/* v0.37d: a BRIEF message ("DAW off", "paint off") clears itself after BRIEF_MS, unless another message replaced it.
+/* v0.37d: a BRIEF message ("DAW off") clears itself after BRIEF_MS, unless another message replaced it.
    Every other message still stays until replaced (warnings like FULL / save first must not vanish). the owner 2026-11-13:
    "DAW off" stayed for good and hid UNIVERSAL's page name, so the header read "Univ DAW off". */
 #define BRIEF_MS 2000u
@@ -3309,7 +3309,7 @@ static void hostm_say(void)                         /* 21 <0|1>: the state now (
 static void hostm_enter(void)
 {
     if (hostm) return;
-    if (dawm) { hostm_say(); return; }    /* v0.37 / v0.38b: never over PAINT or DAW mode (the ORC hears "off"; under
+    if (dawm) { hostm_say(); return; }    /* never over DAW mode (the ORC hears "off"; under
                                                        DAW mode a touched fader would stay touched in the DAW all along) */
     if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
     menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
@@ -4750,7 +4750,7 @@ static bool compact_all(void)
     for (int p = 0; p < UNI_PAGES; p++) uni_touch(p);
     bool ok = r == CP_OK;
     if (ok) for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
-    if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* (paintings + crash from RAM) */
+    if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* crash record from RAM */
     if (ok && uni_dirty()) save_soon();             /* v0.31: page edits still waiting are saved after it */
     return ok;
 }
