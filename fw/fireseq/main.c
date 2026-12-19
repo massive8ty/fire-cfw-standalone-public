@@ -677,6 +677,7 @@ static uint32_t held_mute_ms;
 static int mute_copy_track_src = -1, mute_copy_pat_src = -1, mute_pat_pending = -1; /* MUTE copy source / deferred pattern tap */
 static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
+static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
 static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
@@ -3497,9 +3498,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             int r = pad / 16, c = pad % 16, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
             if (!down) {
                 if (p >= 0 && mute_pat_pending == p) {
-                    if (ctl_held_long(mute_copy_pat_ms, ms_ticks)) mute_copy_pat_src = p;
-                    else launch(p, mute_pat_action);
-                    mute_pat_pending = -1; mute_copy_pat_ms = 0; dirty = true; continue;
+                    if (!mute_pat_recolour_used) {
+                        if (ctl_held_long(mute_copy_pat_ms, ms_ticks)) mute_copy_pat_src = p;
+                        else launch(p, mute_pat_action);
+                    }
+                    mute_pat_pending = -1; mute_copy_pat_ms = 0; mute_pat_recolour_used = false; dirty = true; continue;
                 }
                 if (i >= 0 && held_mute_track == vtrack(i)) {
                     if (ctl_held_long(held_mute_ms, ms_ticks)) {
@@ -3545,7 +3548,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
                 bool ch = fire_held(IN_PATSONG);
                 if (ch) ps_used = true;
-                mute_pat_pending = p; mute_copy_pat_ms = ms_ticks;
+                mute_pat_pending = p; mute_copy_pat_ms = ms_ticks; mute_pat_recolour_used = false;
                 mute_pat_action = (uint8_t)(ch ? 1 : fire_held(IN_ALT) ? 2 : 0);
                 continue;
             }
@@ -4041,6 +4044,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         int v = fire_knob_take(k);
         if (!v) continue;
         if (menu_on) continue;                      /* the menu uses SELECT only */
+        if (mode == MODE_MUTE && k == 0 && mute_pat_pending >= 0 && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
+            pat_recolour(mute_pat_pending, v);
+            mute_pat_recolour_used = true;
+            continue;
+        }
         if (picker_on()) {                          /* picker: knob 1 = the picked pattern's colour */
             if (k == 0) { pat_recolour(picker_sel, v); picker_used = true; }
             continue;
