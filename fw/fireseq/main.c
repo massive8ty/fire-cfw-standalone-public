@@ -1471,7 +1471,7 @@ static void start(uint32_t now)
         if (song_active()) song_bar = play_start_page;
         skip_first_bar_transition = true;
     }
-    first_step_pending = true;
+    first_step_pending = (gstep == 0 || skip_first_bar_transition);
     playing = true;
     step_start_us = now;
     grid_us = now;
