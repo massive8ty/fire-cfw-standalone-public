@@ -41,6 +41,11 @@ jobs:
           test -f deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include/stm32f4xx.h
           test -f deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include/core_cm4.h
 
+      - name: Run host step-storage tests
+        run: |
+          gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/flame-steps-test
+          /tmp/flame-steps-test
+
       - name: Compile firmware
         run: make -C fw/fireseq DEPS="$GITHUB_WORKSPACE/deps/tinyusb" clean all
 
