@@ -146,7 +146,7 @@ int main(void)
         memset(ref[0][2], 0, sizeof ref[0][2]);
         ref[0][2][1] = norm(2, d0); ref[0][2][4] = norm(2, d3); ref[0][2][0] = norm(2, d7); ref[0][2][12] = norm(2, dh);
         memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
-        ref[0][ST_MEL_FIRST][2] = norm(ST_MEL_FIRST, m1); ref[0][ST_MEL_FIRST][7] = norm(ST_MEL_FIRST, m6);
+        ref[0][ST_MEL_FIRST][0] = norm(ST_MEL_FIRST, m1); ref[0][ST_MEL_FIRST][5] = norm(ST_MEL_FIRST, m6);
         CHECK(okrot && agree(), "track rotation preserves every drum/melodic field, wraps within length, and leaves hidden steps in place");
         CHECK(steps_rotate_track(0, 2, -1) && steps_rotate_track(0, ST_MEL_FIRST, 1), "inverse rotations succeed");
         memset(ref[0][2], 0, sizeof ref[0][2]);
