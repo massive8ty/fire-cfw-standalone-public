@@ -35,8 +35,6 @@ int compact_run(const compact_t *c, uint32_t *kept)
         if (c->pat_keep(p)) ok = store2_append_src(CP_KIND_PAT + p, c->pat_len(p), c->pat_reader, &c->pat_ids[p]);
     for (int p = 0; ok && p < UNI_PAGES; p++)
         if (len[p]) ok = store2_append_src(CP_KIND_UNI + p, len[p], page_reader, &ps[p]);
-    for (int s = 0; ok && c->paint && s < CP_PAINTS; s++)   /* v0.37 the paintings, from their RAM copies */
-        if (c->paint_has >> s & 1) ok = store2_append(CP_KIND_PAINT + s, c->paint + s * CP_PAINT_LEN, CP_PAINT_LEN);
     if (ok && c->crash) ok = store2_append(CP_KIND_CRASH, c->crash, CP_CRASH_LEN);   /* v0.39 the last crash, from RAM */
     return ok ? CP_OK : CP_FAIL;
 }
