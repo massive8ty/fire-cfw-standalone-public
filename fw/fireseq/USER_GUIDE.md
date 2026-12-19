@@ -21,7 +21,7 @@ This guide includes unreleased STEP edits built on **v0.49c** (2026-12-14, GitHu
 and with **BROWSER > Quantize off** (the first row) it also starts where you played it (drums too); see "Recording
 what you play". UNIVERSAL (GitHub issue 5): **relative knobs**, **SELECT** and the **mute buttons** can be set up,
 and a page change shows the page big) on **v0.48** (2026-12-03: CHORD = **4 one-row keyboards** again; **ALT + tap** a keyboard or a chord pad picks it and it **stays picked** after ALT is let go (pads dimmed): **SELECT = its channel**, **GRID = its octave**, **push SELECT = done**; CHORD's mute buttons do nothing; **SHIFT + DRUM = tap tempo** (DRUM again does nothing for now); DRUM's ALT + tap a group works the same way (SELECT or knob 1 = its channel, knob 2 = pad 1's note, push SELECT = done); the launcher's chain reminder says PAT/SONG) on **v0.47** (2026-12-02: **hold STEP + SELECT**: turn = 4 tracks a click, push = jump T1 <-> M1; **STEP's knob banks = track bookmarks** (T1 / T5 / M1 / M5 to start); the STEP faders now flip when STEP is let go) on **v0.46** (2026-12-01: **8 songs** (the song editor's bottom pads 9-16); CHORD's mute buttons pick what SELECT / GRID change: 1 everything, 2 the chords, 3 keyboard 1, 4 keyboard 2; the two keyboards default to their own tracks (the chords, keyboard 1 and keyboard 2 = three places); the CHORD screen's channel no longer runs off the edge; the row buttons are called **mute buttons**, the Fire's own name) on **v0.45** (2026-12-01: **PATTERN/SONG = the launcher page + songs** (song mode back; tap tempo / info / mapping off it); **DRUM again / SHIFT + DRUM = tap tempo**; **8 drum groups** (GRID pages); **accent mode** = SHIFT + STEP; NOTE / CHORD: **SELECT = the channel**; CHORD: **2 two-row keyboards**; the triad row follows the scale) on **v0.44** (2026-12-01: **CHORD mode rebuilt**: a piano for the key (SHIFT = scales), octave and inversion pads, 8 slots, the triads; 4 scale keyboards on the right. The hold-NOTE key page and NOTE's layout choices are gone: NOTE = the bass layout from the key's root) on **v0.43** (2026-12-01: **4-note chords**: a melodic step, a recorded chord and a chord slot hold up to 4 notes; the step chord knob's sevenths keep their 5th) + MUTE mode's mute buttons without SHIFT (1 = clear, 2 = mute all, each again = back) and the playing pattern white; on **v0.42** (2026-12-01: **PATTERN/SONG = tap tempo** (its light = the beat), hold it on a pad / knob = what it sends + edit a knob's mapping, SHIFT + it = latched; **pad velocity** (BROWSER > Playing, or a knob); **song mode removed** (MUTE mode's chains instead)) on **v0.41** (2026-12-01: **MUTE mode redesigned**: tracks left with solo / hold / choke groups, a pattern launcher right with chains; undo / redo messages go by themselves) on **v0.40f** (2026-12-01: **hold a mute button + ALT = clear that track** in this pattern, ALT blinks while you hold it; see "Tracks") on **v0.40e** (2026-12-01: NOTE's pads start on the key's root in chromatic too, scale mode's default = rows an octave apart (Sequential), SHIFT + GRID = the root a semitone; "slot N cleared" goes by itself; 6.5 KB of flash freed for the next chord work, nothing else changes) on **v0.40d** (2026-11-30: the key page's layout = the Launchpad X's Note settings, chromatic / scale + an overlap each; a clearer MUTE screen) on **v0.40** (2026-11-30: new second views: **NOTE twice = CHORD mode**, **DRUM twice = MUTE mode**, **PERFORM twice = UNIVERSAL** (three times = the DAW page); **hold NOTE = the key and scale** (Launchpad X style), **SOLO** (SHIFT + a mute button), each step's own **velocity** (hold a step + SELECT); the MPC remote is gone, see "MUTE mode") on **v0.39g** (the FL Studio / FLAME start-up choice fixed) on **v0.39f** (2026-11-30: **FL Studio mode**, the Fire as FL Studio's own Fire, see below) on **v0.39s** (2026-11-30: about 14 KB of the Fire's RAM freed, nothing you play changes; the step memory grew from 20 to 24 KB) on **v0.39m** (2026-11-30: REC records notes from outside, see "MIDI" below) on **v0.39** (2026-11: **FLAME** with two USB ports (v0.36), **DAW mode** = Mackie Control / HUI on its
-own port (v0.36), **PAINT mode** (v0.37), **BROWSER > About** with the version and the crash on record (v0.35), one
+own port (v0.36), **PAINT mode** (v0.37, later removed), **BROWSER > About** with the version and the crash on record (v0.35), one
 second view per mode button (v0.38: STEP x2 track levels, NOTE x2 UNIVERSAL, DRUM x2 the MPC remote, PERFORM x2 the
 DAW page). **Removed in v0.36** to make room for DAW mode: the Pi VU bars and the ORC pads page; the light shows went
 in v0.31r). Older history: **v0.29** (2026-10-24: **32 tracks** (T17-T24 added), **CC tracks**, **undo / redo**, the **roller / looper**; sections marked v0.29 below). **v0.21** (2026-10-14 night: ORC surface pads talk to the ORC by SysEx `0C`, no MIDI channel). **v0.20** (2026-10-14: knob banks on KNOB MODE, BROWSER menu pages Playing / Knobs / Display / Shortcuts / ORC surface, beat-mark settings). **v0.19**: ORC surface mode. **v0.18**: idle lights off by default. **v0.17** (2026-10-14: the 2026-10-13 review fixes wired in + host status 07). **v0.15** (2026-10-13; lights, menu, screens, PI VU and the heat looks were played and liked by the owner the same evening; the crash recorder came the same night). ("v0.16" is skipped: that name went to the parked HOST-mode firmware on branch `host-mode`.) v0.14 was (2026-10-07). Played and confirmed by the owner up to v0.11 ("This is awesome");
@@ -655,21 +655,6 @@ touch them. The slowest blink, on the very dimmest step only, is 95 times a seco
 tenth the size of the normal ones, so host mode's colours get about 200 brightness steps instead of 22 (`25`, below,
 sets the short slot's share). The sequencer's own lights are unchanged.
 
-## PAINT mode (v0.37): paint the pads
-
-A very simple paint box, for kids and for art. **BROWSER > Paint** to start (no computer needed); **SHIFT + BROWSER**
-goes back to the sequencer, which keeps playing underneath the whole time.
-
-- **Tap a pad** to paint it the picked colour. Tap it again (same colour) to wipe it back to black.
-- **Hold SHIFT** and the pads show the palette: 16 colours as big 2 x 2 blocks, red at the top left, the eraser (dim
-  grey) at the bottom right. The picked one is the brightest. Tap a block to pick it, let go of SHIFT and paint.
-- **The four mute buttons are four saved paintings.** Tap one to load it; **hold one for a second** to save the
-  canvas into it. A saved slot's button is lit green, an empty one dim. The screen says what happened.
-- **SHIFT + STOP** clears the canvas (saved paintings are not touched).
-
-The canvas stays until the Fire loses power; saved paintings are kept in flash (32 bytes each, save kinds 57-60) and
-survive the save area's clean-up. The colours go through host mode's brightness curve. The knobs do nothing here.
-
 ## UNIVERSAL mode (v0.31)
 
 **Tap PERFORM on FADERS** (so: tap PERFORM twice; v0.40, it was NOTE twice in v0.38-v0.39) for UNIVERSAL: the Fire as a
@@ -808,7 +793,7 @@ in after a power cut.
 Press **BROWSER** (it lights). **SELECT** turns to move, **pushing SELECT** opens an item to change
 (turn) and confirms; BROWSER backs out. PLAY / STOP still work.
 
-The top page, in order: **Quantize** (v0.49), **Autosave**, **Save now**, **Host mode**, **MCU/HUI/DAW**, **Paint**, **DAW protocol**,
+The top page, in order: **Quantize** (v0.49), **Autosave**, **Save now**, **Host mode**, **MCU/HUI/DAW**, **DAW protocol**,
 **Start as**, **Playing >**, **Note Map >**, **Knobs >**, **Display >**, **Memory >**, **Shortcuts >**, **About >**. Pushing SELECT on an item with
 `>` opens its page; BROWSER goes back up one page (landing on the row you came from), and closes the menu from the
 top page.
@@ -819,7 +804,6 @@ top page.
 | **Autosave** | ON / OFF (see Saving). |
 | **Host mode** | v0.49b (was ORC mode): software on port 3 takes the pads, buttons, knobs, SELECT, lights and screen as a stock Fire's; the sequencer keeps playing. SHIFT + BROWSER comes back. See "Host mode". |
 | **MCU/HUI/DAW** | v0.36: **DAW mode**, the Fire as a Mackie Control / HUI surface for a computer (see "DAW mode"). SHIFT + BROWSER comes back. |
-| **Paint** | v0.37: **PAINT mode** (see "PAINT mode"). SHIFT + BROWSER comes back. |
 | **DAW protocol** | v0.36: auto / MCU / HUI, for DAW mode. Saved. |
 | **Start as** | v0.39f: **FLAME** or **FL Studio** (see "FL Studio mode"). Changing it restarts the Fire. Saved. |
 | **Playing >** | **Tempo** (SHIFT = steps of 10), **Swing**, **Clock out** on / off: the same values SHIFT + SELECT, knob 1 and SHIFT + PLAY change. **Pad velocity** (v0.42): the velocity live pads play at (100 out of the box). **Pad release** (v0.28; off / 10 / 20 / 30 / 40 / 60 ms, default 20): how long a pad you play live (NOTE, CHORD, DRUM, UNIVERSAL) must stay up before its release counts. A pad that flickers as you land on it or roll off it no longer plays a second hit; back down sooner = the same hit. The press itself is never delayed. Raise it if hits still double, lower it for very fast repeats on one pad. |
