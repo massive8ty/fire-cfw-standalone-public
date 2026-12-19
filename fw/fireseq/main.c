@@ -2012,8 +2012,7 @@ static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_f
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
-static uint8_t pattern_knob_value(int ch, int cc, int fallback);
-static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
+remove unused prototypestatic int pattern_fader_slot(int ch, int cc, bool create, int fallback);
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
@@ -2025,12 +2024,13 @@ static int kb_chan(int c, int b, int k) { int ch = *kc_ch(c, b, k); return ch >=
 /* v0.29, once: NOTE / DRUM / MPC start as copies of the STEP banks (so nothing changes until one is edited) */
 static void kc_init_copies(void)
 {
-    if (G.kbx_init) return;
-    for (int c = 0; c < KC_N - 1; c++) {
-        G.kbx_bank[c] = G.knob_bank;
-        memcpy(G.kbx_fn[c], G.kb_fn, sizeof G.kb_fn); memcpy(G.kbx_ch[c], G.kb_ch, sizeof G.kb_ch); memcpy(G.kbx_abs[c], G.kb_abs, sizeof G.kb_abs);
+    if (!G.kbx_init) {
+        for (int c = 0; c < KC_N - 1; c++) {
+            G.kbx_bank[c] = G.knob_bank;
+            memcpy(G.kbx_fn[c], G.kb_fn, sizeof G.kb_fn); memcpy(G.kbx_ch[c], G.kb_ch, sizeof G.kb_ch); memcpy(G.kbx_abs[c], G.kb_abs, sizeof G.kb_abs);
+        }
+        G.kbx_init = 1;
     }
-    G.kbx_init = 1;
     if (!G.pat_knob_init) {
         static const uint8_t pc[2][4] = {{74,71,73,72},{75,91,93,7}};
         G.kbx_bank[KC_PATTERN - 1] = 0;
@@ -2821,11 +2821,6 @@ static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
     G.fad_ch[i] = (uint8_t)ch; G.fad_cc[i] = (uint8_t)cc;
     G.fad_col[i] = (uint8_t)(i % 16); G.fad_val[i] = (uint8_t)fallback;
     edited_global(); return i;
-}
-static uint8_t pattern_knob_value(int ch, int cc, int fallback)
-{
-    int i = pattern_fader_slot(ch, cc, false, fallback);
-    return i >= 0 ? G.fad_val[i] : (uint8_t)fallback;
 }
 static void fader_add(void)                         /* a new fader at the end: next channel, CC 7, next colour */
 {
@@ -4965,13 +4960,13 @@ static void load_state(void)
         for (int g = 0; g < 4; g++) G.grid_layout[g] = 0;   /* v0.29b: no group maps any more (MPC pads -> the remote, 16 levels -> the row button) */
         if (!G.fad_init) faders_default();          /* a save from before v0.13 */
         if (G.pat_knob_banks < 1 || G.pat_knob_banks > 4) G.pat_knob_banks = 2;
+        if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
         { int w = 0; bool removed = false; for (int i = 0; i < G.fad_n; i++) {
             if (G.fad_cc[i] == 7) { removed = true; continue; }
             if (w != i) { G.fad_cc[w] = G.fad_cc[i]; G.fad_ch[w] = G.fad_ch[i]; G.fad_col[w] = G.fad_col[i]; G.fad_val[w] = G.fad_val[i]; }
             w++;
           } if (removed) { G.fad_n = (uint8_t)w; edited_global(); } }
         G.autosave_off &= 1;
-        if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
         for (int i = 0; i < MAXFADERS; i++) {
             if (G.fad_ch[i] < 1 || G.fad_ch[i] > 16) G.fad_ch[i] = 1;
             G.fad_cc[i] &= 127; G.fad_col[i] &= 15; G.fad_val[i] &= 127;
