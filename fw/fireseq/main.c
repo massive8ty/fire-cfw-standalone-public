@@ -3518,6 +3518,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
             if (p >= 0) {
+                if (mute_pat_pending >= 0 && mute_pat_pending != p && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
+                    mute_copy_pat_src = mute_pat_pending; mute_pat_pending = -1;
+                }
                 if (mute_copy_pat_src >= 0 && mute_copy_pat_src != p) {
                     int src = mute_copy_pat_src;
                     undo_begin(p, false);
@@ -3550,6 +3553,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (i < 0) continue;
             int t = vtrack(i);
+            if (held_mute_track >= 0 && held_mute_track != t && ctl_held_long(held_mute_ms, ms_ticks)) mute_copy_track_src = held_mute_track;
             if (mute_copy_track_src >= 0 && mute_copy_track_src != t) {
                 int src = mute_copy_track_src;
                 undo_begin(CURPAT, false);
