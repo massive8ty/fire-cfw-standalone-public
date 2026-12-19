@@ -46,6 +46,12 @@ jobs:
           gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/flame-steps-test
           /tmp/flame-steps-test
 
+      - name: Run flash compaction tests
+        working-directory: fw/fireseq
+        run: |
+          gcc -O2 -Wall -fsanitize=address,undefined -I. compact_test.c compact.c store2.c steps.c uni.c -o /tmp/flame-compact-test
+          /tmp/flame-compact-test
+
       - name: Compile firmware
         run: make -C fw/fireseq DEPS="$GITHUB_WORKSPACE/deps/tinyusb" clean all
 
