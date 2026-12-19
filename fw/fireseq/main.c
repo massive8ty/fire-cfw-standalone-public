@@ -398,12 +398,13 @@ typedef struct {
     uint8_t bank_view[4];                           /* v0.47 each STEP knob bank's first track on screen + 1 (0 = T1 / T5 / M1 / M5) */
     uint8_t pat_knob_banks;                       /* PATTERN/SONG free-knob banks in use, 1-4 (default 2) */
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
+    uint8_t fader_cc7_cleaned;                    /* legacy CC7 faders removed once; later Pattern CC7 entries are retained */
 } global_t;
 
 _Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
-_Static_assert(sizeof(global_t) == 870,"global_t changed size: only APPEND fields (older saves zero-fill)");
+_Static_assert(sizeof(global_t) == 871,"global_t changed size: only APPEND fields (older saves zero-fill)");
 static global_t G;
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
@@ -4908,6 +4909,7 @@ static void set_defaults(void)
     memset(&G, 0, sizeof G);
     steps_clear_all();
     G.bpm = 120; G.swing = 50;
+    G.fader_cc7_cleaned = 1;
     faders_default();
     for (int s = 0; s < 16; s += 4) steps_set(0, 0, s, LV_NORMAL, 0);
     steps_set(0, 1, 4, LV_NORMAL, 0); steps_set(0, 1, 12, LV_NORMAL, 0);
@@ -4961,11 +4963,16 @@ static void load_state(void)
         if (!G.fad_init) faders_default();          /* a save from before v0.13 */
         if (G.pat_knob_banks < 1 || G.pat_knob_banks > 4) G.pat_knob_banks = 2;
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
-        { int w = 0; bool removed = false; for (int i = 0; i < G.fad_n; i++) {
+        if (!G.fader_cc7_cleaned) {
+          int w = 0; bool removed = false;
+          for (int i = 0; i < G.fad_n; i++) {
             if (G.fad_cc[i] == 7) { removed = true; continue; }
             if (w != i) { G.fad_cc[w] = G.fad_cc[i]; G.fad_ch[w] = G.fad_ch[i]; G.fad_col[w] = G.fad_col[i]; G.fad_val[w] = G.fad_val[i]; }
             w++;
-          } if (removed) { G.fad_n = (uint8_t)w; edited_global(); } }
+          }
+          if (removed) G.fad_n = (uint8_t)w;
+          G.fader_cc7_cleaned = 1; edited_global();
+        }
         G.autosave_off &= 1;
         for (int i = 0; i < MAXFADERS; i++) {
             if (G.fad_ch[i] < 1 || G.fad_ch[i] > 16) G.fad_ch[i] = 1;
