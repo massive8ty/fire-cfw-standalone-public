@@ -154,7 +154,7 @@ int main(void)
         memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
         ref[0][ST_MEL_FIRST][1] = norm(ST_MEL_FIRST, m1); ref[0][ST_MEL_FIRST][6] = norm(ST_MEL_FIRST, m6);
         CHECK(agree(), "inverse rotation restores the original pattern exactly");
-        steps_clear_pattern(0); memset(ref[0], 0, sizeof ref[0]); memset(refl[0], 0, sizeof refl[0]);
+        steps_clear_pattern(0); memset(steps_len[0], 0, sizeof steps_len[0]); memset(ref[0], 0, sizeof ref[0]); memset(refl[0], 0, sizeof refl[0]);
     }
 
     {   /* an untouched store holds no maps: every pattern size 0, every record = head + no data */
