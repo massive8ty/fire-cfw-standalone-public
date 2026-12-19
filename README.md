@@ -107,7 +107,7 @@ The device will show up to other things as FLAME. I tried to settle on a more es
 
 *A note here about some of the things one might find in addition*
 
-My personal copy of this firmware gets updated pretty often at this point and some of the features I put in for myself will leak into the public release. An example is ORC mode, a menu option specific to the ORC project that allows the fire to be taken over and used as a remote, kind of like how FL Studio works with the original firmware. Poke around some and you will find neat things, such as a paint mode.
+My personal copy of this firmware gets updated pretty often at this point and some of the features I put in for myself will leak into the public release. An example is ORC mode, a menu option specific to the ORC project that allows the fire to be taken over and used as a remote, kind of like how FL Studio works with the original firmware. Poke around some and you will find neat things.
 
 *Regarding my ORC project and its connection to this*
 
@@ -260,7 +260,6 @@ Every control: `USER GUIDE.md` in the zip, or [`fw/fireseq/USER_GUIDE.md`](https
   computer, no extra software: faders, mute / solo / arm / select for 8 tracks, transport, banking, the knobs as
   V-pots, track names on the screen. **Tested with REAPER (MCU). HUI has not been tried with Pro Tools or any HUI host
   yet**, and the other DAWs are untested: reports welcome.
-- **PAINT mode** (BROWSER > Paint): paint the pads in 16 colours, save 4 paintings.
 - **BROWSER > About**: the version, the build and the last crash on record, on one screen. A photo of it is the best
   bug report.
 - **One second view per mode button:** STEP twice = track levels, NOTE twice = UNIVERSAL (a general MIDI controller
