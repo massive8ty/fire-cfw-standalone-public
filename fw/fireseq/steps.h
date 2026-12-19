@@ -11,7 +11,7 @@
  *
  * A lit step's entry (fields are only ever APPENDED, so an older, shorter entry loads as a prefix
  * with the rest zero = default):
- *   drum tracks    [0] step byte  [1] condition  [2] lock  [3] velocity (v0.40)  [4] start (v0.49, below)
+ *   drum tracks    [0] step byte  [1] condition  [2] lock  [3] velocity (v0.40)  [4] start (v0.49)  [5..6] held length (v0.51)
  *   melodic tracks [0] step byte  [1] note       [2] condition  [3] lock  [4] chord 2nd  [5] chord 3rd  [6] velocity (v0.40)
  *                  [7] chord 4th (v0.43: a record from v0.40-v0.42 has 7-byte entries and loads with it 0 = none)
  *                  [8] start (v0.49)  [9..10] held length (v0.49, little-endian)
@@ -47,7 +47,7 @@
 #define ST_MAXSTEPS 128
 #define ST_POOL 24576u                              /* bytes shared by all patterns' lit steps + used tracks' maps (v0.39s; was 20480 + a 16 KB map array) */
 #define ST_MAPB 16u                                 /* a used block's map (128 bits) at its front */
-#define ST_DRUM_SIZE 5u                             /* v0.40: + velocity (was 3); v0.49: + start (was 4) */
+#define ST_DRUM_SIZE 7u                             /* v0.40: + velocity (was 3); v0.49: + start (was 4) */
 #define ST_MEL_SIZE 11u                             /* v0.40: + velocity (was 6); v0.43: + the chord's 4th note (was 7); v0.49: + start, held (was 8) */
 #define ST_HELD_MAX 16384u                          /* v0.49: 128 steps, in 1/128 step */
 #define ST_REC_HDR (4 + ST_TRACKS + ST_TRACKS * 16) /* 548: head + lengths + maps */
