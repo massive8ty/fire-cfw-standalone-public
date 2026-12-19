@@ -10,9 +10,6 @@
 
 #define CP_KIND_PAT 17                       /* main.c KIND_PAT(0) */
 #define CP_KIND_UNI 49                       /* main.c KIND_UNI(0) */
-#define CP_KIND_PAINT 57                     /* v0.37 main.c KIND_PAINT(0): the saved paintings */
-#define CP_PAINTS 4                          /* = paint.h PAINT_SLOTS */
-#define CP_PAINT_LEN 32                      /* = paint.h PAINT_LEN */
 #define CP_KIND_CRASH 61                     /* v0.39 main.c KIND_CRASH: the last crash, kept through a power-off */
 #define CP_CRASH_LEN 64
 typedef struct {
@@ -22,7 +19,6 @@ typedef struct {
     uint32_t (*pat_len)(int p);
     s2_reader pat_reader; const int *pat_ids;            /* pat_reader(&pat_ids[p], ...) */
     uint8_t *sa; uint32_t sa_len, sb_len; uint8_t *sb;   /* the scratch for the pages, in two pieces */
-    const uint8_t *paint; uint8_t paint_has;             /* v0.37: CP_PAINTS paintings in RAM (CP_PAINT_LEN each), bit s = slot s kept; 0 = none */
     const void *crash;                                   /* v0.39: the crash record (CP_CRASH_LEN bytes) to keep, 0 = none */
 } compact_t;
 enum { CP_REFUSED = -1, CP_FAIL = 0, CP_OK = 1 };
