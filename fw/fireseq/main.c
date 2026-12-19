@@ -2897,7 +2897,7 @@ static void record_hit(uint8_t note, uint8_t chan1, int lv, uint8_t vel, uint32_
         edited_global();
         char *o = cat(status_line, "rec>"); cat(o, track_name(t));
     }
-    record_step(t, note, lv, vel, now, 0);         /* (a drum track: no length) */
+    record_step(t, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note));
 }
 
 /* Write a live note into track t at the nearest step (melodic tracks also keep its note). */
@@ -2923,8 +2923,10 @@ static void rec_finish(int i, uint32_t now)
     step_t v;
     uint32_t u = held_units(now - recp[i].on_us, cur_step_us(), (uint32_t)tlen(P, t) * 128u);
     if (!u || !steps_read(P, t, s, &v)) return;
-    iv = (int)recp[i].note - (int)v.note;
-    if (iv && iv != v.ch2 && iv != v.ch3 && iv != v.ch4) return;   /* the step no longer plays that note */
+    if (is_mel(t)) {
+        iv = (int)recp[i].note - (int)v.note;
+        if (iv && iv != v.ch2 && iv != v.ch3 && iv != v.ch4) return;
+    }   /* the step no longer plays that note */
     if (v.held >= u) return;
     v.held = (uint16_t)u;
     steps_write(P, t, s, &v);                       /* a lit step changes in place: never needs room */
@@ -3000,8 +3002,10 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
         step_t v; steps_read(P, t, s, &v);
         if (!(old & 3) || ctl_step_vel(LEVEL_VEL[lv], vel) > ctl_step_vel(LEVEL_VEL[old & 3], v.vel)) {
             v.b = (uint8_t)((old & ~3) | lv); v.vel = vel; v.off = off; v.cond &= ~STEP_TIMING;   /* v0.49: where it was played */
+            v.held = 0;                         /* v0.51: a new drum hit starts a fresh recorded gate */
             ok = steps_write(P, t, s, &v);
         }
+        if (ok && key) rec_pend_add(key, t, P, s, note, now);
     }
     if (!ok) { pool_full(); return; }
     touched_pattern(P);                             /* a live hit: saved with the next save / at STOP */
@@ -3024,7 +3028,7 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
         if ((ch0 + 1) != (G.midi_in_ch ? G.midi_in_ch : 16)) set_tchan(t, (uint8_t)(ch0 + 1));
         if (!is_mel(t)) set_tnote(t, note);
         edited_global();
-        record_step(t, note, lv, vel, now, is_mel(t) ? REC_KEY_MIDI(ch0, note) : 0);
+        record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
         dirty = true;
         return;
     }
