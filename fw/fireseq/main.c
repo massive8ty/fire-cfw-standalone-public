@@ -683,19 +683,7 @@ static bool trkvol_last;                            /* v0.49b: STEP reopens the 
    what a level change sends (FADERS: its CC + the lazy save; the DAW page: 1D to the host), the colours / names and the
    row-button gestures (FADERS only) differ. */
 static ctl_daw_t daw;
-/* v0.36 DAW MODE: the Fire as a Mackie Control / HUI surface for a computer's DAW, on its own USB port (cable 1, "FLAME
-   DAW"). BROWSER > MCU/HUI/DAW enters, SHIFT + BROWSER leaves; the sequencer keeps playing underneath on its own port.
-   FADER view = the DAW page's rows (the same code: 16-pad level bars, knobs fine, SELECT scrolls), fed and read by the
-   DAW instead of the Pi. BUTTON view = 8 strips x 2 pads, rows REC / SOLO / MUTE / SELECT, knobs = V-pots.
-   STEP = buttons, PERFORM = faders, PLAY / STOP / REC = the DAW's transport, PATTERN = bank of 8, GRID = one track. */
-static bool dawm;                                   /* DAW mode is on */
-static uint8_t dawm_view;                           /* 0 = faders, 1 = buttons */
-static uint8_t dawm_half;                           /* button view: the knobs are strips 1-4 (0) or 5-8 (1); SELECT push swaps */
-static uint32_t dawm_seen;                          /* ms_ticks the DAW last said something (0 = not yet) */
-static uint16_t dawm_lvl[DAW_STRIPS];               /* v0.36b: the DAW's last level per strip, kept while out of DAW mode */
-static uint8_t dawm_proto_seen;                     /* v0.38b: the protocol the rows were last laid out for */
-static uint8_t dawm_held[IN_COUNT];                 /* v0.38b: the DAW button each input's press sent (id + 1): its release
-                                                       goes to THAT button even after a view change, a scroll or leaving */
+static int daw_top;                                  /* Pi-defined remote fader page scroll position */
 typedef struct { uint8_t *val; int n; int *top; bool daw; } fset_t;
 static fset_t fset(void)
 {
@@ -1942,7 +1930,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_NOTE_Y, mode == MODE_NOTE ? 7 : mode == MODE_CHORD ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_STEP && audition_on ? 4 : 1);   /* v0.40: its 2nd (CHORD) blinks */
         led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
-        led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI || mode == MODE_DAW ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);   /* v0.38: faders lit, its 2nd (the DAW page) blinks */
+        led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);   /* v0.38: faders lit, its 2nd (the DAW page) blinks */
         if (mode == MODE_NOTE) {                        /* GRID = octave */
             led_set(LED_GRID_L, kb_base() > 1 ? 2 : 0);
             led_set(LED_GRID_R, kb_base() < 96 ? 2 : 0);
@@ -4365,23 +4353,15 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     case HC_UCOMMIT: uni_host_commit((uint32_t)h.arg); break;
     case HC_UCLEAR: uni_host_clear(h.arg); break;
     case HC_DAWN:                                   /* 1A (v0.31d): the DAW page has n rows; 0 = gone */
-        if (dawm) { ctl_daw_count(&pi_page, h.arg); break; }   /* v0.37c: DAW mode owns the rows; the Pi's page waits aside, kept current */
         ctl_daw_count(&daw, h.arg);
         if (daw_top > ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS)) daw_top = ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS);
-        if (mode == MODE_DAW) {
-            if (!daw.n) {                           /* removed while on screen: back to where you were before FADERS */
-                set_mode(mode_before_faders);
-            }
-            dirty = true;
-        }
+        dirty = true;
         break;
     case HC_DAWROW:                                 /* 1B: a row in full (no echo); v0.37c: in DAW mode, to the page waiting aside */
-        if (dawm) ctl_daw_row(&pi_page, h.arg, h.data, h.len);
-        else { ctl_daw_row(&daw, h.arg, h.data, h.len); daw_dirty(h.arg); }
+        ctl_daw_row(&daw, h.arg, h.data, h.len); dirty = true;
         break;
     case HC_DAWLVL:                                 /* 1C: a level from the host: never sent back; v0.37c: in DAW mode, aside */
-        if (dawm) ctl_daw_level(&pi_page, h.arg, (int)h.len);
-        else if (ctl_daw_level(&daw, h.arg, (int)h.len)) daw_dirty(h.arg);
+        if (ctl_daw_level(&daw, h.arg, (int)h.len)) dirty = true;
         break;
     case HC_INPUT: {                                /* 20: remote input (v0.31r, remote.h): answered 20 <sub> <result> <armed> */
         int res = rin_cmd(&rin, h.arg, h.data, h.len, ms_ticks);
@@ -4503,7 +4483,6 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
             else if (cin >= 0x4 && cin <= 0x7) for (uint8_t i = 0; i < n; i++) if (hm_byte(pkt[1 + i]) & HM_OLED_DONE) hostm_flush = true;
             continue;
         }
-        if (pkt[0] >> 4) { daw_in_packet(pkt); continue; }
         if (flm) {                                  /* v0.39f FL Studio mode: a button light (CC), else only SysEx (colours, screen,
                                                        DFU, our read-only commands): no clock, transport, notes or CCs for the sequencer */
             uint8_t cin = pkt[0] & 0xF;
