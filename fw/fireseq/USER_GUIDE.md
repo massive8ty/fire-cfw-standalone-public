@@ -287,7 +287,12 @@ the end; it ends at the first empty slot. PLAY after STOP starts the song from s
 | Do | Gets |
 |---|---|
 | Tap a mute button | mute / unmute that track (red side LED = muted). Several rows can be pressed together: each one mutes (2026-10-19; before, only the last one pressed did). Held 0.4 s or longer it does not mute (v0.49a: hold it just to look at the track's channel / note) |
+| Hold a mute button + **SELECT** (STEP view) | Rotate that track's steps left / right by one step per SELECT click, wrapping within its current length. Step attributes stay with their hits; steps beyond the loop length stay in place. One undo (SHIFT + REC) restores the pattern. |
+| Hold a mute button + **GRID** left / right (STEP view) | Shorten / lengthen that track by 16 steps (16–128), in the current pattern. An irregular length rounds to the next / previous multiple of 16. |
+| Hold a mute button + **PATTERN** up / down (STEP view) | Change that drum track's assigned MIDI note by one semitone (1–127), across patterns. |
 | Hold a mute button + **ALT** (v0.40f) | **clear that track** in this pattern: every step goes (its length, channel and note stay). ALT blinks while a mute button is held to show it does something; letting the row go afterwards does not mute. Only in STEP mode with the steps showing. One undo (SHIFT + REC) brings them back. Other patterns are untouched |
+| Hold **REC** + tap a track pad on the left (PATTERN/SONG launcher) | Select that track for manual MIDI-in recording. The armed track blinks. This is separate from REC being on/off. |
+| Hold a track pad on the left + **GRID** left / right (PATTERN/SONG launcher) | Shorten / lengthen that track by 16 steps (16–128) in the current pattern. The hold is consumed, so it does not mute the track. |
 | SHIFT + tap a mute button (v0.40) | **solo** that track: only soloed tracks play. More SHIFT + taps add / remove tracks; when none is left soloed, your mutes are exactly as they were (solo never changes them and is never saved). On the launcher page, SHIFT + a soloed track ends the whole solo |
 | Hold a mute button + turn **SELECT** | On the step grid, adjust the track volume (0–127) across all patterns, like the STEP faders. This scales playback velocity without rewriting individual steps. Does not affect CC tracks. |
 | Hold a mute button + turn **knob 4** | On the step grid, move all hits on that track in the current pattern, including other pages and steps beyond its current length. One click is 1/128 of a step. Turn left for earlier, right for later. The display shows the total change (sh) since you pressed the row button. When a step reaches the timing limit the whole row stops together. Release the row button before using knob 4 for note/CC selection again. SHIFT + REC undoes one gesture if the pattern fits the undo buffer. |
@@ -754,6 +759,8 @@ exists. Rolling back to a firmware older than v0.31 keeps the pages until its fi
   So a General MIDI drum controller on channel 10 lands one sound per track out of the box: T1-T16 already default to
   channel 10 with the usual GM notes (kick 36 on T1, snare 38 on T2, closed hat 42 on T3 ...), and any other note takes
   the next empty track.
+
+  **Manual track assignment:** hold **REC** and tap a track's mute button in STEP view, or hold REC and tap a track pad in the left-hand track area of PATTERN/SONG. The selected track blinks. While a track is armed, incoming notes go only to it (automatic routing is bypassed): T1-T24 take the incoming note as that track's assigned note and channel; M1-M8 keep each incoming pitch as an individual step note, including chords. The armed track is temporary and clears on reboot. REC still controls whether incoming notes are recorded.
 
   The velocity picks the level: below 80 soft, below 114 normal, else accent. A melodic note's note-off (or a note-on
   with velocity 0) sets how long it sounds (v0.49, see "Recording what you play"); drum notes use only the note-on. No CCs or pitch bend
