@@ -3,7 +3,7 @@ name: Build Akai Fire firmware
 
 on:
   push:
-    branches: [main, fix/usb-device-enumeration-test]
+    branches: [main, fix/usb-device-enumeration-test, feature/mute-step-controls]
   workflow_dispatch:
 
 permissions:
