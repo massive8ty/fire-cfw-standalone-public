@@ -3884,6 +3884,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (n != tnote(held_row_t)) { set_tnote(held_row_t, (uint8_t)n); edited_global(); }
                 held_row_turned = true; dirty = true; break;
             }
+            if (mode == MODE_MUTE && held_mute_track >= 0 && !is_mel(held_mute_track) &&
+                held_mute_track < TRACKS && ctl_held_long(held_mute_ms, ms_ticks)) {
+                int t = held_mute_track;
+                int n = (int)tnote(t) + (idx == IN_PAT_UP ? 1 : -1);
+                if (n < 1) n = 1;
+                if (n > 127) n = 127;
+                if (n != tnote(t)) { set_tnote(t, (uint8_t)n); edited_global(); }
+                held_mute_used = true; dirty = true; break;
+            }
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN: scroll tracks a page */
                 scroll_tracks(idx == IN_PAT_UP ? -VIEW_ROWS : VIEW_ROWS);
                 break;
