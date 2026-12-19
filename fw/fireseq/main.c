@@ -398,12 +398,13 @@ typedef struct {
     uint8_t pat_knob_banks;                       /* PATTERN/SONG free-knob banks in use, 1-4 (default 2) */
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
     uint8_t fader_cc7_cleaned;                    /* legacy CC7 faders removed once; later Pattern CC7 entries are retained */
+    uint8_t midi_in_ch;                             /* v0.50: MIDI input filter channel, 0 = default channel 16 */
 } global_t;
 
 _Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
-_Static_assert(sizeof(global_t) == 872,"global_t changed size: only APPEND fields (older saves zero-fill)");
+_Static_assert(sizeof(global_t) == 873,"global_t changed size: only APPEND fields (older saves zero-fill)");
 static global_t G;
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
@@ -2072,13 +2073,15 @@ static const char *const NM_SPACING[3] = {"every beat", "every bar", "beat+bar"}
 static const char *const NM_KMODE[2] = {"relative", "absolute"};
 static const char *const NM_KBANKS[4] = {"1", "2", "3", "4"};
 static const char *const NM_QUANT[2] = {"on", "off"};   /* v0.49: rec_loose 0 = quantize on */
+static const char *const NM_MIDI_IN[17] = {"16","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
 static const char *const NM_PADHOLD[6] = {"off", "10 ms", "20 ms", "30 ms", "40 ms", "60 ms"};   /* = PAD_HOLD_MS */
 static uint8_t map_root;                            /* temporary, zero-based menu index for MIDI notes 1..127 */
 static void map_chromatic(void);
 static void map_major(void);
 static const mitem_t MENU[] = {
     /* the top page */
-    {"Quantize",    0, MK_ENUM,   2, &G.rec_loose, .names = NM_QUANT},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
+    {"Quantize",    0, MK_ENUM,   2, &G.rec_loose, .names = NM_QUANT},
+    {"MIDI In ch",   0, MK_ENUM,  17, &G.midi_in_ch, .names = NM_MIDI_IN},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
     {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
@@ -2998,7 +3001,7 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
     if (armed_track >= 0 && armed_track < TRACKS) {
         int t = armed_track;
-        set_tchan(t, (uint8_t)(ch0 + 1));
+        if ((ch0 + 1) != (G.midi_in_ch ? G.midi_in_ch : 16)) set_tchan(t, (uint8_t)(ch0 + 1));
         if (!is_mel(t)) set_tnote(t, note);
         edited_global();
         record_step(t, note, lv, vel, now, is_mel(t) ? REC_KEY_MIDI(ch0, note) : 0);
@@ -3939,6 +3942,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             int c = grid_chan(grid_sel) + d; *grid_chan_p(grid_sel) = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); edited_global();
         } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* v0.41: ALT + SELECT = which choke group ALT + pads edit */
             cg_cur = (cg_cur - 1 + (d > 0 ? 1 : 7)) % 8 + 1;
+        } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+            int t = held_mute_track, c = tchan(t) + d;
+            set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
+            held_mute_used = true;
+            edited_global();
+            char *o = cat(status_line, track_name(t)); o = cat(o, " ch "); cat_int(o, tchan(t));
         } else if (mode == MODE_NOTE && fire_held(IN_ALT)) {   /* v0.49b NOTE: ALT + SELECT = the channel NOTE's track goes out on (as DRUM / CHORD) */
             int t = kb_track(), c = tchan(t) + d;
             G.m_chan[t - DTRACKS] = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c);
@@ -4433,10 +4442,19 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
             else if (cin >= 0x4 && cin <= 0x7) for (uint8_t i = 0; i < n; i++) midi_in_byte(pkt[1 + i], now);
             continue;
         }
-        if ((pkt[0] & 0xF) == 0xB) fader_follow(pkt[1], pkt[2], pkt[3]);   /* v0.31c: a CC (USB-MIDI packets always carry its status) */
-        if ((pkt[0] & 0xF) == 0x9) record_in(pkt[1] & 0xF, pkt[2], pkt[3], now);   /* v0.39m: a note-on: REC takes it (record_in) */
-        if ((pkt[0] & 0xF) == 0x8 || ((pkt[0] & 0xF) == 0x9 && !pkt[3]))
+        uint8_t cin = pkt[0] & 0xF;
+        if (cin == 0xB) fader_follow(pkt[1], pkt[2], pkt[3]);   /* v0.31c: a CC (USB-MIDI packets always carry its status) */
+        if (cin == 0x9) record_in(pkt[1] & 0xF, pkt[2], pkt[3], now);   /* v0.39m: a note-on: REC takes it (record_in) */
+        if (cin == 0x8 || (cin == 0x9 && !pkt[3]))
             rec_release(REC_KEY_MIDI(pkt[1] & 0xF, pkt[2] & 0x7F), now);   /* v0.49: its note-off = its length */
+        /* MIDI Auto In: channel voice messages on the selected input channel follow the armed track's output channel.
+           This includes CC (MSB/LSB), Program Change and pitch bend; system messages and other channels pass untouched. */
+        int in_ch = G.midi_in_ch ? G.midi_in_ch : 16;
+        if (armed_track >= 0 && armed_track < TRACKS && cin >= 0x8 && cin <= 0xE &&
+            (pkt[1] & 0x0F) == (uint8_t)(in_ch - 1)) {
+            uint8_t thru[3] = { (uint8_t)((pkt[1] & 0xF0) | (tchan(armed_track) - 1)), pkt[2], pkt[3] };
+            midi_sendn(thru, n);
+        }
         for (uint8_t i = 0; i < n; i++) midi_in_byte(pkt[1 + i], now);
     }
 }
