@@ -66,7 +66,7 @@
 #include "ctl.h"                                    /* the control decisions (tested on the host: ctl_test.c) */
 #include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
-#include "hostm.h"                                  /* v0.33 ORC mode = host mode (hostm_test.c) */
+#include "hostm.h"                                  /* FL Studio USB identity and Akai protocol helpers */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
@@ -4374,8 +4374,7 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
     uint8_t pkt[4];
     static const uint8_t len[16] = {0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1};
     while (tud_midi_packet_read(pkt)) {
-        /* v0.36: cable 1 = the DAW port (Mackie Control / HUI). Nothing on it reaches the sequencer: no clock, no
-           host SysEx, no fader_follow (a DAW sends clock and CCs to every port it is told to). */
+        /* Normal FLAME mode has one MIDI cable: sequencer MIDI and host SysEx share it. */
         uint8_t n = len[pkt[0] & 0xF];
         if (flm) {                                  /* v0.39f FL Studio mode: a button light (CC), else only SysEx (colours, screen,
                                                        DFU, our read-only commands): no clock, transport, notes or CCs for the sequencer */
