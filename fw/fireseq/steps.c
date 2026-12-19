@@ -226,6 +226,28 @@ bool steps_copy_pattern(int src, int dst)
     return true;
 }
 
+
+/* Copy one track inside a pattern. Snapshot the source before touching the destination, then
+   preflight the exact sparse-pool size so a failed copy leaves the destination unchanged. */
+bool steps_copy_track(int p, int src, int dst)
+{
+    if (p < 0 || p >= ST_PATTERNS || src < 0 || src >= ST_TRACKS || dst < 0 || dst >= ST_TRACKS) return false;
+    if (src == dst) return true;
+    step_t v[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
+    uint32_t sk = blk(p, src), dk = blk(p, dst);
+    uint32_t ss = used_blk(sk) ? off[sk + 1] - off[sk] : 0;
+    uint32_t ds = used_blk(dk) ? off[dk + 1] - off[dk] : 0;
+    uint32_t target = live_size(p) - ds + ss;
+    if (off[NBLK] - ds + ss > ST_POOL || !fits(p, target)) return false;
+    for (int s = 0; s < ST_MAXSTEPS; s++) have[s] = steps_read(p, src, s, &v[s]);
+    step_t empty = {0};
+    for (int s = 0; s < ST_MAXSTEPS; s++) if (!steps_write(p, dst, s, &empty)) return false;
+    for (int s = 0; s < ST_MAXSTEPS; s++) if (have[s] && !steps_write(p, dst, s, &v[s])) return false;
+    steps_len[p][dst] = steps_len[p][src];
+    return true;
+}
+
 bool steps_track_used(int p, int t) { return ok(p, t, 0) && used_blk(blk(p, t)); }
 
 bool steps_track_empty(int t)
