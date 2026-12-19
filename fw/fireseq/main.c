@@ -1685,7 +1685,7 @@ static void paint_mute(void)
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
                 else { if (pend && blink) k = k > 1 ? 1 : 4; R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7; }
                 if (mute_bit(t) && !k) R = 1;
-                if (armed_track == t) { R = blink ? 7 : 1; Gn = blink ? 7 : 1; B = blink ? 7 : 1; }
+                if (armed_track == t) { R = Gn = B = 7; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
                 else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;   /* next: blinks white */
@@ -2505,7 +2505,7 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
-        if (inspect_peek && pat_live_cc >= 0) {
+        if ((inspect_peek || (mode == MODE_MUTE && armed_track >= 0)) && pat_live_cc >= 0) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
@@ -4154,7 +4154,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
-            if (kc == KC_PATTERN && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+            if (kc == KC_PATTERN && mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
                 pat_live_cc = f; pat_live_value = *kv;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
@@ -4164,7 +4164,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (kc == KC_PATTERN) {
                 uint8_t *kv = &kb_val[kc][b][k];
                 int x = (int)*kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
-                if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+                if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
                     pat_live_cc = f; pat_live_value = *kv;
                 }
             }
