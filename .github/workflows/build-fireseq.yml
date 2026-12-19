@@ -29,7 +29,9 @@ jobs:
           # Match Jamison's successful public v0.49b release build.
           # Pin TinyUSB and its STM32F4/CMSIS dependencies to immutable commits.
           git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          git -C "$HOME/fire_fw/deps/tinyusb" checkout 1c8e25c758ff5d1402c7cddf540168cc6bffe945
+          # Last TinyUSB DWC2 device-driver revision before the October 2026
+          # changes; use as a conservative, reproducible compatibility baseline.
+          git -C "$HOME/fire_fw/deps/tinyusb" checkout 9beae8daa59b67bcf401eea3310c21827cf2105d
           python3 "$HOME/fire_fw/deps/tinyusb/tools/get_deps.py" stm32f4
 
           test -f src/tusb.c
