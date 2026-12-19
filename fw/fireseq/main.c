@@ -4167,7 +4167,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
-            if (kc == KC_PATTERN && mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
+            if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
                 pat_live_cc = f; pat_live_value = *kv;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
