@@ -2506,7 +2506,7 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
-        if (inspect_peek && pat_live_cc >= 0 && (uint32_t)(ms_ticks - pat_live_cc_ms) < 3000) {
+        if (inspect_peek && pat_live_cc >= 0) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
@@ -4153,7 +4153,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 G.fad_val[slot] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
                 *kv = G.fad_val[slot]; edited_global();
             } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
-            if (kc == KC_PATTERN) *kv = G.fad_val[pattern_fader_slot((int)ch + 1, f, true, 64) < 0 ? 0 : pattern_fader_slot((int)ch + 1, f, true, 64)];
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
             if (kc == KC_PATTERN && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
