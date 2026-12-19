@@ -184,8 +184,9 @@ bool steps_rotate_track(int p, int t, int delta)
         tmp[4 * w + 2] = (uint8_t)(map[w] >> 16);
         tmp[4 * w + 3] = (uint8_t)(map[w] >> 24);
     }
-    for (int s = 0; s < ST_MAXSTEPS; s++) if (have[s]) {
-        int d = s < n ? (s + delta) % n : s;
+    for (int d = 0; d < ST_MAXSTEPS; d++) {
+        int s = d < n ? (d - delta + n) % n : d;
+        if (!have[s]) continue;
         pack(t, &v[s], tmp + ST_MAPB + count * e);
         count++;
     }
