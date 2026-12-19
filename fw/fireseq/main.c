@@ -3319,8 +3319,6 @@ static void hostm_say(void)                         /* 21 <0|1>: the state now (
 static void hostm_enter(void)
 {
     if (hostm) return;
-    if (dawm) { hostm_say(); return; }    /* never over DAW mode (the ORC hears "off"; under
-                                                       DAW mode a touched fader would stay touched in the DAW all along) */
     if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
     menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
     /* let go of everything the sequencer's own controls were holding: their releases will go to the ORC, not here */
