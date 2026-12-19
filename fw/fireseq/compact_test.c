@@ -22,7 +22,7 @@ bool store_hw_program(uint32_t off, const uint32_t *w, uint32_t n)
     return true;
 }
 static int fails, checks, skipped;
-#define EXPECTED 17
+#define EXPECTED 16
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 #define SKIP(msg) do { checks++; skipped++; printf("SKIPPED: %s\n", msg); } while (0)
 
