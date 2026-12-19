@@ -2994,7 +2994,7 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
 static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 {
     if (!rec_arm || !vel || note > 127 || ch0 > 15) return;
-    if (!playing && !ext_playing && !ext_clock && !count_in_active) start(now);
+    if (!playing && !ext_playing && !ext_clock) start(now);
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
     if (armed_track >= 0 && armed_track < TRACKS) {
         int t = armed_track;
