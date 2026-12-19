@@ -1892,7 +1892,6 @@ static void __attribute__((noinline)) paint(void)
     else {
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
-    bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
         int len = tlen(CURPAT, t), head = track_pos(t, roll_g(t, last));   /* (a rolling track: its loop position) */
