@@ -676,6 +676,8 @@ static int held_mute_track = -1;
 static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
+static int pat_live_cc = -1, pat_live_value;
+static uint32_t pat_live_cc_ms;
 static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 32
@@ -1957,6 +1959,12 @@ static void __attribute__((noinline)) paint(void)
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
+        } else if (mode == MODE_MUTE) {
+            int maxlen = 16;
+            for (int t = 0; t < TRACKS; t++) if (tlen(CURPAT, t) > maxlen) maxlen = tlen(CURPAT, t);
+            int maxpage = (maxlen - 1) / PAGE;
+            led_set(LED_GRID_L, play_start_page > 0 ? 5 : 0);
+            led_set(LED_GRID_R, play_start_page < maxpage ? 5 : 0);
         } else {
             led_set(LED_GRID_L, mode == MODE_STEP && page > 0 ? 2 : 0);
             led_set(LED_GRID_R, mode == MODE_STEP && page < PAGES - 1 ? 2 : 0);
@@ -2459,8 +2467,7 @@ static void __attribute__((noinline)) render(void)
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
         if (!status_line[0]) {
-            if (play_start_page) { o = cat(stat, "Bar "); cat_int(o, play_start_page); }
-            else cat(stat, "Start");
+            o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
         }
     }
     else if (mode == MODE_DRUM) cat(ctx, "DRUM");
@@ -2499,6 +2506,12 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
+        if (inspect_peek && pat_live_cc >= 0 && (uint32_t)(ms_ticks - pat_live_cc_ms) < 3000) {
+            char ccbuf[16];
+            o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
+            draw_fill(78, 0, 127, 8, 0);
+            draw_text(80, 0, ccbuf, 1);
+        }
     }
     if (inspect_track >= 0 && inspect_track < TRACKS) {
         char L0[24], L1[24], L2[24], L3[24];
@@ -3506,6 +3519,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
+            pat_live_cc = -1;
             uint32_t sv = solo_next(), b = 1u << t;
             if (fire_held(IN_ALT)) { mgrp_set(G.mgrp, i, mgrp_get(G.mgrp, i) == cg_cur ? 0 : cg_cur); edited_global(); }   /* choke group in / out */
             else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
@@ -3852,8 +3866,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (next < 0) next = 0;
                 if (next > maxpage) next = maxpage;
                 play_start_page = (uint8_t)next;
-                char msg[16] = "Start";
-                if (next) { strcpy(msg, "Bar "); char *q = msg + 4; *q++ = (char)('0' + next); *q = 0; }
+                char msg[16] = "Bar ";
+                char *q = msg + 4;
+                if (next + 1 >= 10) *q++ = (char)('0' + (next + 1) / 10);
+                *q++ = (char)('0' + (next + 1) % 10); *q = 0;
                 status_brief(msg);
             } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
                 int s1 = idx == IN_GRID_R ? 1 : -1;
@@ -4137,12 +4153,23 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 G.fad_val[slot] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
                 *kv = G.fad_val[slot]; edited_global();
             } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
+            if (kc == KC_PATTERN) *kv = G.fad_val[pattern_fader_slot((int)ch + 1, f, true, 64) < 0 ? 0 : pattern_fader_slot((int)ch + 1, f, true, 64)];
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
+            if (kc == KC_PATTERN && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+                pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
+            }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
             if (v > 63) v = 63;
             if (v < -63) v = -63;
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, (uint8_t)(64 + v));
+            if (kc == KC_PATTERN) {
+                uint8_t *kv = &kb_val[kc][b][k];
+                int x = (int)*kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+                if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+                    pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
+                }
+            }
             o = cat(status_line, "CC"); o = cat_int(o, f);
             o = cat(o, v > 0 ? "+" : "-"); cat_int(o, v > 0 ? v : -v);
         }
