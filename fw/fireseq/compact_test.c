@@ -105,7 +105,7 @@ static void synthetic(void)
     int same = 1;
     for (int p = 0; p < UNI_PAGES; p++) { const uint8_t *q = store2_ptr(CP_KIND_UNI + p, &l); if (!q || l != pglen[p] || memcmp(q, pg[p], l)) same = 0; }
     CHECK(r == CP_OK && same && total <= UNI_BUDGET && total > UNI_BUDGET - UNI_ENT, "8 pages at the budget (%u B) kept byte for byte", total);
-    /* v0.39 the crash record (kind 61): kept byte for byte when given, beside the full pages and the paintings */
+    /* v0.39 the crash record (kind 61): kept byte for byte when given, beside the full pages */
     static uint8_t crash[CP_CRASH_LEN];
     for (int i = 0; i < CP_CRASH_LEN; i++) crash[i] = (uint8_t)(200 - i);
     compact_t C3 = C2; C3.crash = crash;
@@ -113,7 +113,7 @@ static void synthetic(void)
     store2_scan();
     const uint8_t *cr = store2_ptr(CP_KIND_CRASH, &l);
     CHECK(r == CP_OK && cr && l == CP_CRASH_LEN && !memcmp(cr, crash, l),
-          "the crash record kept byte for byte beside 8 full pages and the paintings");
+          "the crash record kept byte for byte beside 8 full pages");
     r = compact_run(&C, &kept);
     store2_scan();
     CHECK(r == CP_OK && !store2_ptr(CP_KIND_CRASH, &l), "no crash record given: none written");
