@@ -44,26 +44,21 @@ static tusb_desc_device_t const desc_device_fl = {
 
 uint8_t const *tud_descriptor_device_cb(void) { return (uint8_t const *)(usb_ident == USB_FL ? &desc_device_fl : &desc_device); }
 
-/* v0.36 (DAW mode): TWO MIDI ports on one interface. Cable 0 = the sequencer (exactly what the single port was:
-   its notes, clock, the ORC's host SysEx); cable 1 = DAW control (Mackie Control / HUI), so a DAW never reads the
-   sequencer's notes as button presses. Each jack carries its own name (string 4 / 5). */
+/* FLAME normal mode: one MIDI cable for sequencer MIDI and host SysEx. */
 enum { ITF_NUM_MIDI = 0, ITF_NUM_MIDI_STREAMING, ITF_NUM_TOTAL };
-#define MIDI_CABLES 3                               /* v0.49b: + cable 2 = HOST MODE, Akai's protocol, jack "FL STUDIO FIRE" */
+#define MIDI_CABLES 1
 #define MIDI_DESC_LEN_N (TUD_MIDI_DESC_HEAD_LEN + MIDI_CABLES * TUD_MIDI_DESC_JACK_LEN + 2 * TUD_MIDI_DESC_EP_LEN(MIDI_CABLES))
 #define CONFIG_TOTAL_LEN (TUD_CONFIG_DESC_LEN + MIDI_DESC_LEN_N)
 #define EPNUM_MIDI_OUT 0x01
 #define EPNUM_MIDI_IN  0x81
 #define STR_JACK_SEQ 4
-#define STR_JACK_DAW 5
 
 static uint8_t const desc_configuration[] = {
     TUD_CONFIG_DESCRIPTOR(1, ITF_NUM_TOTAL, 0, CONFIG_TOTAL_LEN, 0x00, 500),
     TUD_MIDI_DESC_HEAD(ITF_NUM_MIDI, 0, MIDI_CABLES),
     TUD_MIDI_DESC_JACK_DESC(1, STR_JACK_SEQ),
-    TUD_MIDI_DESC_JACK_DESC(2, STR_JACK_DAW),
-    TUD_MIDI_DESC_JACK_DESC(3, 7),                  /* v0.49b: string 7 = "FL STUDIO FIRE" (Linux: "FLAME FL STUDIO FIRE") */
-    TUD_MIDI_DESC_EP(EPNUM_MIDI_OUT, 64, MIDI_CABLES), TUD_MIDI_JACKID_IN_EMB(1), TUD_MIDI_JACKID_IN_EMB(2), TUD_MIDI_JACKID_IN_EMB(3),
-    TUD_MIDI_DESC_EP(EPNUM_MIDI_IN, 64, MIDI_CABLES), TUD_MIDI_JACKID_OUT_EMB(1), TUD_MIDI_JACKID_OUT_EMB(2), TUD_MIDI_JACKID_OUT_EMB(3),
+    TUD_MIDI_DESC_EP(EPNUM_MIDI_OUT, 64, MIDI_CABLES), TUD_MIDI_JACKID_IN_EMB(1),
+    TUD_MIDI_DESC_EP(EPNUM_MIDI_IN, 64, MIDI_CABLES), TUD_MIDI_JACKID_OUT_EMB(1),
 };
 _Static_assert(sizeof desc_configuration == CONFIG_TOTAL_LEN, "MIDI descriptor length");
 
@@ -92,7 +87,7 @@ static char const *string_desc_arr[] = {
                                      seq-port matcher on the ORC also caught) */
     "",                           /* 3 = the serial number (serial_from_uid) */
     "FLAME seq",                  /* 4 = cable 0's jacks: the sequencer */
-    "FLAME DAW",                  /* 5 = cable 1's jacks: Mackie Control / HUI */
+    "",                           /* 5 = retired DAW port name; index retained for stable FL strings */
     "Akai",                       /* 6 = FL Studio mode's maker (v0.39f) */
     "FL STUDIO FIRE",             /* 7 = FL Studio mode's device: the name FL's Fire script looks for (supportedDevices) */
     "FL STUDIO FIRE Jack 1",      /* 8 = its one port: on Linux "FL STUDIO FIRE Jack 1", as Akai's firmware */
