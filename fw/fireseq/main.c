@@ -2813,6 +2813,20 @@ static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
     uint32_t m = ctl_fader_follow(G.fad_val, G.fad_ch, G.fad_cc, G.fad_n, st, num, val);
     if (m && mode == MODE_FADER && (m >> fad_top & ((1u << VIEW_ROWS) - 1u))) dirty = true;
 }
+static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
+{
+    for (int i = 0; i < G.fad_n; i++) if (G.fad_ch[i] == ch && G.fad_cc[i] == cc) return i;
+    if (!create || G.fad_n >= MAXFADERS) return -1;
+    int i = G.fad_n++;
+    G.fad_ch[i] = (uint8_t)ch; G.fad_cc[i] = (uint8_t)cc;
+    G.fad_col[i] = (uint8_t)(i % 16); G.fad_val[i] = (uint8_t)fallback;
+    edited_global(); return i;
+}
+static uint8_t pattern_knob_value(int ch, int cc, int fallback)
+{
+    int i = pattern_fader_slot(ch, cc, false, fallback);
+    return i >= 0 ? G.fad_val[i] : (uint8_t)fallback;
+}
 static void fader_add(void)                         /* a new fader at the end: next channel, CC 7, next colour */
 {
     if (G.fad_n >= MAXFADERS) return;
@@ -3858,7 +3872,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (roll_key_used) {}
             else if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
             else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
-            else { uint8_t *kb = kc_bank(kctx()); *kb = (uint8_t)((*kb + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
+            else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP && !fader_mode()) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
             dirty = true;
             continue;
@@ -4190,8 +4204,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         char *o;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
             uint8_t *kv = &kb_val[kc][b][k];
-            int x = *kv + v;
-            *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+            int x;
+            if (kc == KC_PATTERN) {
+                int slot = pattern_fader_slot((int)ch + 1, f, true, 64);
+                if (slot < 0) { cat(status_line, "FADERS full"); continue; }
+                x = (int)G.fad_val[slot] + v;
+                G.fad_val[slot] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+                *kv = G.fad_val[slot]; edited_global();
+            } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
@@ -4944,6 +4964,12 @@ static void load_state(void)
         for (int i = 0; i < 4; i++) G.cc_trk[i] &= (uint8_t)(i == 2 ? 0x00 : 0xFF);  /* v0.29: tracks 16-23 (melodic) are never CC tracks */
         for (int g = 0; g < 4; g++) G.grid_layout[g] = 0;   /* v0.29b: no group maps any more (MPC pads -> the remote, 16 levels -> the row button) */
         if (!G.fad_init) faders_default();          /* a save from before v0.13 */
+        if (G.pat_knob_banks < 1 || G.pat_knob_banks > 4) G.pat_knob_banks = 2;
+        { int w = 0; bool removed = false; for (int i = 0; i < G.fad_n; i++) {
+            if (G.fad_cc[i] == 7) { removed = true; continue; }
+            if (w != i) { G.fad_cc[w] = G.fad_cc[i]; G.fad_ch[w] = G.fad_ch[i]; G.fad_col[w] = G.fad_col[i]; G.fad_val[w] = G.fad_val[i]; }
+            w++;
+          } if (removed) { G.fad_n = (uint8_t)w; edited_global(); } }
         G.autosave_off &= 1;
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
         for (int i = 0; i < MAXFADERS; i++) {
