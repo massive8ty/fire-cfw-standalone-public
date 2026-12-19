@@ -3500,6 +3500,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (i < 0) continue;
             int t = vtrack(i);
+            if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
+                held_mute_track = t; held_mute_used = true; held_mute_pending = false;
+                row_clear(CURPAT, t); dirty = true; continue;
+            }
             if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             uint32_t sv = solo_next(), b = 1u << t;
