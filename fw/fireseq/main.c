@@ -2314,7 +2314,7 @@ static void menu_turn(int d)
     case MK_PADVEL: { int x = pad_velocity() + d * big; G.pad_vel = (uint8_t)(x < 1 ? 1 : x > 127 ? 127 : x); edited_global(); return; }
     case MK_CLOCK: if ((d > 0) != (G.clock_out != 0)) clock_out_toggle(); return;
     case MK_KSEC: { int c = menu_kc + (d > 0 ? 1 : -1); menu_kc = c < 0 ? 0 : c >= KC_N ? KC_N - 1 : c; return; }   /* v0.40: no MPC section */
-    case MK_KBANK: { int nb = b + (d > 0 ? 1 : -1); *kc_bank(menu_kc) = (uint8_t)(nb < 0 ? 0 : nb > 3 ? 3 : nb); touched_global(); return; }
+    case MK_KBANK: { int nb = b + (d > 0 ? 1 : -1); int top = menu_kc == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) - 1 : 3; *kc_bank(menu_kc) = (uint8_t)(nb < 0 ? 0 : nb > top ? top : nb); touched_global(); return; }
     case MK_KSEL: { int k = menu_knob + (d > 0 ? 1 : -1); menu_knob = k < 0 ? 0 : k > 3 ? 3 : k; return; }
     case MK_KFN: kb_fn_step(menu_kc, b, menu_knob, d, big); return;   /* the list: swing, tempo, pad velocity, CC 1 .. CC 127 */
     case MK_KCH: { int c = kb_chan(menu_kc, b, menu_knob) + (d > 0 ? 1 : -1); *kc_ch(menu_kc, b, menu_knob) = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); edited_global(); return; }
