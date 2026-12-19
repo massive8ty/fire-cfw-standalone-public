@@ -3505,7 +3505,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (i >= 0 && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
                 continue;
             }
-            if (p >= 0) {                           /* v0.45 (the owner): PATTERN/SONG held = add to the chain (was SHIFT); ALT = at once */
+            if (p >= 0) {
+                if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) { /* delete the selected pattern */
+                    undo_begin(p, false);
+                    cancel_save_of(KIND_PAT(p));
+                    steps_clear_pattern(p);
+                    for (int t = 0; t < TRACKS; t++) steps_len[p][t] = 0;
+                    edited_pattern(p);
+                    if (queued_pat == p) queued_pat = -1;
+                    if (CURPAT == p) { CURPAT = 0; queued_pat = -1; }
+                    chain_n = 0;
+                    status_brief("pattern cleared");
+                    dirty = true;
+                    continue;
+                }
                 bool ch = fire_held(IN_PATSONG);
                 if (ch) ps_used = true;
                 launch(p, ch ? 1 : fire_held(IN_ALT) ? 2 : 0); continue;
