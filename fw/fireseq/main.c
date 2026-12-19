@@ -662,6 +662,7 @@ static int grid_sel;                                /* DRUM mode: grid being edi
 static uint8_t m_cur[MTRACKS] = {60, 60, 60, 60, 60, 60, 60, 60};   /* the note a newly lit melodic step gets */
 static uint32_t flash_ms[TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
+static bool rec_arm_before_key;
 static int armed_track = -1;
 static int arm_row_gesture = -1;
 static int held_mute_track = -1;
@@ -3549,7 +3550,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (i < 0) continue;
             int t = vtrack(i);
-            if (fire_held(IN_REC)) { armed_track = t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
+            if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             uint32_t sv = solo_next(), b = 1u << t;
             if (fire_held(IN_ALT)) { mgrp_set(G.mgrp, i, mgrp_get(G.mgrp, i) == cg_cur ? 0 : cg_cur); edited_global(); }   /* choke group in / out */
@@ -3784,7 +3785,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (row >= 0 && mode == MODE_STEP && (fire_held(IN_REC) || arm_row_gesture == row)) {
-            if (down) { armed_track = vtrack(view_top + row); arm_row_gesture = row; held_row = row; held_row_t = armed_track; held_row_turned = true; }
+            if (down) { rec_arm = rec_arm_before_key; armed_track = vtrack(view_top + row); arm_row_gesture = row; held_row = row; held_row_t = armed_track; held_row_turned = true; }
             else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
             dirty = true;
             continue;
@@ -3877,6 +3878,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_REC:
             if (fire_held(IN_SHIFT)) { undo_do(); break; }   /* v0.29: SHIFT + REC = undo / redo */
+            rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
