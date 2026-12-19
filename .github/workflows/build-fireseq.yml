@@ -26,9 +26,11 @@ jobs:
       - name: Download TinyUSB and STM32F4 dependencies
         run: |
           mkdir -p "$HOME/fire_fw/deps"
-          git clone --recurse-submodules https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          cd "$HOME/fire_fw/deps/tinyusb"
-          python3 tools/get_deps.py stm32f4
+          # Match Jamison's successful public v0.49b release build.
+          # Pin TinyUSB and its STM32F4/CMSIS dependencies to immutable commits.
+          git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
+          git -C "$HOME/fire_fw/deps/tinyusb" checkout 1c8e25c758ff5d1402c7cddf540168cc6bffe945
+          python3 "$HOME/fire_fw/deps/tinyusb/tools/get_deps.py" stm32f4
 
           test -f src/tusb.c
           test -d hw/mcu/st/cmsis_device_f4/Include
