@@ -2456,7 +2456,7 @@ static void __attribute__((noinline)) render(void)
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
         if (!status_line[0]) {
-            if (play_start_page) { o = cat(stat, "Start Bar "); cat_int(o, play_start_page); }
+            if (play_start_page) { o = cat(stat, "Bar "); cat_int(o, play_start_page); }
             else cat(stat, "Start");
         }
     }
