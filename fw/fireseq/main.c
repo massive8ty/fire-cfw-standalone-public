@@ -3000,12 +3000,13 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
     }
     else {                                          /* drums: never lowers a louder step (v0.40: by the velocity it sends) */
         step_t v; steps_read(P, t, s, &v);
-        if (!(old & 3) || ctl_step_vel(LEVEL_VEL[lv], vel) > ctl_step_vel(LEVEL_VEL[old & 3], v.vel)) {
+        bool accepted = !(old & 3) || ctl_step_vel(LEVEL_VEL[lv], vel) > ctl_step_vel(LEVEL_VEL[old & 3], v.vel);
+        if (accepted) {
             v.b = (uint8_t)((old & ~3) | lv); v.vel = vel; v.off = off; v.cond &= ~STEP_TIMING;   /* v0.49: where it was played */
             v.held = 0;                         /* v0.51: a new drum hit starts a fresh recorded gate */
             ok = steps_write(P, t, s, &v);
         }
-        if (ok && key) rec_pend_add(key, t, P, s, note, now);
+        if (ok && accepted && key) rec_pend_add(key, t, P, s, note, now);
     }
     if (!ok) { pool_full(); return; }
     touched_pattern(P);                             /* a live hit: saved with the next save / at STOP */
