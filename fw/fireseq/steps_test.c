@@ -126,6 +126,37 @@ int main(void)
         steps_write(3, 31, 127, &off); steps_write(3, 31, 0, &off);
         CHECK(steps_used() == 0 && steps_pattern_size(3) == 0, "and emptied again");
     }
+    {
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+        steps_len[0][2] = refl[0][2] = 8;
+        steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 8;
+        step_t d0 = {.b=2, .cond=7, .lock=91, .vel=117, .off=3};
+        step_t d3 = {.b=3, .cond=11, .lock=42, .vel=88, .off=5};
+        step_t d7 = {.b=1, .cond=4, .lock=17, .vel=64, .off=9};
+        step_t dh = {.b=2, .cond=2, .lock=33, .vel=99, .off=12};
+        step_t m1 = {.b=3, .note=60, .cond=9, .lock=12, .ch2=4, .ch3=-7, .vel=111, .ch4=12, .off=2, .held=321};
+        step_t m6 = {.b=2, .note=67, .cond=6, .lock=22, .ch2=-3, .ch3=8, .vel=73, .ch4=-12, .off=5, .held=654};
+        steps_write(0, 2, 0, &d0); ref[0][2][0] = norm(2, d0);
+        steps_write(0, 2, 3, &d3); ref[0][2][3] = norm(2, d3);
+        steps_write(0, 2, 7, &d7); ref[0][2][7] = norm(2, d7);
+        steps_write(0, 2, 12, &dh); ref[0][2][12] = norm(2, dh); /* hidden beyond the loop: must not move */
+        steps_write(0, ST_MEL_FIRST, 1, &m1); ref[0][ST_MEL_FIRST][1] = norm(ST_MEL_FIRST, m1);
+        steps_write(0, ST_MEL_FIRST, 6, &m6); ref[0][ST_MEL_FIRST][6] = norm(ST_MEL_FIRST, m6);
+        int okrot = steps_rotate_track(0, 2, 1) && steps_rotate_track(0, ST_MEL_FIRST, -1);
+        memset(ref[0][2], 0, sizeof ref[0][2]);
+        ref[0][2][1] = norm(2, d0); ref[0][2][4] = norm(2, d3); ref[0][2][0] = norm(2, d7); ref[0][2][12] = norm(2, dh);
+        memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
+        ref[0][ST_MEL_FIRST][2] = norm(ST_MEL_FIRST, m1); ref[0][ST_MEL_FIRST][7] = norm(ST_MEL_FIRST, m6);
+        CHECK(okrot && agree(), "track rotation preserves every drum/melodic field, wraps within length, and leaves hidden steps in place");
+        CHECK(steps_rotate_track(0, 2, -1) && steps_rotate_track(0, ST_MEL_FIRST, 1), "inverse rotations succeed");
+        memset(ref[0][2], 0, sizeof ref[0][2]);
+        ref[0][2][0] = norm(2, d0); ref[0][2][3] = norm(2, d3); ref[0][2][7] = norm(2, d7); ref[0][2][12] = norm(2, dh);
+        memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
+        ref[0][ST_MEL_FIRST][1] = norm(ST_MEL_FIRST, m1); ref[0][ST_MEL_FIRST][6] = norm(ST_MEL_FIRST, m6);
+        CHECK(agree(), "inverse rotation restores the original pattern exactly");
+        steps_clear_pattern(0); memset(ref[0], 0, sizeof ref[0]); memset(refl[0], 0, sizeof refl[0]);
+    }
+
     {   /* an untouched store holds no maps: every pattern size 0, every record = head + no data */
         int empty = 1;
         for (int p = 0; p < ST_PATTERNS; p++) if (steps_pattern_size(p) || steps_record_len(p) != ST_REC_HDR) empty = 0;
