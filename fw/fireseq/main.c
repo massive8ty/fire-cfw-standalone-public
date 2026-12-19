@@ -67,7 +67,6 @@
 #include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "hostm.h"                                  /* v0.33 ORC mode = host mode (hostm_test.c) */
-#include "daw.h"                                    /* v0.36 DAW mode: Mackie Control / HUI (daw_test.c) */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
@@ -344,7 +343,7 @@ typedef struct {
     uint8_t lt_idle_v18;                            /* v0.18: 1 = Idle start was switched OFF once (the owner never wanted the screen saver) */
     uint8_t pad_hold;                               /* v0.28: index into PAD_HOLD_MS, how long a live pad must stay up before its release counts */
     uint8_t pad_hold_v28;                           /* v0.28: 1 = pad_hold has been set up (an older save reads 0 -> the default) */
-    uint8_t daw_proto;                              /* v0.36: DAW mode's protocol, DAW_AUTO / DAW_MCU / DAW_HUI (0 = auto) */
+    uint8_t reserved_daw_proto;                     /* reserved: preserve saved-settings byte layout */
     uint8_t start_as;                               /* v0.39f: USB_FLAME / USB_FL, the identity at power-up (0 = what an older save reads) */
     uint8_t reserved3[1];
     /* v0.14: 32 patterns, each with a colour (appended) */
@@ -646,7 +645,7 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_NOTE, MODE_DRUM, MODE_FADER, MODE_UNI, MODE_DAW, MODE_CHORD, MODE_MUTE };   /* MODE_DAW = v0.31d the host's DAW page; v0.40 CHORD = NOTE x2, MUTE = DRUM x2 */
+enum { MODE_STEP, MODE_NOTE, MODE_DRUM, MODE_FADER, MODE_UNI, MODE_CHORD, MODE_MUTE };   /* v0.40 CHORD = NOTE x2, MUTE = DRUM x2 */
 static int mode = MODE_STEP;
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
@@ -697,19 +696,13 @@ static uint16_t dawm_lvl[DAW_STRIPS];               /* v0.36b: the DAW's last le
 static uint8_t dawm_proto_seen;                     /* v0.38b: the protocol the rows were last laid out for */
 static uint8_t dawm_held[IN_COUNT];                 /* v0.38b: the DAW button each input's press sent (id + 1): its release
                                                        goes to THAT button even after a view change, a scroll or leaving */
-static void paint_dawm(void);
-static void draw_dawm_screen(void);
-static int daw_top;                                 /* first visible DAW row */
-static ctl_daw_t pi_page;                           /* v0.37c: the Pi's DAW page, kept aside while DAW mode uses `daw` (136 B) */
-static int pi_top;                                  /* v0.37c: its first visible row */
 typedef struct { uint8_t *val; int n; int *top; bool daw; } fset_t;
 static fset_t fset(void)
 {
     fset_t s = {G.fad_val, G.fad_n, &fad_top, false};
-    if (mode == MODE_DAW) { s.val = daw.val; s.n = daw.n; s.top = &daw_top; s.daw = true; }
     return s;
 }
-static bool fader_mode(void) { return mode == MODE_FADER || mode == MODE_DAW; }
+static bool fader_mode(void) { return mode == MODE_FADER; }
 static uint32_t perform_down_ms;                    /* a short press of PERFORM = faders, a hold = FILL */
 static const uint8_t FAD_RGB[16][3] = {             /* fader colours, R,G,B brightness 0-7 */
     {7, 0, 0}, {7, 2, 0}, {7, 4, 0}, {6, 6, 0}, {3, 7, 0}, {0, 7, 0}, {0, 7, 3}, {0, 6, 5},
@@ -1866,8 +1859,7 @@ static void paint_picker(void)
 static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
-    if (dawm && dawm_view) paint_dawm();             /* v0.36 DAW mode's button view */
-    else if (picker_on()) paint_picker();
+    if (picker_on()) paint_picker();
     else if (roll_shown()) paint_roller();
     else if (fader_mode()) paint_faders();        /* FADERS or the DAW page */
     else if (mode == MODE_UNI) paint_uni();
@@ -1941,13 +1933,7 @@ static void __attribute__((noinline)) paint(void)
     /* v0.49b: each light is written ONCE per paint. TIM4 shows led_level as it is at any moment, so a light set to one
        value and then overwritten later in the same paint flickers on every repaint (the owner 2026-12-12: GRID < > while
        hitting DRUM pads; NOTE / DRUM while scrolling DAW faders). */
-    if (dawm) {                                     /* v0.36 DAW mode: the transport shows the DAW's, the views their buttons */
-        led_set(LED_PLAY_G, daw_led(DB_PLAY) ? 7 : 0); led_set(LED_PLAY_Y, daw_led(DB_PLAY) ? 0 : 2);
-        led_set(LED_STOP_Y, daw_led(DB_STOP) ? 7 : 2); led_set(LED_REC_Y, daw_led(DB_RECORD) ? 7 : 1);
-        led_set(LED_STEP_Y, dawm_view ? 7 : 1); led_set(LED_PERFORM_Y, dawm_view ? 1 : 7);
-        led_set(LED_NOTE_Y, 0); led_set(LED_DRUM_Y, 0);
-        led_set(LED_GRID_L, 2); led_set(LED_GRID_R, 2); led_set(LED_PAT_UP, 2); led_set(LED_PAT_DN, 2);
-    } else {
+    {
         led_set(LED_PLAY_G, run ? 7 : 0);
         led_set(LED_PLAY_Y, run ? 0 : 2);
         led_set(LED_STOP_Y, run ? 2 : 0);
@@ -2074,13 +2060,11 @@ typedef struct {
 static crash_info_t crash_boot;                     /* (defined with the crash code below; the About page reads it) */
 static void menu_save_now(void);
 static void menu_host_now(void);
-static void menu_dawm_now(void);
 static void set_mode(int m);
 static void menu_edit_done(const mitem_t *m);       /* v0.39f (Start as) */
 static int menu_knob;                               /* Knobs page: the knob being set up (0-3) */
 static int menu_kc;                                 /* Knobs page: the section being set up (the one the pads were in when the menu opened) */
 static const char *const NM_AUTOSAVE[2] = {"on", "off"};   /* autosave_off = 0 means ON */
-static const char *const NM_DAWP[3] = {"auto", "MCU", "HUI"};
 static const char *const NM_STARTAS[2] = {"FLAME", "FL Studio"};   /* v0.39f: = USB_FLAME / USB_FL */
 static const char *const NM_MARKS[2] = {"on", "off"};   /* mark_off 0 = marks on */
 static const char *const NM_SPACING[3] = {"every beat", "every bar", "beat+bar"};
@@ -2097,8 +2081,6 @@ static const mitem_t MENU[] = {
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
     {"Host mode",   0, MK_ACT,    0, 0, .act = menu_host_now},      /* v0.33 ORC mode; v0.49b HOST mode on port 3 (hostm.h) */
-    {"MCU/HUI/DAW", 0, MK_ACT,    0, 0, .act = menu_dawm_now},      /* v0.36: Mackie Control / HUI for a computer (daw.h) */
-    {"DAW protocol",0, MK_ENUM,   3, &G.daw_proto, .names = NM_DAWP},
     {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
     {"Playing",     0, MK_SUB,    2, 0, {0}},
     {"Note Map",    0, MK_SUB,    1, 0, {0}},
@@ -2329,9 +2311,6 @@ static void menu_turn(int d)
     if (v > (int)m->n - 1) v = (int)m->n - 1;
     *m->v = (uint8_t)v;
     if (m->kind == MK_ROOT) return;                 /* only applying a map changes saved settings */
-    if (m->v == &G.daw_proto && *m->v != was) {   /* a new protocol choice starts the translator over (v0.38b: only a real change) */
-        daw_init(G.daw_proto % 3); memset(dawm_lvl, 0, sizeof dawm_lvl); dawm_proto_seen = (uint8_t)daw_proto();
-    }
     if (m->v == &G.autosave_off) { save_force = true; edited_global(); }   /* the setting itself always saves */
     else edited_global();
 }
@@ -2417,7 +2396,6 @@ static void __attribute__((noinline)) render(void)
     char buf[24], *o;
     draw_clear();
     if (menu_on) { draw_menu(); return; }
-    if (dawm && dawm_view) { draw_dawm_screen(); return; }   /* v0.36 DAW mode's button view */
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
         else if (pop_kind == 2) scr_popup("Swing", G.swing, "%", G.swing, 50, 75, unsaved());
@@ -2760,19 +2738,12 @@ static void __attribute__((noinline)) render(void)
 
 static int fad_max_top(void) { fset_t s = fset(); return ctl_fset_max_top(s.n, !s.daw, MAXFADERS, VIEW_ROWS); }
 /* v0.31f: 1E <dir> <count> = the user turned SELECT on the DAW page: the host moves the list (one track per detent) */
-static void daw_page_bank(int dir, int count)
-{
-    uint8_t m[CTL_DAW_BANK_LEN];
-    midi_sendn(m, ctl_daw_bank_msg(m, dir, count));
-}
 /* scroll the set on screen. v0.31f: the DAW page never scrolls itself: every detent asks the host to move its list
    (the owner, 2026-11-09: tracks then MASTER as one list, one track at a time, instead of banks of 8 + MASTER) */
 static void scroll_faders(int d)
 {
     fset_t s = fset();
-    if (s.daw && !dawm) { if (d) daw_page_bank(d > 0 ? 1 : -1, d < 0 ? -d : d); return; }
     int edge = ctl_fset_scroll(s.top, d, fad_max_top());
-    if (s.daw && edge) daw_channel(edge);           /* v0.36 DAW mode: past the last / first row the DAW moves one track */
     dirty = true;
 }
 static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], G.fad_val[f]); }
@@ -2782,7 +2753,6 @@ static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), 
 static void daw_set_fine(int f, int fine)
 {
     if (!ctl_daw_level(&daw, f, fine)) return;
-    if (dawm) { daw_fader(f, daw.fine[f], ms_ticks); dirty = true; return; }   /* v0.36 DAW mode: to the DAW (touch + level) */
     uint8_t m[CTL_DAW_LEVEL_LEN];
     midi_sendn(m, ctl_daw_level_msg(m, f, daw.fine[f]));
     dirty = true;
@@ -2799,13 +2769,11 @@ static void daw_knob(int k, int row, int v)
 static void fader_set(int f, int v)
 {
     fset_t s = fset();
-    if (s.daw) { daw_set_fine(f, ctl_daw_tap_fine(v)); return; }   /* a tap: the column's level, exactly as before */
     if (!ctl_fset_set(s.val, f, v)) return;
     fader_send(f); touched_global();
     dirty = true;
 }
 /* v0.31d: a host change to DAW row `row` repaints only when the DAW page is on screen and that row is visible */
-static void daw_dirty(int row) { if (mode == MODE_DAW && row >= daw_top && row < daw_top + VIEW_ROWS) dirty = true; }
 /* v0.31c: a CC FROM THE HOST sets every fader on its channel + CC (e.g. REAPER's faders through the Pi). The host is the
    one telling us, so nothing is sent back, and it is not a save of its own: the level rides along with the next save.
    Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
@@ -3143,7 +3111,7 @@ static void set_mode(int m)
     if (m == mode) return;
     if (mode == MODE_STEP) trkvol_last = trkvol;    /* v0.49b: each mode button reopens the view it was left on */
     mode = m;
-    if (!dawm && (m == MODE_FADER || m == MODE_UNI || m == MODE_DAW)) perf_last = m;   /* (DAW MODE is not the DAW page) */
+    if (m == MODE_FADER || m == MODE_UNI) perf_last = m;
     if (m == MODE_NOTE || m == MODE_CHORD) note_last = m;
     hold_clear();            /* a held step pad no longer means anything */
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
@@ -3806,10 +3774,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         for (int r = 0; r < VIEW_ROWS; r++) if (idx == IN_ROWBTN[r]) row = r;
         if (row >= 0 && !down && ubr[row].on) uni_btn_off(row);   /* v0.49: a held UNIVERSAL button ends wherever its release lands */
         if (row >= 0 && mode == MODE_UNI) { uni_button(row, down); continue; }   /* v0.49 (a tester's ask): mappable, like pads */
-        if (row >= 0 && mode == MODE_DAW) {         /* v0.31d: the host owns the DAW rows: no add / remove / set-up here */
-            if (!down && held_row == row) held_row = -1;   /* (a FADERS row held across PERFORM taps lets go cleanly) */
-            continue;
-        }
         if (row >= 0 && mode == MODE_FADER) {       /* hold = set it up (knobs), tap = add (empty row), SHIFT + tap = remove */
             if (down) { held_row = row; held_row_t = fad_top + row; held_row_turned = false; held_row_ms = ms_ticks; }
             else if (held_row == row) {
@@ -3874,8 +3838,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (!down && idx == IN_PERFORM && ms_ticks - perform_down_ms < 300) {   /* a tap: the view left last (v0.49b), then FADERS -> UNIVERSAL -> the DAW page (if any) -> FADERS */
-            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI, MODE_DAW, daw.n > 0);
-            if (!fader_mode() && mode != MODE_UNI) mode_before_faders = mode;   /* (only DAW mode / a vanished DAW page use it now) */
+            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI, MODE_FADER, false);
             set_mode(to);
         }
         if (!down && idx == UNI_EDIT_BTN && mode == MODE_UNI) uni_edit_end();   /* v0.31: ALT let go = the edit is done */
@@ -4071,7 +4034,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 else { int c = G.fad_col[f] + v; G.fad_col[f] = (uint8_t)(c < 0 ? 0 : c > 15 ? 15 : c); }
                 dirty = true; edited_global();
             } else if (*s.top + k < s.n) {          /* knob k = row k's fader, fine */
-                if (s.daw) daw_knob(k, *s.top + k, v);   /* v0.31f: the DAW page's full 14-bit resolution */
+                if (s.daw) daw_knob(k, *s.top + k, v);
                 else fader_set(*s.top + k, s.val[*s.top + k] + v);
             }
             continue;
@@ -4524,227 +4487,6 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
     }
 }
 
-/* ---------- the DAW port (v0.36, USB cable 1) ----------
-   Everything for the DAW goes out as ready-made USB-MIDI packets with cable 1 in them (tud_midi_packet_write), never
-   through tud_midi_stream_write: TinyUSB keeps ONE stream state per interface, so a cable-1 message written while a
-   cable-0 SysEx is half sent would land inside it. daw_send packs one complete MIDI message (or SysEx) itself. */
-#define DAW_CABLE 1u
-static uint32_t daw_rx_packets;                     /* packets seen on the DAW port (the spike: proves the port works) */
-static void dawm_event(const daw_ev_t *ev);
-static void dawm_relock(void);
-static void daw_in_packet(const uint8_t pkt[4])
-{
-    static const uint8_t len[16] = {0, 0, 2, 3, 3, 1, 2, 3, 3, 3, 3, 3, 2, 2, 3, 1};
-    daw_rx_packets++;                               /* v0.36b: decoded even outside DAW mode, so going back in shows the DAW's state now
-                                                       (a running DAW only sends changes; v0.36a waited for one that never came) */
-    int n = len[pkt[0] & 0xF];
-    for (int i = 0; i < n; i++) {
-        daw_ev_t ev;
-        if (daw_byte(pkt[1 + i], &ev)) dawm_event(&ev);
-        if (daw_proto() != dawm_proto_seen) dawm_relock();   /* v0.38b: locked (or re-locked) by any message */
-    }
-}
-static void daw_send(const uint8_t *m, int n)
-{
-    if (n <= 0 || !tud_midi_mounted()) return;
-    uint8_t pkt[4];
-    if (m[0] != 0xF0) {                             /* a channel message: 2 or 3 bytes, CIN = the status' high nibble */
-        pkt[0] = (uint8_t)(DAW_CABLE << 4 | m[0] >> 4);
-        pkt[1] = m[0]; pkt[2] = n > 1 ? m[1] : 0; pkt[3] = n > 2 ? m[2] : 0;
-        tud_midi_packet_write(pkt);
-        return;
-    }
-    for (int i = 0; i < n; i += 3) {                /* SysEx: CIN 4 = 3 bytes going on, 5 / 6 / 7 = ends with 1 / 2 / 3 */
-        int left = n - i, k = left > 3 ? 3 : left;
-        bool end = left <= 3;
-        pkt[0] = (uint8_t)(DAW_CABLE << 4 | (end ? 4 + k : 4));
-        pkt[1] = m[i]; pkt[2] = k > 1 ? m[i + 1] : 0; pkt[3] = k > 2 ? m[i + 2] : 0;
-        tud_midi_packet_write(pkt);
-    }
-}
-void daw_out(const uint8_t *m, int n) { daw_send(m, n); }   /* daw.c's one way out: the DAW port */
-
-/* the rows' fixed colours (MCU / HUI carry none): eight hues, the master white */
-static const uint8_t DAWM_RGB[9][3] = {{7, 0, 0}, {7, 3, 0}, {6, 6, 0}, {0, 7, 0}, {0, 6, 6}, {0, 2, 7}, {4, 0, 7}, {7, 0, 5}, {5, 5, 5}};
-static void dawm_rows(int n)                        /* n rows (MCU 8 + master, HUI 8), coloured, named "1".."8" until the DAW names them */
-{
-    ctl_daw_count(&daw, 0);
-    ctl_daw_count(&daw, n);
-    for (int i = 0; i < n; i++) {
-        for (int j = 0; j < 3; j++) daw.rgb[i][j] = DAWM_RGB[i][j];
-        if (i == 8) memcpy(daw.name[i], "Master", 7);
-        else { daw.name[i][0] = (char)('1' + i); daw.name[i][1] = 0; }
-    }
-    if (daw_top > ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS)) daw_top = 0;
-}
-static void dawm_names(void)                        /* the DAW's text -> the rows' names (MCU: the LCD's top line, 7 a strip; HUI: the 4-character strips) */
-{
-    const char *t = daw_text();
-    bool hui = daw_proto() == DAW_HUI;
-    for (int i = 0; i < 8 && i < daw.n; i++) {
-        const char *src = hui ? t + DAW_HUI_STRIP + 4 * i : t + 7 * i;
-        int len = hui ? 4 : 7, a = 0, b = len;
-        while (a < b && src[a] == ' ') a++;
-        while (b > a && src[b - 1] == ' ') b--;
-        if (a == b) continue;                       /* blank: keep the number */
-        int n = b - a > CTL_DAW_NAME ? CTL_DAW_NAME : b - a;
-        memcpy(daw.name[i], src + a, (size_t)n); daw.name[i][n] = 0;
-    }
-}
-static void dawm_event(const daw_ev_t *ev)
-{
-    dawm_seen = ms_ticks ? ms_ticks : 1;
-    if (ev->type == DE_LEVEL && ev->idx < DAW_STRIPS) dawm_lvl[ev->idx] = ev->val;
-    if (!dawm) return;                              /* the rows (shared with the Pi's DAW page) are only touched in DAW mode */
-    switch (ev->type) {
-    case DE_LEVEL: if (ev->idx < daw.n && ctl_daw_level(&daw, ev->idx, ev->val)) daw_dirty(ev->idx); break;
-    case DE_TEXT:  dawm_names(); dirty = true; break;
-    case DE_LED: case DE_DIGIT: case DE_RING: case DE_HELLO: case DE_PING: dirty = true; break;
-    default: break;
-    }
-}
-/* v0.38b: the protocol changed: rows for it (HUI has no master) */
-static void dawm_relock(void)
-{
-    if (dawm_proto_seen != DAW_AUTO) memset(dawm_lvl, 0, sizeof dawm_lvl);   /* the old protocol's levels mean nothing now */
-    dawm_proto_seen = (uint8_t)daw_proto();
-    if (!dawm) return;
-    dawm_rows(daw_proto() == DAW_HUI ? 8 : 9);
-    dawm_names();
-    for (int i = 0; i < daw.n; i++) ctl_daw_level(&daw, i, dawm_lvl[i]);
-    dirty = true;
-}
-static void dawm_press(int idx, int id) { if (daw_button(id, 1)) dawm_held[idx] = (uint8_t)(id + 1); }
-static void dawm_release(int idx) { if (dawm_held[idx]) { daw_button(dawm_held[idx] - 1, 0); dawm_held[idx] = 0; } }
-static void dawm_enter(void)
-{
-    if (dawm || hostm) return;
-    if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
-    menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
-    for (int pad = 0; pad < 64; pad++) {            /* let go of everything the sequencer's own controls were holding */
-        if (roll_pads >> pad & 1) roll_release(pad);
-        live_release(pad);
-    }
-    up_wait = 0;
-    if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end();
-    uni_held = 0; uni_latch_off(-1);
-    song_edit = false; trkvol = false;
-    hold_clear(); held_row = -1; held_row_t = -1; row_consumed = 0;
-    if (mode != MODE_FADER && mode != MODE_UNI && mode != MODE_DAW) mode_before_faders = mode;   /* v0.38: UNIVERSAL is a place of its own (NOTE x2) */
-    pi_page = daw; pi_top = daw_top;                /* v0.37c: the Pi's DAW page waits aside (1A-1C keep it current), back on leaving */
-    dawm_rows(daw_proto() == DAW_HUI ? 8 : 9);      /* v0.36b: no daw_init here: what the DAW already said stays */
-    dawm_names();
-    for (int i = 0; i < daw.n; i++) ctl_daw_level(&daw, i, dawm_lvl[i]);
-    daw_top = 0; dawm_view = 0; dawm_half = 0;
-    dawm = true;
-    set_mode(MODE_DAW);
-    daw_announce();                                 /* MCU: the surface introduces itself; Auto / HUI: wait for the DAW */
-    dirty = true;
-}
-static void dawm_leave(void)
-{
-    if (!dawm) return;
-    for (int i = 0; i < IN_COUNT; i++) dawm_release(i);   /* v0.38b: every held DAW button let go too */
-    daw_release_all();                              /* every touched fader let go */
-    dawm = false;
-    daw = pi_page;                                  /* v0.37c: the Pi's DAW page back as it is now (it was wiped, and the Pi never resent it) */
-    daw_top = pi_top > ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS) ? ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS) : pi_top;
-    set_mode(mode_before_faders);
-    status_brief("DAW off");                        /* v0.37d: gone again after 2 s (it stayed, hiding UNIVERSAL's page name) */
-    dirty = true;
-}
-static void menu_dawm_now(void) { dawm_enter(); }
-
-static void __attribute__((noinline)) dawm_events(void)
-{
-    static const uint8_t GRP[4] = {DB_REC, DB_SOLO, DB_MUTE, DB_SELECT};
-    rin_tick(&rin, ms_ticks);                       /* the host's remote input (20) works here too (the bench tests) */
-    int e;
-    while ((e = fire_event()) >= 0) {
-        if (hm_exit(e, fire_held(IN_SHIFT))) { dawm_leave(); return; }   /* SHIFT + BROWSER: out (as ORC mode) */
-        int idx = e & 0x7F, pad = pad_of_input(idx);
-        bool down = e & 0x80;
-        if (idx >= IN_COUNT) continue;
-        if (!down) {                                /* v0.38b: a release goes to what its press sent, whatever shows now */
-            dawm_release(idx);
-            if (idx == IN_SHIFT || idx == IN_ALT) dirty = true;
-            continue;
-        }
-        if (pad >= 0) {
-            if (dawm_view) dawm_press(idx, GRP[pad / 16] + (pad % 16) / 2);   /* 8 strips, 2 pads each */
-            else {                        /* a tap: that row's level (the DAW page's own rule) */
-                int f = daw_top + pad / 16;
-                if (f < daw.n) fader_set(f, ((pad % 16) * 127 + 7) / 15);
-            }
-            continue;
-        }
-        switch (idx) {
-        case IN_PLAY:   dawm_press(idx, DB_PLAY); break;
-        case IN_STOP:   dawm_press(idx, DB_STOP); break;
-        case IN_REC:    dawm_press(idx, DB_RECORD); break;
-        case IN_PAT_UP: if (down) daw_bank(-1); break;
-        case IN_PAT_DN: if (down) daw_bank(1); break;
-        case IN_GRID_L: if (down) daw_channel(-1); break;
-        case IN_GRID_R: if (down) daw_channel(1); break;
-        case IN_STEP:   if (down) { dawm_view = 1; dirty = true; } break;
-        case IN_PERFORM: if (down) { dawm_view ^= 1; dirty = true; } break;   /* v0.49b (the owner): one button flips the views */
-        case IN_SELECT: if (down && dawm_view) { dawm_half ^= 1; dirty = true; } break;
-        case IN_ROW1: case IN_ROW2: case IN_ROW3: case IN_ROW4: {   /* fader view: the row's MUTE */
-            int r = idx == IN_ROW1 ? 0 : idx == IN_ROW2 ? 1 : idx == IN_ROW3 ? 2 : 3, f = daw_top + r;
-            if (!dawm_view && f < 8 && f < daw.n) dawm_press(idx, DB_MUTE + f);
-            break;
-        }
-        default: break;
-        }
-        if (idx == IN_SHIFT || idx == IN_ALT) dirty = true;
-    }
-    int d = fire_encoder_take();
-    if (d) { if (dawm_view) daw_jog(d); else scroll_faders(d); }
-    for (int k = 0; k < 4; k++) {
-        int v = fire_knob_take(k);
-        if (!v) continue;
-        if (dawm_view) daw_vpot(dawm_half * 4 + k, v);
-        else if (daw_top + k < daw.n) daw_knob(k, daw_top + k, v);
-    }
-    daw_tick(ms_ticks);                             /* faders left alone let go (touch off) */
-    if (dirty) return;
-}
-
-static void __attribute__((noinline)) paint_dawm(void)   /* the button view: lit = on in the DAW, dim = off */
-{
-    static const uint8_t GRP[4] = {DB_REC, DB_SOLO, DB_MUTE, DB_SELECT};
-    static const uint8_t COL[4][3] = {{7, 0, 0}, {7, 6, 0}, {7, 2, 0}, {6, 6, 6}};   /* REC red, SOLO yellow, MUTE orange, SELECT white */
-    for (int r = 0; r < 4; r++)
-        for (int c = 0; c < 16; c++) {
-            bool on = daw_led(GRP[r] + c / 2) != 0;
-            for (int j = 0; j < 3; j++) led_set(led_pad(r, c, j), on ? COL[r][j] : (COL[r][j] ? 1 : 0));
-        }
-    for (int r = 0; r < 4; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-}
-static void __attribute__((noinline)) draw_dawm_screen(void)
-{
-    char buf[24], *o;
-    o = cat(buf, "DAW "); o = cat(o, NM_DAWP[daw_proto() ? daw_proto() : G.daw_proto % 3]);
-    if (!dawm_seen) cat(o, " waiting");
-    draw_text(0, 0, buf, 1);
-    for (int row = 0; row < 2; row++) {             /* the 8 strips' names, 4 a line, 5 characters each */
-        o = buf;
-        for (int i = row * 4; i < row * 4 + 4; i++) {
-            int n = 0;
-            for (; n < 5 && i < daw.n && daw.name[i][n]; n++) *o++ = daw.name[i][n];
-            for (; n < 5; n++) *o++ = ' ';
-        }
-        *o = 0;
-        draw_text(0, 14 + 10 * row, buf, 1);
-    }
-    o = buf;                                        /* the DAW's time display, left to right (digit 0 is the rightmost) */
-    for (int i = DAW_DIGITS - 3; i >= 0; i--) { uint8_t ch = daw_st.digit[i] & 0x7F; *o++ = (char)(ch >= 32 && ch < 127 ? ch : ' '); }
-    *o = 0;
-    draw_text(0, 36, buf, 1);
-    draw_text(0, 55, dawm_half ? "knobs 5-8  SH+BRW=out" : "knobs 1-4  SH+BRW=out", 1);
-}
-
-
 static void __attribute__((noinline)) midi_task(uint32_t now)
 {
     if (!tud_midi_mounted()) return;
@@ -5056,7 +4798,6 @@ int main(void)
     USB_OTG_FS->GCCFG = (USB_OTG_FS->GCCFG & ~(USB_OTG_GCCFG_VBUSASEN | USB_OTG_GCCFG_VBUSBSEN))
                         | USB_OTG_GCCFG_NOVBUSSENS;
     if (flm) flm_begin();
-    daw_init(G.daw_proto % 3);                      /* v0.36b: listens on the DAW port from boot (DAW mode or not) */
     if (!G.pad_hold_v28) { G.pad_hold = PAD_HOLD_DEFAULT; G.pad_hold_v28 = 1; }   /* v0.28: a save from before the hold-off (or none) gets 20 ms */
     G.pad_hold %= 6;
     G.uni_page %= UNI_PAGES; G.uni_bank &= 3;       /* v0.31 */
@@ -5130,7 +4871,7 @@ int main(void)
         batch_flush();
 
         crash_stage(ST_EVENTS);
-        if (flm || hostm) akai_events(); else if (dawm) dawm_events(); else handle_events(now);   /* v0.33 ORC mode / v0.36 DAW mode own every press */
+        if (flm || hostm) akai_events(); else handle_events(now);
 
         crash_stage(ST_GATES);
         /* (v0.31r: the idle light start that lived here is gone with the shows; nothing lights the pads by itself) */
