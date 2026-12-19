@@ -68,7 +68,6 @@
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "hostm.h"                                  /* v0.33 ORC mode = host mode (hostm_test.c) */
 #include "daw.h"                                    /* v0.36 DAW mode: Mackie Control / HUI (daw_test.c) */
-#include "paint.h"                                  /* v0.37 PAINT mode (paint_test.c) */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
@@ -423,21 +422,7 @@ static uint32_t pat_stuck;                          /* bit p: pattern p's saved 
 #define IS_KIND_PAT(k) ((k) >= KIND_PAT(0) && (k) < KIND_PAT(PATTERNS))
 #define IS_KIND_UNI(k) ((k) >= KIND_UNI(0) && (k) < KIND_UNI(UNI_PAGES))
 _Static_assert(KIND_UNI(UNI_PAGES) <= S2_KINDS && KIND_UNI(0) == KIND_PAT(PATTERNS), "store2 kinds");
-#define KIND_PAINT(s) (57 + (s))                    /* v0.37: PAINT mode's saved paintings 0-3, kinds 57-60 */
-#define IS_KIND_PAINT(k) ((k) >= KIND_PAINT(0) && (k) < KIND_PAINT(PAINT_SLOTS))
 #define KIND_CRASH 61                               /* v0.39: the last crash, kept in flash through a power-off */
-_Static_assert(KIND_PAINT(0) == KIND_UNI(UNI_PAGES) && KIND_PAINT(PAINT_SLOTS) <= S2_KINDS, "store2 paint kinds");
-/* v0.37 PAINT mode (paint.h). The canvas lives in RAM until power-off; the four saved paintings are mirrored in RAM too,
-   so the save area's clean-up (compact.c) can write them back without borrowing scratch (its scratch is full of pages). */
-static bool paintm;                                 /* PAINT mode is on */
-static uint8_t paint_cur = 1;                       /* the picked colour (red) */
-static uint8_t paint_cv[PAINT_LEN];                 /* the canvas */
-static uint8_t paint_saved[PAINT_SLOTS][PAINT_LEN]; /* the saved paintings, as in flash */
-static uint8_t paint_has;                           /* bit s: slot s holds a painting */
-static uint8_t paint_pend;                          /* bit s: slot s waits to be written to flash */
-static paint_btn_t paint_b = {-1, 0, 0};            /* the row button being held */
-static void pm_paint(void);
-static void pm_screen(void);
 static bool uni_dirty(void);                        /* (UNIVERSAL section, below) */
 #define KIND_PAT_V1(p) (9 + (p))                    /* v0.10's sparse records; kinds 1-8 = the old full-size ones */
 static uint32_t pat_dirty;                          /* bit p = pattern p needs saving */
@@ -1876,7 +1861,6 @@ static void paint_picker(void)
 
 static void __attribute__((noinline)) paint(void)
 {
-    if (paintm) { pm_paint(); return; }             /* v0.37 PAINT mode owns every light */
     bool run = playing || ext_playing;
     if (dawm && dawm_view) paint_dawm();             /* v0.36 DAW mode's button view */
     else if (picker_on()) paint_picker();
@@ -2003,8 +1987,7 @@ static char *cat_int(char *o, int v) { fmt_int(o, v); return o + strlen(o); }
    flash write follows), and committed to the LEDs when all 16 columns are done. */
 
 static void saver_start(void);                      /* (save / load section, below) */
-static bool save_paint_only;                        /* v0.38b: this run writes paintings (v0.39: and the crash record) only:
-                                                       never the sequencer's unsaved edits when AUTOSAVE is off */
+static bool save_aux_only;                      /* auxiliary crash-only save when autosave is off */
 /* The menu. Items edit G fields directly; SELECT scrolls, pushing it opens / confirms, BROWSER backs out. */
 /* Free-knob banks (v0.20): with nothing held, KNOB MODE steps banks 1-4 and the knobs do what the bank says. Bank 1 out
    of the box = the old behaviour (knob 1 swing, knobs 2-4 relative CC 17 / 18 / 19 on ch 1); banks 2-4 = CC 20-31. */
@@ -2072,7 +2055,6 @@ static crash_info_t crash_boot;                     /* (defined with the crash c
 static void menu_save_now(void);
 static void menu_host_now(void);
 static void menu_dawm_now(void);
-static void menu_paint_now(void);
 static void set_mode(int m);
 static void menu_edit_done(const mitem_t *m);       /* v0.39f (Start as) */
 static int menu_knob;                               /* Knobs page: the knob being set up (0-3) */
@@ -2095,7 +2077,6 @@ static const mitem_t MENU[] = {
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
     {"Host mode",   0, MK_ACT,    0, 0, .act = menu_host_now},      /* v0.33 ORC mode; v0.49b HOST mode on port 3 (hostm.h) */
     {"MCU/HUI/DAW", 0, MK_ACT,    0, 0, .act = menu_dawm_now},      /* v0.36: Mackie Control / HUI for a computer (daw.h) */
-    {"Paint",       0, MK_ACT,    0, 0, .act = menu_paint_now},     /* v0.37: paint the pads (paint.h) */
     {"DAW protocol",0, MK_ENUM,   3, &G.daw_proto, .names = NM_DAWP},
     {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
     {"Playing",     0, MK_SUB,    2, 0, {0}},
@@ -2412,7 +2393,6 @@ static void __attribute__((noinline)) render(void)
     char buf[24], *o;
     draw_clear();
     if (menu_on) { draw_menu(); return; }
-    if (paintm) { pm_screen(); return; }            /* v0.37 PAINT mode */
     if (dawm && dawm_view) { draw_dawm_screen(); return; }   /* v0.36 DAW mode's button view */
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
@@ -3329,7 +3309,7 @@ static void hostm_say(void)                         /* 21 <0|1>: the state now (
 static void hostm_enter(void)
 {
     if (hostm) return;
-    if (paintm || dawm) { hostm_say(); return; }    /* v0.37 / v0.38b: never over PAINT or DAW mode (the ORC hears "off"; under
+    if (dawm) { hostm_say(); return; }    /* v0.37 / v0.38b: never over PAINT or DAW mode (the ORC hears "off"; under
                                                        DAW mode a touched fader would stay touched in the DAW all along) */
     if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
     menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
@@ -3400,125 +3380,6 @@ static void flm_begin(void)
 static bool flm_host_ok(uint8_t cmd)
 {
     return cmd == HC_HELLO || cmd == HC_CRASH || cmd == HC_STATUS || cmd == HC_STACK || cmd == HC_PEEK || cmd == HC_INPUT;
-}
-
-/* ---------- PAINT mode (v0.37, paint.h): "for kids and art's sake" (the owner, 2026-11-12) ----------
-   Tap a pad = paint it the picked colour (again = wipe it). Hold SHIFT = the palette on the pads; tap one to pick it.
-   MUTE row buttons = the four saved paintings: tap = load, hold PAINT_HOLD_MS = save. SHIFT + STOP = clear the canvas,
-   SHIFT + BROWSER = back to the sequencer, which keeps playing underneath. Colours go through ORC mode's curve (hm_duty),
-   so the second LED slot runs (led_dual) as in ORC mode. No computer needed. */
-static void pm_slot_msg(const char *what, int s)
-{
-    char *o = cat(status_line, what);
-    *o++ = (char)('1' + s); *o = 0;
-    dirty = true;
-}
-static void pm_save(int s)
-{
-    if (saving_kind == KIND_PAINT(s) && store2_busy_kind() == KIND_PAINT(s)) { store2_cancel(); saving_kind = -1; }   /* its bytes change now */
-    memcpy(paint_saved[s], paint_cv, PAINT_LEN);
-    paint_has |= (uint8_t)(1u << s);
-    paint_pend |= (uint8_t)(1u << s);
-    if (!save_run) { saver_start(); save_paint_only = G.autosave_off && !save_forced_run; }   /* (written a few words a pass;
-                                                       v0.38b: with AUTOSAVE off, never the sequencer's unsaved edits too) */
-    pm_slot_msg("saved in ", s);
-}
-static void pm_load(int s)
-{
-    if (!(paint_has >> s & 1)) { pm_slot_msg("nothing in ", s); return; }
-    memcpy(paint_cv, paint_saved[s], PAINT_LEN);
-    pm_slot_msg("painting ", s);
-}
-static void paintm_enter(void)
-{
-    if (paintm || hostm || dawm) return;
-    menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
-    for (int pad = 0; pad < 64; pad++) {            /* let go of everything the sequencer's own controls were holding */
-        if (roll_pads >> pad & 1) roll_release(pad);
-        live_release(pad);
-    }
-    up_wait = 0;
-    if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end();
-    uni_held = 0; uni_latch_off(-1);
-    song_edit = false; trkvol = false;
-    hold_clear(); held_row = -1; held_row_t = -1; row_consumed = 0;
-    paint_btn_init(&paint_b);
-    led_dual = 1;                                   /* the short LED slot, as ORC mode (hm_duty splits each colour into both) */
-    paintm = true;
-    leds_clear();
-    cat(status_line, "tap pads to paint");
-    dirty = true;
-}
-static void paintm_leave(void)
-{
-    if (!paintm) return;
-    paintm = false;
-    led_dual = 0;
-    leds_clear();
-    status_brief("paint off");                      /* v0.37d: gone again after 2 s */
-    dirty = true;                                   /* paint() + render() draw the sequencer again */
-}
-static void menu_paint_now(void) { paintm_enter(); }
-
-static void __attribute__((noinline)) paintm_events(void)
-{
-    rin_tick(&rin, ms_ticks);                       /* the host's remote input (20) works here too (the bench tests) */
-    int e, s = 0;
-    while ((e = fire_event()) >= 0) {
-        if (hm_exit(e, fire_held(IN_SHIFT))) { paintm_leave(); return; }   /* SHIFT + BROWSER: out */
-        int idx = e & 0x7F, pad = pad_of_input(idx);
-        bool down = e & 0x80;
-        if (pad >= 0) {
-            if (!down) continue;
-            if (fire_held(IN_SHIFT)) paint_cur = (uint8_t)paint_swatch(pad);   /* the palette: pick */
-            else paint_tap(paint_cv, pad, paint_cur);                           /* paint, or wipe the same colour */
-            dirty = true;
-            continue;
-        }
-        int r = -1;
-        for (int i = 0; i < 4; i++) if (idx == IN_ROWBTN[i]) r = i;
-        if (r >= 0) {
-            int a = paint_btn(&paint_b, r, down, ms_ticks, &s);
-            if (a == PB_LOAD) pm_load(s); else if (a == PB_SAVE) pm_save(s);
-            continue;
-        }
-        if (idx == IN_STOP && down && fire_held(IN_SHIFT)) { memset(paint_cv, 0, sizeof paint_cv); cat(status_line, "cleared"); }
-        dirty = true;                               /* (SHIFT shows / hides the palette) */
-    }
-    if (paint_btn_tick(&paint_b, ms_ticks, &s) == PB_SAVE) pm_save(s);   /* held long enough: saved while still down */
-    (void)fire_encoder_take();                      /* the knobs do nothing here */
-    for (int k = 0; k < 4; k++) (void)fire_knob_take(k);
-    if (t4_gap_us) { int w = (int)((t4_gap_us * 256u + 250u) / 500u); if (w != hm_weight()) { hm_set_weight(w); dirty = true; } }   /* as ORC mode */
-}
-
-static void __attribute__((noinline)) pm_paint(void)
-{
-    bool pal = fire_held(IN_SHIFT);
-    for (int pad = 0; pad < PAINT_PADS; pad++) {
-        uint8_t rgb[3];
-        paint_pad_rgb(paint_cv, pad, paint_cur, pal, rgb);
-        for (int j = 0; j < 3; j++) {
-            uint8_t m, f;
-            hm_duty(rgb[j], &m, &f);
-            int i = led_pad(pad / 16, pad % 16, j);
-            led_level[i] = m; led_fine[i] = f;
-        }
-    }
-    for (int r = 0; r < 4; r++) { led_set(LED_ROW_G[r], paint_has >> r & 1 ? 7 : 1); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-    led_set(LED_SHIFT_Y, pal ? 7 : 1);
-    led_set(LED_BROWSER, 1);
-}
-static void __attribute__((noinline)) pm_screen(void)
-{
-    char buf[24];
-    draw_text(0, 0, "Paint", 2);
-    draw_text(66, 4, "SH+BRW=out", 1);
-    cat(cat(buf, "colour: "), PAINT_NAME[paint_cur & (PAINT_COLS - 1)]);
-    draw_text(0, 18, buf, 1);
-    draw_text(0, 28, status_line, 1);
-    draw_text(0, 38, "SHIFT = colours", 1);
-    draw_text(0, 47, "SHIFT+STOP = clear", 1);
-    draw_text(0, 56, "row:load  hold:save", 1);
 }
 
 /* v0.39f FL Studio mode / v0.49b host mode: every press / turn goes out as Akai's firmware sends it (hm_fl_input); FL
@@ -4306,8 +4167,7 @@ static crash_info_t crash_boot;                     /* what the backup registers
 #define CRASH_REC_MAGIC 0x31465243u                 /* "CRF1" */
 #define CRASH_REC_WORDS 15
 typedef struct { uint32_t magic; uint32_t w[CRASH_REC_WORDS]; } crash_rec_t;
-_Static_assert(sizeof(crash_rec_t) == CP_CRASH_LEN && KIND_CRASH == CP_KIND_CRASH && KIND_CRASH >= KIND_PAINT(PAINT_SLOTS)
-               && KIND_CRASH < S2_KINDS, "the crash record's size and kind");
+_Static_assert(sizeof(crash_rec_t) == CP_CRASH_LEN && KIND_CRASH == CP_KIND_CRASH && KIND_CRASH < S2_KINDS, "the crash record size and kind");
 _Static_assert(offsetof(crash_info_t, stack_min) == offsetof(crash_info_t, valid) + 4 * (CRASH_REC_WORDS - 1),
                "valid .. stack_min are the 15 words the record keeps");
 static crash_rec_t crash_rec;                       /* what flash holds (or is about to) */
@@ -4406,7 +4266,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             if (crash_rec.w[0]) {                   /* v0.39: flash's copy is cleared too (a cleared record: valid 0) */
                 if (saving_kind == KIND_CRASH && store2_busy_kind() == KIND_CRASH) { store2_cancel(); saving_kind = -1; }
                 memset(crash_rec.w, 0, sizeof crash_rec.w); crash_rec.magic = CRASH_REC_MAGIC; crash_pend = true;
-                if (!save_run) { saver_start(); save_paint_only = G.autosave_off && !save_forced_run; }
+                if (!save_run) { saver_start(); save_aux_only = G.autosave_off && !save_forced_run; }
             }
         }
         break;
@@ -4691,7 +4551,7 @@ static void dawm_press(int idx, int id) { if (daw_button(id, 1)) dawm_held[idx] 
 static void dawm_release(int idx) { if (dawm_held[idx]) { daw_button(dawm_held[idx] - 1, 0); dawm_held[idx] = 0; } }
 static void dawm_enter(void)
 {
-    if (dawm || hostm || paintm) return;
+    if (dawm || hostm) return;
     if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
     menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
     for (int pad = 0; pad < 64; pad++) {            /* let go of everything the sequencer's own controls were holding */
@@ -4864,8 +4724,7 @@ static void pat_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) 
    Edits not saved yet stay as patches (uni_ps) and are saved afterwards as usual. */
 #define UNI_SCRATCH (sizeof undo_buf + sizeof batch)
 _Static_assert(UNI_BUDGET <= UNI_SCRATCH, "the pages must fit the compaction scratch");
-_Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0) && CP_KIND_PAINT == KIND_PAINT(0), "compact.h kinds");
-_Static_assert(CP_PAINTS == PAINT_SLOTS && CP_PAINT_LEN == PAINT_LEN, "compact.h paintings");
+_Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0), "compact.h kinds");
 static bool pat_keep_cb(int p)                      /* an empty pattern with default lengths needs no record */
 {
     if (steps_pattern_size(p)) return true;
@@ -4881,7 +4740,7 @@ static bool compact_all(void)
     for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_SAVE) uni_ps[i].state = US_PEND;
     G_snap = G;
     const compact_t c = {&G_snap, sizeof G_snap, PATTERNS, pat_keep_cb, pat_len_cb, pat_reader, PAT_ID,
-                         &undo_buf[0][0], sizeof undo_buf, sizeof batch, batch, &paint_saved[0][0], paint_has,
+                         &undo_buf[0][0], sizeof undo_buf, sizeof batch, batch,
                          crash_rec.w[0] ? (const void *)&crash_rec : 0};   /* v0.39: a cleared record is not kept */
     uint32_t kept = 0;
     int r = compact_run(&c, &kept);
@@ -4891,14 +4750,14 @@ static bool compact_all(void)
     for (int p = 0; p < UNI_PAGES; p++) uni_touch(p);
     bool ok = r == CP_OK;
     if (ok) for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
-    if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); paint_pend = 0; crash_pend = false; }   /* (paintings + crash from RAM) */
+    if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* (paintings + crash from RAM) */
     if (ok && uni_dirty()) save_soon();             /* v0.31: page edits still waiting are saved after it */
     return ok;
 }
 
 /* Background save: one record at a time, a few flash words per main-loop pass (see saver_poll). */
 
-static void saver_start(void) { save_run = true; save_due = 0; save_forced_run = save_force; save_force = false; save_paint_only = false; dirty = true; }
+static void saver_start(void) { save_run = true; save_due = 0; save_forced_run = save_force; save_force = false; save_aux_only = false; dirty = true; }
 
 /* v0.31: the stored page + its edits, through the cursor set up when the save began: O(1) per flash word (review
    2026-10-27: re-walking the page per word took 7-10 us a word = 1-2 ms per quiet pass) */
@@ -4912,7 +4771,6 @@ static void saver_poll(bool quiet_moment)
             if (saving_kind == S2_KIND_GLOBAL) global_dirty = true;
             else if (IS_KIND_PAT(saving_kind)) pat_dirty |= (uint32_t)(1u << (saving_kind - KIND_PAT(0)));
             else if (IS_KIND_UNI(saving_kind)) uni_slots_state(saving_kind - KIND_UNI(0), US_SAVE, US_PEND);
-            else if (IS_KIND_PAINT(saving_kind)) paint_pend |= (uint8_t)(1u << (saving_kind - KIND_PAINT(0)));
             else if (saving_kind == KIND_CRASH) crash_pend = true;   /* v0.39 */
             save_run = false; save_due = ms_ticks + 10000; if (!save_due) save_due = 1;
             if (save_forced_run) save_force = true;     /* a SAVE NOW that failed retries even with AUTOSAVE off */
@@ -4925,12 +4783,12 @@ static void saver_poll(bool quiet_moment)
     if (!save_run) return;
     if (global_dirty && g_sum(&G) == G_saved_sum) global_dirty = false;   /* e.g. pattern 1 -> 2 -> 1: nothing new */
     int kind = -1, p = -1;
-    if (save_paint_only) p = PATTERNS;              /* v0.38b: paintings only: skip settings, patterns, pages */
+    if (save_aux_only) p = PATTERNS;                /* crash-only: skip settings, patterns and pages */
     else if (global_dirty) kind = S2_KIND_GLOBAL;
     else for (p = 0; p < PATTERNS; p++) if ((pat_dirty & ~pat_stuck) >> p & 1) { kind = KIND_PAT(p); break; }
     uint32_t ulen = 0;
     int udrop = -1;
-    if (kind < 0 && !save_paint_only)               /* v0.31: a UNIVERSAL page with edits, if it fits the budget with the others as STORED */
+    if (kind < 0 && !save_aux_only)               /* v0.31: a UNIVERSAL page with edits, if it fits the budget with the others as STORED */
         for (p = 0; p < UNI_PAGES && kind < 0; p++) {
             if (!uni_has_slots(p, 1u << US_PEND)) continue;
             uint32_t bl, others = 0;
@@ -4944,8 +4802,6 @@ static void saver_poll(bool quiet_moment)
         uni_drop_edits(udrop, "edits dropped");
         return;                                     /* (the run goes on next pass) */
     }
-    if (kind < 0)                                   /* v0.37 a painting saved by hand (from its RAM copy) */
-        for (p = 0; p < PAINT_SLOTS; p++) if (paint_pend >> p & 1) { kind = KIND_PAINT(p); break; }
     if (kind < 0 && crash_pend) kind = KIND_CRASH;  /* v0.39 the last crash (from crash_rec) */
     if (kind < 0) { save_run = false; save_waiting_compact = false; dirty = true; return; }
     if (kind == S2_KIND_GLOBAL) G_snap = G;
@@ -4958,12 +4814,10 @@ static void saver_poll(bool quiet_moment)
     }
     bool begun = kind == S2_KIND_GLOBAL ? store2_begin(kind, &G_snap, sizeof G_snap)   /* from a snapshot */
                : IS_KIND_UNI(kind) ? store2_begin_src(kind, ulen, uni_save_reader, &UNI_ID[p])
-               : IS_KIND_PAINT(kind) ? store2_begin(kind, paint_saved[p], PAINT_LEN)   /* (a new save of it cancels it first) */
                : kind == KIND_CRASH ? store2_begin(kind, &crash_rec, sizeof crash_rec)   /* (a clear cancels it first) */
                                         : store2_begin_src(kind, steps_record_len(p), pat_reader, &PAT_ID[p]);   /* live: edits cancel it */
     if (begun) {
         if (kind == S2_KIND_GLOBAL) global_dirty = false; else if (IS_KIND_PAT(kind)) pat_dirty &= (uint32_t)~(1u << p);
-        else if (IS_KIND_PAINT(kind)) paint_pend &= (uint8_t)~(1u << p);
         else if (kind == KIND_CRASH) crash_pend = false;
         saving_kind = kind;
         return;
@@ -5007,11 +4861,6 @@ static void load_state(void)
     if (store2_has_any()) {
         store2_read(S2_KIND_GLOBAL, &G, sizeof G);
         G_saved_sum = g_sum(&G);                    /* as stored: if a clamp below changes G, the next save writes it */
-        for (int ps = 0; ps < PAINT_SLOTS; ps++) {  /* v0.37 the saved paintings (a record of another length is not one) */
-            uint32_t len = 0;
-            const uint8_t *r = store2_ptr(KIND_PAINT(ps), &len);
-            if (r && len == PAINT_LEN) { memcpy(paint_saved[ps], r, PAINT_LEN); paint_has |= (uint8_t)(1u << ps); }
-        }
         bool converted = false;
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
@@ -5148,7 +4997,7 @@ int main(void)
         if (crash_boot.valid) {                     /* a crash in the registers: flash gets it unless it holds it already */
             crash_rec_t now = {CRASH_REC_MAGIC, {0}};
             memcpy(now.w, &crash_boot.valid, sizeof now.w);
-            if (!have || memcmp(&f, &now, sizeof now)) { crash_rec = now; crash_pend = true; saver_start(); save_paint_only = true; }
+            if (!have || memcmp(&f, &now, sizeof now)) { crash_rec = now; crash_pend = true; saver_start(); save_aux_only = true; }
         } else if (have && f.w[0] == 1) memcpy(&crash_boot.valid, f.w, sizeof f.w);   /* the registers lost it: flash's copy */
     }
 
@@ -5201,7 +5050,7 @@ int main(void)
         batch_flush();
 
         crash_stage(ST_EVENTS);
-        if (flm || hostm) akai_events(); else if (dawm) dawm_events(); else if (paintm) paintm_events(); else handle_events(now);   /* v0.33 ORC mode / v0.36 DAW mode own every press */
+        if (flm || hostm) akai_events(); else if (dawm) dawm_events(); else handle_events(now);   /* v0.33 ORC mode / v0.36 DAW mode own every press */
 
         crash_stage(ST_GATES);
         /* (v0.31r: the idle light start that lived here is gone with the shows; nothing lights the pads by itself) */
@@ -5212,8 +5061,7 @@ int main(void)
         }
         if (save_due && (int32_t)(ms_ticks - save_due) >= 0 && G.autosave_off && !save_force) {
             save_due = 0;                           /* AUTOSAVE off: the change stays marked (*) until SAVE NOW */
-            if ((paint_pend || crash_pend) && !save_run) { saver_start(); save_paint_only = true; }   /* v0.38b / v0.39: a failed painting
-                                                       or crash record retries alone */
+            if (crash_pend && !save_run) { saver_start(); save_aux_only = true; }   /* retry a failed crash-record write alone */
         }
         if ((save_due && (int32_t)(ms_ticks - save_due) >= 0) || (save_waiting_compact && !playing && !ext_playing && !save_run))
             saver_start();
@@ -5236,7 +5084,7 @@ int main(void)
         if ((int32_t)(ms_ticks - next_knobs) >= 0) { next_knobs = ms_ticks + 5; fire_knobs_poll(); }
 
         if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + (mode == MODE_DRUM ? 40 : 150); dirty = true; }   /* pulses + blinks */
-        status_brief_tick();                        /* v0.37d: "DAW off" / "paint off" go after 2 s */
+        status_brief_tick();                        /* v0.37d: "DAW off" goes after 2 s */
         crash_stage(ST_PAINT);
         if (dirty && !hostm && !flm) paint();       /* v0.33: in ORC mode the ORC paints (v0.39f: in FL Studio mode, FL) */
         crash_stage(ST_RENDER);
