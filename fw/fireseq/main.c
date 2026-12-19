@@ -2047,7 +2047,6 @@ typedef struct {
 
 static crash_info_t crash_boot;                     /* (defined with the crash code below; the About page reads it) */
 static void menu_save_now(void);
-static void menu_host_now(void);
 static void set_mode(int m);
 static void menu_edit_done(const mitem_t *m);       /* v0.39f (Start as) */
 static int menu_knob;                               /* Knobs page: the knob being set up (0-3) */
@@ -2068,7 +2067,6 @@ static const mitem_t MENU[] = {
     {"Quantize",    0, MK_ENUM,   2, &G.rec_loose, .names = NM_QUANT},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
-    {"Host mode",   0, MK_ACT,    0, 0, .act = menu_host_now},      /* v0.33 ORC mode; v0.49b HOST mode on port 3 (hostm.h) */
     {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
     {"Playing",     0, MK_SUB,    2, 0, {0}},
     {"Note Map",    0, MK_SUB,    1, 0, {0}},
@@ -3291,74 +3289,6 @@ static void pads_up_due(void)
         }
 }
 
-/* ---------- ORC mode = HOST mode (v0.33, hostm.h) ----------
-   The ORC owns the pads, buttons, knobs, SELECT and the screen; the sequencer above keeps playing (play_step never
-   touches a light or the screen). While it is on: hostm_events replaces handle_events (every press goes to the ORC as
-   SysEx 22 / 23, nothing reaches the sequencer's controls), paint() and render() are skipped (the ORC's colours and
-   bitmaps land straight in led_level / fb through hm_byte), and the ORC must say "still here" (21 02) at least every
-   HM_QUIET_MS or the Fire goes back to its sequencer by itself. SHIFT + BROWSER always leaves. */
-static bool hostm;                                  /* ORC mode is on */
-static bool hostm_flush;                            /* the ORC changed the screen: send fb when the OLED is free */
-static uint32_t hostm_seen;                         /* ms_ticks of the host's last 21 */
-static bool hostm_kept;                             /* v0.49b: the host keeps it alive (21): only then does silence end it */
-static uint8_t hostm_eat[(IN_COUNT + 7) / 8];       /* inputs that were down when ORC mode began: their release is not sent */
-
-/* v0.49b: host mode speaks Akai's protocol on port 3 (USB cable 2), as one packet (never the cable-0 stream: see daw_send) */
-static void host3_send(uint8_t a, uint8_t b, uint8_t c)
-{
-    if (!tud_midi_mounted()) return;
-    uint8_t pkt[4] = {(uint8_t)(2u << 4 | a >> 4), a, b, c};
-    tud_midi_packet_write(pkt);
-}
-static void hostm_say(void)                         /* 21 <0|1>: the state now (sent on every change and as the answer to a 21) */
-{
-    if (!tud_midi_mounted()) return;
-    uint8_t m[8] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x21, hostm, 0xF7};
-    tud_midi_stream_write(0, m, sizeof m);
-}
-static void hostm_enter(void)
-{
-    if (hostm) return;
-    if (!tud_midi_mounted()) { menu_toast_set("no computer"); return; }
-    menu_on = menu_edit = false; menu_grp = 0; menu_sel = 0;
-    /* let go of everything the sequencer's own controls were holding: their releases will go to the ORC, not here */
-    for (int pad = 0; pad < 64; pad++) {
-        if (roll_pads >> pad & 1) roll_release(pad);
-        live_release(pad);
-    }
-    up_wait = 0;
-    if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end();
-    uni_held = 0; uni_latch_off(-1);
-    song_edit = false; trkvol = false;
-    hold_clear(); held_row = -1; held_row_t = -1; row_consumed = 0;
-    led_dual = 1;                                   /* v0.34b: TIM4 runs the short LED slot from its next pass on */
-    hostm = true; hostm_seen = ms_ticks; hostm_kept = false;   /* (the menu: nobody to keep it alive yet) */
-    memset(hostm_eat, 0, sizeof hostm_eat);         /* what is down right now was pressed for the sequencer (SELECT on the menu
-                                                       row, a held SHIFT): the ORC never saw the press, so it gets no release */
-    for (int i = 0; i < IN_COUNT; i++) if (fire_held(i)) hostm_eat[i >> 3] |= (uint8_t)(1u << (i & 7));
-    hm_reset();
-    leds_clear();
-    hm_buttons();
-    draw_clear();                                   /* shown until the ORC's first screen arrives */
-    draw_text(0, 0, "Host mode", 2);
-    draw_text(0, 24, "waiting for a host", 1);
-    draw_text(0, 46, "SHIFT + BROWSER", 1);
-    draw_text(0, 55, "= back to the seq", 1);
-    hostm_flush = true;
-    hostm_say();
-}
-static void hostm_leave(const char *why)
-{
-    if (!hostm) return;
-    hostm = false; hostm_flush = false;
-    led_dual = 0;                                   /* v0.34b: one LED slot again (the sequencer lights both alike) */
-    leds_clear();
-    cat(status_line, why);
-    dirty = true;                                   /* paint() + render() draw the sequencer again */
-    hostm_say();
-}
-static void menu_host_now(void) { hostm_enter(); }
-
 /* ---------- FL Studio mode (v0.39f, hostm.h) ----------
    Chosen at power-up (G.start_as, or the other one while BROWSER is held as the Fire is plugged in): the Fire
    shows itself as Akai's firmware does (usb_descriptors.c) and speaks its protocol, so FL Studio's own Fire script runs
@@ -3382,7 +3312,7 @@ static void flm_begin(void)
     draw_text(0, 38, "FLAME: hold BROWSER", 1);
     draw_text(0, 47, "while you plug the", 1);
     draw_text(0, 56, "Fire in", 1);
-    hostm_flush = true;
+    flm_flush = true;
 }
 /* our SysEx in FL Studio mode: reading and testing only, nothing that takes the Fire */
 static bool flm_host_ok(uint8_t cmd)
@@ -3395,20 +3325,11 @@ static bool flm_host_ok(uint8_t cmd)
    since before it began sends no release, and a host that keeps it alive (21) and goes quiet ends it. */
 static void __attribute__((noinline)) akai_events(void)
 {
-    void (*out)(uint8_t, uint8_t, uint8_t) = flm ? flm_send3 : host3_send;
     rin_tick(&rin, ms_ticks);                       /* the host's remote input (20) works here too: its presses go the same way */
     int e;
     uint8_t m[3];
     while ((e = fire_event()) >= 0) {
-        if (!flm) {
-            if (hm_exit(e, fire_held(IN_SHIFT))) { hostm_leave("host off"); return; }   /* SHIFT + BROWSER: never sent */
-            int ei = e & 0x7F;
-            if (ei < IN_COUNT && (hostm_eat[ei >> 3] >> (ei & 7) & 1)) {              /* down since before host mode */
-                hostm_eat[ei >> 3] &= (uint8_t)~(1u << (ei & 7));
-                if (!(e & 0x80)) continue;          /* its release: not the host's (a new press of it is) */
-            }
-        }
-        if (hm_fl_input(e, m)) out(m[0], m[1], m[2]);
+        if (hm_fl_input(e, m)) flm_send3(m[0], m[1], m[2]);
     }
     int d = fire_encoder_take();
     if (d) out(0xB0, HM_FL_SELECT_CC, hm_rel(d));
@@ -3416,7 +3337,6 @@ static void __attribute__((noinline)) akai_events(void)
         d = fire_knob_take(k);
         if (d) out(0xB0, (uint8_t)(HM_FL_KNOB_CC + k), hm_rel(d));
     }
-    if (!flm && hostm_kept && hm_quiet(ms_ticks, hostm_seen)) { hostm_leave("host gone"); return; }
     /* v0.34b: the short slot's share of a pass, from its MEASURED length (67 us on the owner's Fire = 34 / 256, the
        default). Measured only while the slot runs, so it is taken here, a pass or more after host mode began. */
     if (t4_gap_us) { int w = (int)((t4_gap_us * 256u + 250u) / 500u); if (w != hm_weight()) hm_set_weight(w); }
@@ -4449,7 +4369,7 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
     }
     if (b == 0xFB) { ext_playing = true; dirty = true; return; }
     if (b == 0xFC) { stop(false); return; }
-    if (flm && (hm_byte(b) & HM_OLED_DONE)) hostm_flush = true;   /* v0.39f FL Studio mode: Akai-format colours / bitmaps, any length
+    if (flm && (hm_byte(b) & HM_OLED_DONE)) flm_flush = true;   /* v0.39f FL Studio mode: Akai-format colours / bitmaps, any length
                                                        (v0.49b: host mode's arrive on port 3, midi_task) */
     if (b == 0xF0) { sx_on = true; sx_len = 0; }
     if (sx_on) {
@@ -4474,13 +4394,6 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
         /* v0.36: cable 1 = the DAW port (Mackie Control / HUI). Nothing on it reaches the sequencer: no clock, no
            host SysEx, no fader_follow (a DAW sends clock and CCs to every port it is told to). */
         uint8_t n = len[pkt[0] & 0xF];
-        if (pkt[0] >> 4 == 2) {                     /* v0.49b: port 3 = host mode (Akai's protocol); ignored while it is off */
-            uint8_t cin = pkt[0] & 0xF;
-            if (!hostm) continue;
-            if (cin == 0xB) hm_cc(pkt[2], pkt[3]);
-            else if (cin >= 0x4 && cin <= 0x7) for (uint8_t i = 0; i < n; i++) if (hm_byte(pkt[1 + i]) & HM_OLED_DONE) hostm_flush = true;
-            continue;
-        }
         if (flm) {                                  /* v0.39f FL Studio mode: a button light (CC), else only SysEx (colours, screen,
                                                        DFU, our read-only commands): no clock, transport, notes or CCs for the sequencer */
             uint8_t cin = pkt[0] & 0xF;
@@ -4848,7 +4761,7 @@ int main(void)
         batch_flush();
 
         crash_stage(ST_EVENTS);
-        if (flm || hostm) akai_events(); else handle_events(now);
+        if (flm) akai_events(); else handle_events(now);
 
         crash_stage(ST_GATES);
         /* (v0.31r: the idle light start that lived here is gone with the shows; nothing lights the pads by itself) */
@@ -4884,10 +4797,10 @@ int main(void)
         if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + (mode == MODE_DRUM ? 40 : 150); dirty = true; }   /* pulses + blinks */
         status_brief_tick();                        /* v0.37d: "DAW off" goes after 2 s */
         crash_stage(ST_PAINT);
-        if (dirty && !hostm && !flm) paint();       /* v0.33: in ORC mode the ORC paints (v0.39f: in FL Studio mode, FL) */
+        if (dirty && !flm) paint();
         crash_stage(ST_RENDER);
         oled_busy();
-        if (hostm || flm) { if (hostm_flush && oled_flush()) hostm_flush = false; }   /* the ORC's / FL's bitmap, as it arrived */
+        if (flm) { if (flm_flush && oled_flush()) flm_flush = false; }
         else if (dirty && (int32_t)(ms_ticks - next_draw) >= 0) {
             render();
             if (oled_flush()) { dirty = false; next_draw = ms_ticks + 33; }
