@@ -571,6 +571,8 @@ static int song_slot, song_bar;                     /* playback position in the 
 static int view_top;                                /* first visible track */
 static int page;                                    /* visible step page */
 static bool playing;
+static uint8_t play_start_page;
+static bool first_step_pending, skip_first_bar_transition;
 static bool count_in_active;
 static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
@@ -1388,7 +1390,8 @@ static void play_step(uint32_t g, uint32_t now)
     timing_poll(now, true);
     mute_apply(g);                                  /* v0.40: mutes queued for this beat / bar */
     int was_pat = CURPAT;
-    if (g % PAGE == 0 && g > 0 && song_active()) song_bar_end();
+    if (g % PAGE == 0 && g > 0 && skip_first_bar_transition) skip_first_bar_transition = false;
+    else if (g % PAGE == 0 && g > 0 && song_active()) song_bar_end();
     else if (g % PAGE == 0 && queued_pat >= 0) { CURPAT = (uint8_t)queued_pat; queued_pat = -1; touched_global(); }
     else if (g % PAGE == 0 && chain_n) {            /* v0.41 a chain: the next entry when this one's bars are up */
         if (chain_left <= 0) { chain_i = (chain_i + 1) % chain_n; CURPAT = chain[chain_i]; chain_left = pat_bars(CURPAT); touched_global(); }
@@ -1428,6 +1431,7 @@ static void play_step(uint32_t g, uint32_t now)
         if (ctl_bar_msg(bm, g, PAGE, CURPAT, song_active() ? song_slot : CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
     }
     has_played = true;
+    first_step_pending = false;
     dirty = true;
 }
 
@@ -1462,7 +1466,14 @@ static void start(uint32_t now)
     count_in_active = false;
     if (G.clock_out) midi_send1(gstep == 0 ? 0xFA : 0xFB);
     if (gstep == 0 && song_active()) song_goto(0);  /* after a rewind the song starts from the top */
+    if (gstep == 0 && play_start_page) {
+        gstep = (uint32_t)play_start_page * PAGE;
+        if (song_active()) song_bar = play_start_page;
+        skip_first_bar_transition = true;
+    }
+    first_step_pending = true;
     playing = true;
+    step_start_us = now;
     grid_us = now;
     pending = -1;
     rec_chord_t = -1;
@@ -2442,7 +2453,13 @@ static void __attribute__((noinline)) render(void)
     }
     else if (mode == MODE_NOTE) cat(ctx, "NOTE");
     else if (mode == MODE_CHORD) cat(ctx, "CHORD");
-    else if (mode == MODE_MUTE) cat(ctx, solo_v ? "MUTE solo" : "MUTE");
+    else if (mode == MODE_MUTE) {
+        cat(ctx, solo_v ? "MUTE solo" : "MUTE");
+        if (!status_line[0]) {
+            if (play_start_page) { o = cat(stat, "Start Bar "); cat_int(o, play_start_page); }
+            else cat(stat, "Start");
+        }
+    }
     else if (mode == MODE_DRUM) cat(ctx, "DRUM");
     else if (song_edit) cat(ctx, "Song");
     else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
@@ -2929,7 +2946,7 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
     if (!(playing || ext_playing)) return;
     /* The nearest step by when it SOUNDS (swing moves odd steps later): look at the step that last
        started, the one before and the next one. On a MIDI-triggered start, step zero is the first target. */
-    uint32_t r = gstep ? gstep - 1 : 0, S = cur_step_us(), W = cur_swing_us(), tr;
+    uint32_t r = first_step_pending ? gstep : (gstep ? gstep - 1 : 0), S = cur_step_us(), W = cur_swing_us(), tr;
     if (playing) tr = step_start_us;                /* grid time of step r */
     else { if (!ext_step_len) { S = 0; } tr = ext_step_at - ((r & 1) ? W : 0); }
     uint8_t off = 0;                                /* v0.49 quantize off (G.rec_loose): the step it came after, + how far */
@@ -3818,6 +3835,17 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
                 track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
+            } else if (mode == MODE_MUTE) {
+                int maxlen = 16;
+                for (int t = 0; t < TRACKS; t++) if (tlen(CURPAT, t) > maxlen) maxlen = tlen(CURPAT, t);
+                int maxpage = (maxlen - 1) / PAGE;
+                int next = (int)play_start_page + (idx == IN_GRID_R ? 1 : -1);
+                if (next < 0) next = 0;
+                if (next > maxpage) next = maxpage;
+                play_start_page = (uint8_t)next;
+                char msg[16] = "Start";
+                if (next) { strcpy(msg, "Bar "); char *q = msg + 4; *q++ = (char)('0' + next); *q = 0; }
+                status_brief(msg);
             } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
                 int s1 = idx == IN_GRID_R ? 1 : -1;
                 if (cpick) kbd_oct_step(cpick - 1, s1); else ch_oct_step(s1);
