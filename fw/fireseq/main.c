@@ -3290,6 +3290,7 @@ static void pads_up_due(void)
 }
 
 /* ---------- FL Studio mode (v0.39f, hostm.h) ----------
+static bool flm_flush;                               /* FL Studio changed the screen: send fb when the OLED is free */
    Chosen at power-up (G.start_as, or the other one while BROWSER is held as the Fire is plugged in): the Fire
    shows itself as Akai's firmware does (usb_descriptors.c) and speaks its protocol, so FL Studio's own Fire script runs
    it. Everything is FL's: every press goes out as Akai's note / CC, the pads, screen and button lights are what FL sends.
@@ -4136,7 +4137,7 @@ static bool sx_on;
                        (Fire -> host: 1D <row> <level> = the user moved a DAW row; 1E <0|1> = scrolled past the first / last row)
    Anything else is ignored. 07-0C: USER_GUIDE "The host protocol". Version 2 = v0.30 (0D / 0E / 0F), 3 = v0.31 (10-15),
    5 = v0.31d (1A-1E; 4 was the rolled-back v0.32's 18 / 19 and is never used). */
-#define HOST_VERSION 10                             /* 10 = v0.49b: host mode's presses / colours / screen on port 3 (Akai's protocol), 22 / 23 gone; 9 = v0.34: the short LED slot (about 200 brightness steps), + 25; 8 = v0.33: + 21-24 ORC mode (hostm.h); 7 = v0.31r: + 20 remote input; 03 / 04 / 05 (light shows) gone */
+#define HOST_VERSION 7                              /* remote input (20); ORC host mode commands removed */
 #ifdef CRASH_TEST
 static void __attribute__((noinline)) bench_smash(void)   /* overruns its own buffer: the canary must catch it */
 {
@@ -4289,21 +4290,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
         }
         break;
     }
-    case HC_HOSTM:                                  /* 21 (v0.33): ORC mode off / on / "still here"; always answered 21 <state> */
-        if (h.arg == 1 && !hostm) { hostm_enter(); hostm_kept = hostm; break; }   /* (enter and leave say the new state themselves) */
-        if (h.arg == 0 && hostm) { hostm_leave("host off"); break; }
-        if (hostm) { hostm_seen = ms_ticks; hostm_kept = true; }   /* v0.49b: a host that keeps it alive is timed out */
-        hostm_say();
-        break;
-    case HC_GAMMA: hm_set_gamma(h.arg); break;      /* 24 (v0.33): the pad colour curve x 10; the host repaints */
-    case HC_FINEW:                                  /* 25 (v0.34): the short LED slot. 25 <12-64> sets the share ORC mode's colours
-                                                       are split by; 25 00 only asks. Answered 25 <share> <measured slot us> <interrupt us> */
-        if (h.arg) hm_set_weight(h.arg);
-        if (tud_midi_mounted()) {
-            uint8_t m[10] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x25, (uint8_t)hm_weight(), (uint8_t)(t4_gap_us & 0x7F), (uint8_t)(t4_len_us > 127 ? 127 : t4_len_us), 0xF7};
-            tud_midi_stream_write(0, m, sizeof m);
-        }
-        break;
     case HC_UREAD:                                  /* 13: a page as the Fire plays it now (its edits not saved yet included) */
         if (tud_midi_mounted()) {
             uint32_t bl, off = h.len;
