@@ -3290,12 +3290,12 @@ static void pads_up_due(void)
 }
 
 /* ---------- FL Studio mode (v0.39f, hostm.h) ----------
+   Selected at power-up (G.start_as, or the alternate identity while BROWSER is held during plug-in),
+   the Fire presents itself as Akai firmware does (usb_descriptors.c) and speaks its protocol so FL Studio's
+   native Fire script can control it. Fire controls are sent as Akai notes / CCs; pad, screen and button
+   feedback comes from FL Studio. The sequencer remains stopped and does not process clock, transport or
+   MIDI-in recording in this mode. Read-only / test SysEx commands remain available via flm_host_ok. */
 static bool flm_flush;                               /* FL Studio changed the screen: send fb when the OLED is free */
-   Chosen at power-up (G.start_as, or the other one while BROWSER is held as the Fire is plugged in): the Fire
-   shows itself as Akai's firmware does (usb_descriptors.c) and speaks its protocol, so FL Studio's own Fire script runs
-   it. Everything is FL's: every press goes out as Akai's note / CC, the pads, screen and button lights are what FL sends.
-   The sequencer stays stopped and deaf (no clock, no transport, no MIDI-in recording), so FL never gets a note it did
-   not cause. Our own SysEx still works for the read-only / test commands (flm_host_ok). Lasts until the next power-up. */
 static void flm_send3(uint8_t a, uint8_t b, uint8_t c)
 {
     if (!tud_midi_mounted()) return;
@@ -3304,7 +3304,7 @@ static void flm_send3(uint8_t a, uint8_t b, uint8_t c)
 }
 static void flm_begin(void)
 {
-    led_dual = 1;                                   /* FL's pad colours go through ORC mode's curve (hm_duty), both LED slots */
+    led_dual = 1;                                   /* FL Studio pad colours use the calibrated curve on both LED slots */
     leds_clear();
     hm_reset();
     draw_clear();
