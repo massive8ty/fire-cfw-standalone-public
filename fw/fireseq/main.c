@@ -2849,7 +2849,7 @@ static int drum_track_for(uint8_t note, uint8_t chan1)
 
 static void record_hit(uint8_t note, uint8_t chan1, int lv, uint8_t vel, uint32_t now)
 {
-    if (!(playing || ext_playing) || !gstep) return;
+    if (!(playing || ext_playing)) return;
     int t = drum_track_for(note, chan1);
     if (t < 0) {
         for (int d = 0; d < DTRACKS + XTRACKS && t < 0; d++) { int i = vtrack(d); if (!is_cc(i) && track_unused(i)) t = i; }
@@ -2926,10 +2926,10 @@ static bool rec_held(int t, int P, int s, uint32_t now)
    key (v0.49) = what lets it go (rec_release), 0 = no length (drums) */
 static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key)
 {
-    if (!(playing || ext_playing) || !gstep) return;
+    if (!(playing || ext_playing)) return;
     /* The nearest step by when it SOUNDS (swing moves odd steps later): look at the step that last
-       started, the one before and the next one. */
-    uint32_t r = gstep - 1, S = cur_step_us(), W = cur_swing_us(), tr;
+       started, the one before and the next one. On a MIDI-triggered start, step zero is the first target. */
+    uint32_t r = gstep ? gstep - 1 : 0, S = cur_step_us(), W = cur_swing_us(), tr;
     if (playing) tr = step_start_us;                /* grid time of step r */
     else { if (!ext_step_len) { S = 0; } tr = ext_step_at - ((r & 1) ? W : 0); }
     uint8_t off = 0;                                /* v0.49 quantize off (G.rec_loose): the step it came after, + how far */
@@ -2977,6 +2977,7 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
 static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 {
     if (!rec_arm || !vel || note > 127 || ch0 > 15) return;
+    if (!playing && !ext_playing && !ext_clock && !count_in_active) start(now);
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
     if (armed_track >= 0 && armed_track < TRACKS) {
         int t = armed_track;
