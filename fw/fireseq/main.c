@@ -399,12 +399,14 @@ typedef struct {
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
     uint8_t fader_cc7_cleaned;                    /* legacy CC7 faders removed once; later Pattern CC7 entries are retained */
     uint8_t midi_in_ch;                             /* v0.50: MIDI input filter channel, 0 = default channel 16 */
+    uint32_t pat_mute[32];                           /* v0.51: each pattern's 32 track mute states */
+    uint8_t pat_mute_init;                           /* v0.51: migrate the former global mute state once */
 } global_t;
 
 _Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
-_Static_assert(offsetof(global_t, midi_in_ch) + sizeof(((global_t *)0)->midi_in_ch) == sizeof(global_t), "midi_in_ch must remain the final appended global setting");
+_Static_assert(offsetof(global_t, pat_mute_init) + sizeof(((global_t *)0)->pat_mute_init) == sizeof(global_t), "midi_in_ch must remain the final appended global setting");
 static global_t G;
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
@@ -471,16 +473,12 @@ static uint32_t pend_flip;                           /* v0.40 MUTE timing: mute 
 static uint32_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* the track's own (saved) mute */
 {
-    if (is_mel(t)) return G.m_mute >> (t - DTRACKS) & 1;
-    if (is_x(t)) return G.x_mute >> x_of(t) & 1;
-    return G.mute_bits >> t & 1;
+    return (G.pat_mute[CURPAT] >> t) & 1u;
 }
 static inline bool muted(int t) { return solo_v ? !((solo_v | mom_v) >> t & 1) : mute_bit(t); }   /* what plays: a solo wins */
 static inline void toggle_mute(int t)
 {
-    if (is_mel(t)) G.m_mute ^= (uint8_t)(1u << (t - DTRACKS));
-    else if (is_x(t)) G.x_mute ^= (uint8_t)(1u << x_of(t));
-    else G.mute_bits ^= (uint16_t)(1u << t);
+    G.pat_mute[CURPAT] ^= (uint32_t)1u << t;
 }
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
@@ -4671,6 +4669,7 @@ static void set_defaults(void)
     steps_clear_all();
     G.bpm = 120; G.swing = 50;
     G.fader_cc7_cleaned = 1;
+    G.pat_mute_init = 1;
     faders_default();
     for (int s = 0; s < 16; s += 4) steps_set(0, 0, s, LV_NORMAL, 0);
     steps_set(0, 1, 4, LV_NORMAL, 0); steps_set(0, 1, 12, LV_NORMAL, 0);
@@ -4691,6 +4690,12 @@ static void load_state(void)
     if (store2_has_any()) {
         store2_read(S2_KIND_GLOBAL, &G, sizeof G);
         G_saved_sum = g_sum(&G);                    /* as stored: if a clamp below changes G, the next save writes it */
+        if (!G.pat_mute_init) {                     /* v0.51: older saves had one mute state shared by every pattern */
+            uint32_t legacy = (uint32_t)G.mute_bits | (uint32_t)G.m_mute << DTRACKS | (uint32_t)G.x_mute << (DTRACKS + MTRACKS);
+            for (int p = 0; p < PATTERNS; p++) G.pat_mute[p] = legacy;
+            G.pat_mute_init = 1;
+            edited_global();
+        }
         bool converted = false;
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
