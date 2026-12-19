@@ -396,12 +396,14 @@ typedef struct {
     uint8_t songx_pat[7][16];                       /* songs 2-8's slots (as song_pat) */
     uint8_t songx_rep[7][16];                       /* and bars (as song_rep) */
     uint8_t bank_view[4];                           /* v0.47 each STEP knob bank's first track on screen + 1 (0 = T1 / T5 / M1 / M5) */
+    uint8_t pat_knob_banks;                       /* PATTERN/SONG free-knob banks in use, 1-4 (default 2) */
+    uint8_t pat_knob_init;                        /* Pattern defaults installed once */
 } global_t;
 
 _Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
-_Static_assert(sizeof(global_t) == 868,"global_t changed size: only APPEND fields (older saves zero-fill)");
+_Static_assert(sizeof(global_t) == 870,"global_t changed size: only APPEND fields (older saves zero-fill)");
 static global_t G;
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
@@ -2001,15 +2003,17 @@ static bool save_aux_only;                      /* auxiliary crash-only save whe
 static void kb_fn_name(char *o, int f);
 static void kb_fn_step(int c, int b, int k, int d, int big);
 /* v0.29: each SECTION has its own 4 banks: STEP, NOTE, DRUM, the MPC remote (kctx: the one the pads are in now). */
-enum { KC_STEP, KC_NOTE, KC_DRUM, KC_MPC, KC_N };
-static const char *const NM_KCTX[KC_N] = {"step", "note", "drum", "MPC"};
+enum { KC_STEP, KC_NOTE, KC_DRUM, KC_PATTERN, KC_N };
+static const char *const NM_KCTX[KC_N] = {"step", "note", "drum", "Pattern"};
 /* (KC_MPC = the MPC remote's banks: unused since v0.40, kept so the save layout never moves) */
-static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_DRUM || mode == MODE_MUTE ? KC_DRUM : KC_STEP; }
+static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_DRUM ? KC_DRUM : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
+static uint8_t pattern_knob_value(int ch, int cc, int fallback);
+static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
@@ -2027,6 +2031,17 @@ static void kc_init_copies(void)
         memcpy(G.kbx_fn[c], G.kb_fn, sizeof G.kb_fn); memcpy(G.kbx_ch[c], G.kb_ch, sizeof G.kb_ch); memcpy(G.kbx_abs[c], G.kb_abs, sizeof G.kb_abs);
     }
     G.kbx_init = 1;
+    if (!G.pat_knob_init) {
+        static const uint8_t pc[2][4] = {{74,71,73,72},{75,91,93,7}};
+        G.kbx_bank[KC_PATTERN - 1] = 0;
+        G.kbx_init = 1;
+        for (int b = 0; b < 2; b++) for (int k = 0; k < 4; k++) {
+            G.kbx_fn[KC_PATTERN - 1][b][k] = pc[b][k];
+            G.kbx_ch[KC_PATTERN - 1][b][k] = 0;
+            G.kbx_abs[KC_PATTERN - 1][b][k] = 1;
+        }
+        G.pat_knob_banks = 2; G.pat_knob_init = 1; edited_global();
+    }
 }
 
 /* MIDI clock out on / off: SHIFT + PLAY and BROWSER > Playing (a running clock gets a STOP / CONTINUE so gear follows) */
@@ -2043,7 +2058,7 @@ enum { MK_ENUM, MK_ACT, MK_SUB,
        MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
        MK_TEMPO, MK_SWING, MK_CLOCK,                /* Playing: the same values SHIFT + SELECT, knob 1, SHIFT + PLAY change */
        MK_PADVEL,                                   /* v0.42 Playing: the live pads' velocity */
-       MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE,     /* Knobs: the section, the bank, which knob, what it sends, channel, mode */
+       MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE, MK_KBANKS, /* Knobs: section, bank, knob, function, channel, mode, active banks */
        MK_ROOM,                                         /* Memory (v0.26): read-only, n = 0 drum steps left, 1 note steps left, 2 % used */
        MK_ROOT, MK_ABOUT };                             /* About (v0.35): read-only, n = ABOUT_* (crash.h crash_about_value) */
 /* grp = the menu page the item is on (0 = the top); a MK_SUB item opens page n. */
@@ -2069,6 +2084,7 @@ static const char *const NM_STARTAS[2] = {"FLAME", "FL Studio"};   /* v0.39f: = 
 static const char *const NM_MARKS[2] = {"on", "off"};   /* mark_off 0 = marks on */
 static const char *const NM_SPACING[3] = {"every beat", "every bar", "beat+bar"};
 static const char *const NM_KMODE[2] = {"relative", "absolute"};
+static const char *const NM_KBANKS[4] = {"1", "2", "3", "4"};
 static const char *const NM_QUANT[2] = {"on", "off"};   /* v0.49: rec_loose 0 = quantize on */
 static const char *const NM_PADHOLD[6] = {"off", "10 ms", "20 ms", "30 ms", "40 ms", "60 ms"};   /* = PAD_HOLD_MS */
 static uint8_t map_root;                            /* temporary, zero-based menu index for MIDI notes 1..127 */
@@ -2107,6 +2123,7 @@ static const mitem_t MENU[] = {
     {"Sends",       3, MK_KFN,    0, 0, {0}},
     {"Channel",     3, MK_KCH,    0, 0, {0}},
     {"Mode",        3, MK_KMODE,  0, 0, {0}},
+    {"Active banks",3, MK_KBANKS, 0, 0, {0}},
     /* page 4: display */
     {"Beat marks",  4, MK_ENUM,   2, &G.mark_off, .names = NM_MARKS},
     {"Colour",      4, MK_ENUM,   MARK_N, &G.mark_col, .names = NM_MARKCOL},
@@ -2276,6 +2293,7 @@ static void menu_value(const mitem_t *m, char *o)
     }
     case MK_KCH: o = cat(o, "ch "); cat_int(o, kb_chan(menu_kc, *kc_bank(menu_kc), menu_knob)); break;
     case MK_KMODE: cat(o, NM_KMODE[*kc_abs(menu_kc, *kc_bank(menu_kc), menu_knob) ? 1 : 0]); break;
+    case MK_KBANKS: cat(o, menu_kc == KC_PATTERN ? (G.pat_knob_banks >= 1 && G.pat_knob_banks <= 4 ? NM_KBANKS[G.pat_knob_banks - 1] : "2") : "4"); break;
     default: break;
     }
 }
@@ -2295,12 +2313,13 @@ static void menu_turn(int d)
     case MK_SWING: { int s = G.swing + (d > 0 ? 1 : -1); G.swing = (uint8_t)(s < 50 ? 50 : s > 75 ? 75 : s); touched_global(); return; }
     case MK_PADVEL: { int x = pad_velocity() + d * big; G.pad_vel = (uint8_t)(x < 1 ? 1 : x > 127 ? 127 : x); edited_global(); return; }
     case MK_CLOCK: if ((d > 0) != (G.clock_out != 0)) clock_out_toggle(); return;
-    case MK_KSEC: { int c = menu_kc + (d > 0 ? 1 : -1); menu_kc = c < 0 ? 0 : c > KC_DRUM ? KC_DRUM : c; return; }   /* v0.40: no MPC section */
+    case MK_KSEC: { int c = menu_kc + (d > 0 ? 1 : -1); menu_kc = c < 0 ? 0 : c >= KC_N ? KC_N - 1 : c; return; }   /* v0.40: no MPC section */
     case MK_KBANK: { int nb = b + (d > 0 ? 1 : -1); *kc_bank(menu_kc) = (uint8_t)(nb < 0 ? 0 : nb > 3 ? 3 : nb); touched_global(); return; }
     case MK_KSEL: { int k = menu_knob + (d > 0 ? 1 : -1); menu_knob = k < 0 ? 0 : k > 3 ? 3 : k; return; }
     case MK_KFN: kb_fn_step(menu_kc, b, menu_knob, d, big); return;   /* the list: swing, tempo, pad velocity, CC 1 .. CC 127 */
     case MK_KCH: { int c = kb_chan(menu_kc, b, menu_knob) + (d > 0 ? 1 : -1); *kc_ch(menu_kc, b, menu_knob) = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); edited_global(); return; }
     case MK_KMODE: *kc_abs(menu_kc, b, menu_knob) = d > 0 ? 1 : 0; edited_global(); return;
+    case MK_KBANKS: if (menu_kc == KC_PATTERN) { int n = (int)(G.pat_knob_banks ? G.pat_knob_banks : 2) + (d > 0 ? 1 : -1); G.pat_knob_banks = (uint8_t)(n < 1 ? 1 : n > 4 ? 4 : n); if (*kc_bank(KC_PATTERN) >= G.pat_knob_banks) *kc_bank(KC_PATTERN) = G.pat_knob_banks - 1; edited_global(); } return;
     default: break;
     }
     uint8_t was = *m->v;
@@ -3559,7 +3578,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (!down) {
                 if (i >= 0 && held_mute_track == vtrack(i)) {
                     if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
-                    if (held_mute_pending && !held_mute_used) mute_flip(held_mute_track);
+                    if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_flip(held_mute_track);
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
                 }
@@ -4142,6 +4161,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         int kc = kctx(), b = *kc_bank(kc) & 3, f = kb_fn(kc, b, k);   /* nothing held: the knob does what its section's bank says */
+        if (kc == KC_PATTERN && b >= (G.pat_knob_banks ? G.pat_knob_banks : 2)) continue;
         if (f == KB_SWING) {
             int s = G.swing + v;
             G.swing = (uint8_t)(s < 50 ? 50 : s > 75 ? 75 : s);
@@ -4162,6 +4182,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         uint8_t ch = (uint8_t)(kb_chan(kc, b, k) - 1);
+        if (kc == KC_PATTERN) {
+            int t = armed_track >= 0 && armed_track < TRACKS ? armed_track :
+                    mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+            if (t >= 0) ch = (uint8_t)(tchan(t) - 1);
+        }
         char *o;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
             uint8_t *kv = &kb_val[kc][b][k];
@@ -4858,8 +4883,9 @@ static void saver_poll(bool quiet_moment)
 /* The starting fader bank: 16 volume faders (CC 7) on channels 1-16, rainbow colours, level 100. */
 static void faders_default(void)
 {
-    G.fad_init = 1; G.fad_n = 16;
-    for (int i = 0; i < MAXFADERS; i++) { G.fad_cc[i] = 7; G.fad_ch[i] = (uint8_t)(i % 16 + 1); G.fad_col[i] = (uint8_t)(i % 16); G.fad_val[i] = 100; }
+    G.fad_init = 1; G.fad_n = 0;
+    memset(G.fad_cc, 0, sizeof G.fad_cc); memset(G.fad_ch, 0, sizeof G.fad_ch);
+    memset(G.fad_col, 0, sizeof G.fad_col); memset(G.fad_val, 0, sizeof G.fad_val);
 }
 
 static void set_defaults(void)
