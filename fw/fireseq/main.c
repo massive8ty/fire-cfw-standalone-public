@@ -3321,25 +3321,22 @@ static bool flm_host_ok(uint8_t cmd)
     return cmd == HC_HELLO || cmd == HC_CRASH || cmd == HC_STATUS || cmd == HC_STACK || cmd == HC_PEEK || cmd == HC_INPUT;
 }
 
-/* v0.39f FL Studio mode / v0.49b host mode: every press / turn goes out as Akai's firmware sends it (hm_fl_input); FL
-   Studio mode on its one port, host mode on port 3. Host mode also: SHIFT + BROWSER leaves (never sent), a press held
-   since before it began sends no release, and a host that keeps it alive (21) and goes quiet ends it. */
+/* FL Studio mode: forward Fire controls using Akai's native input protocol. */
 static void __attribute__((noinline)) akai_events(void)
 {
-    rin_tick(&rin, ms_ticks);                       /* the host's remote input (20) works here too: its presses go the same way */
+    rin_tick(&rin, ms_ticks);                       /* remote input (20) remains available in FL Studio mode */
     int e;
     uint8_t m[3];
     while ((e = fire_event()) >= 0) {
         if (hm_fl_input(e, m)) flm_send3(m[0], m[1], m[2]);
     }
     int d = fire_encoder_take();
-    if (d) out(0xB0, HM_FL_SELECT_CC, hm_rel(d));
+    if (d) flm_send3(0xB0, HM_FL_SELECT_CC, hm_rel(d));
     for (int k = 0; k < 4; k++) {
         d = fire_knob_take(k);
-        if (d) out(0xB0, (uint8_t)(HM_FL_KNOB_CC + k), hm_rel(d));
+        if (d) flm_send3(0xB0, (uint8_t)(HM_FL_KNOB_CC + k), hm_rel(d));
     }
-    /* v0.34b: the short slot's share of a pass, from its MEASURED length (67 us on the owner's Fire = 34 / 256, the
-       default). Measured only while the slot runs, so it is taken here, a pass or more after host mode began. */
+    /* Keep the FL Studio LED timing calibrated to the measured short-slot duration. */
     if (t4_gap_us) { int w = (int)((t4_gap_us * 256u + 250u) / 500u); if (w != hm_weight()) hm_set_weight(w); }
 }
 
