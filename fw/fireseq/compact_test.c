@@ -108,7 +108,7 @@ static void synthetic(void)
     /* v0.39 the crash record (kind 61): kept byte for byte when given, beside the full pages */
     static uint8_t crash[CP_CRASH_LEN];
     for (int i = 0; i < CP_CRASH_LEN; i++) crash[i] = (uint8_t)(200 - i);
-    compact_t C3 = C2; C3.crash = crash;
+    compact_t C3 = C; C3.crash = crash;
     r = compact_run(&C3, &kept);
     store2_scan();
     const uint8_t *cr = store2_ptr(CP_KIND_CRASH, &l);
