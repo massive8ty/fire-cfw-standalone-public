@@ -677,7 +677,6 @@ static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
 static int pat_live_cc = -1, pat_live_value;
-static uint32_t pat_live_cc_ms;
 static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 32
@@ -4156,7 +4155,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
             if (kc == KC_PATTERN && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-                pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
+                pat_live_cc = f; pat_live_value = *kv;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
             if (v > 63) v = 63;
@@ -4166,7 +4165,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 uint8_t *kv = &kb_val[kc][b][k];
                 int x = (int)*kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
                 if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-                    pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
+                    pat_live_cc = f; pat_live_value = *kv;
                 }
             }
             o = cat(status_line, "CC"); o = cat_int(o, f);
