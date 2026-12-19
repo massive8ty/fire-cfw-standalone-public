@@ -93,13 +93,13 @@ static void close_gap(uint32_t pos, uint32_t n, int k)
 static void pack(int t, const step_t *v, uint8_t *e)
 {
     if (mel(t)) { e[M_B] = v->b; e[M_NOTE] = v->note; e[M_COND] = v->cond; e[M_LOCK] = v->lock; e[M_CH2] = (uint8_t)v->ch2; e[M_CH3] = (uint8_t)v->ch3; e[M_VEL] = v->vel; e[M_CH4] = (uint8_t)v->ch4; e[M_OFF] = v->off; e[M_HELD] = (uint8_t)v->held; e[M_HELD + 1] = (uint8_t)(v->held >> 8); }
-    else { e[D_B] = v->b; e[D_COND] = v->cond; e[D_LOCK] = v->lock; e[D_VEL] = v->vel; e[D_OFF] = v->off; }
+    else { e[D_B] = v->b; e[D_COND] = v->cond; e[D_LOCK] = v->lock; e[D_VEL] = v->vel; e[D_OFF] = v->off; e[D_OFF + 1] = (uint8_t)v->held; e[D_OFF + 2] = (uint8_t)(v->held >> 8); }
 }
 static void unpack(int t, const uint8_t *e, step_t *v)
 {
     memset(v, 0, sizeof *v);
     if (mel(t)) { v->b = e[M_B]; v->note = e[M_NOTE]; v->cond = e[M_COND]; v->lock = e[M_LOCK]; v->ch2 = (int8_t)e[M_CH2]; v->ch3 = (int8_t)e[M_CH3]; v->vel = e[M_VEL]; v->ch4 = (int8_t)e[M_CH4]; v->off = e[M_OFF]; v->held = (uint16_t)(e[M_HELD] | e[M_HELD + 1] << 8); }
-    else { v->b = e[D_B]; v->cond = e[D_COND]; v->lock = e[D_LOCK]; v->vel = e[D_VEL]; v->off = e[D_OFF]; }
+    else { v->b = e[D_B]; v->cond = e[D_COND]; v->lock = e[D_LOCK]; v->vel = e[D_VEL]; v->off = e[D_OFF]; v->held = (uint16_t)(e[D_OFF + 1] | e[D_OFF + 2] << 8); }
     if (v->vel > 127) v->vel = 127;                 /* (a junk byte never sends a bad note-on) */
     if (v->held > ST_HELD_MAX) v->held = ST_HELD_MAX;   /* (nor holds a note for minutes) */
 }
