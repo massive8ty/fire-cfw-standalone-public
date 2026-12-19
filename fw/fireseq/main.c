@@ -4761,10 +4761,8 @@ int main(void)
     }
     tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO};
     tusb_init(0, &dev_init);
-    /* Fire uses PA9 for SELECT, so the F401 cannot sense USB VBUS there.
-       TinyUSB 0.20.0 omits this setting. Preserve the driver's PHY bits. */
-    USB_OTG_FS->GCCFG = (USB_OTG_FS->GCCFG & ~(USB_OTG_GCCFG_VBUSASEN | USB_OTG_GCCFG_VBUSBSEN))
-                        | USB_OTG_GCCFG_NOVBUSSENS;
+    /* USB enumeration test: retain the original Jamison v0.49b TinyUSB startup.
+       The post-tusb_init GCCFG override is intentionally omitted for this diagnostic build. */
     if (flm) flm_begin();
     if (!G.pad_hold_v28) { G.pad_hold = PAD_HOLD_DEFAULT; G.pad_hold_v28 = 1; }   /* v0.28: a save from before the hold-off (or none) gets 20 ms */
     G.pad_hold %= 6;
