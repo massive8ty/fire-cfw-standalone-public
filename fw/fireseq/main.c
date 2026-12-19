@@ -571,6 +571,8 @@ static int song_slot, song_bar;                     /* playback position in the 
 static int view_top;                                /* first visible track */
 static int page;                                    /* visible step page */
 static bool playing;
+static bool count_in_active;
+static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
 static bool has_played;                             /* false after a rewind: playheads hidden */
 static uint32_t grid_us, step_start_us;
@@ -1442,6 +1444,7 @@ static void all_notes_off(void)
 
 static void stop(bool rewind)
 {
+    count_in_active = false;
     if (playing && G.clock_out) midi_send1(0xFC);
     playing = false;
     ext_playing = false;
@@ -1456,6 +1459,7 @@ static void stop(bool rewind)
 
 static void start(uint32_t now)
 {
+    count_in_active = false;
     if (G.clock_out) midi_send1(gstep == 0 ? 0xFA : 0xFB);
     if (gstep == 0 && song_active()) song_goto(0);  /* after a rewind the song starts from the top */
     playing = true;
@@ -3762,7 +3766,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 break;
             }
             if (ext_clock) break;
-            if (playing) stop(false); else start(now);
+            if (playing || count_in_active) stop(false);
+            else if (rec_arm) {
+                count_in_active = true;
+                count_in_start_us = now;
+                count_in_beat_us = 60000000u / (BPM ? BPM : 120);
+                status_brief("REC IN 3");
+                dirty = true;
+            } else start(now);
             break;
         case IN_STOP: stop(true); break;
         case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
@@ -4717,6 +4728,20 @@ int main(void)
         midi_task(now);
 
         if (ext_clock && ms_ticks - ext_last_ms > 500) { ext_clock = false; if (ext_playing) stop(false); dirty = true; }
+
+        if (count_in_active) {
+            uint32_t elapsed = now - count_in_start_us;
+            uint32_t beat = count_in_beat_us ? count_in_beat_us : 500000u;
+            if (elapsed >= 3u * beat) start(now);
+            else {
+                unsigned n = 3u - (unsigned)(elapsed / beat);
+                static unsigned shown = 0;
+                if (n != shown) {
+                    shown = n;
+                    status_brief(n == 3 ? "REC IN 3" : n == 2 ? "REC IN 2" : "REC IN 1");
+                }
+            }
+        }
 
         crash_stage(ST_SEQ);
         if (playing) {
