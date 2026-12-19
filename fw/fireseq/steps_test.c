@@ -244,6 +244,21 @@ int main(void)
     CHECK(unchanged, "a refused write leaves everything as it was");
     CHECK(steps_room() == ST_POOL - steps_used() && steps_room() < ST_MAPB + ST_MEL_SIZE, "room: a full pool has less room than the biggest single write needs (steps_room agrees with steps_used)");
     {
+        int p = 0, t = 0, n = refl[p][t] ? refl[p][t] : 16;
+        step_t before[ST_MAXSTEPS]; memcpy(before, ref[p][t], sizeof before);
+        int have = 0; for (int s = 0; s < n; s++) if (before[s].b & 3) have++;
+        int rotated = steps_rotate_track(p, t, 1);
+        if (rotated && have) {
+            memset(ref[p][t], 0, sizeof ref[p][t]);
+            for (int s = 0; s < ST_MAXSTEPS; s++) {
+                int d = s < n ? (s + 1) % n : s;
+                ref[p][t][d] = before[s];
+            }
+        }
+        CHECK(rotated && agree(), "rotation succeeds at full-pool pressure without allocating temporary space");
+    }
+
+    {
         int src = 0, dst = 1;
         uint32_t ssz = steps_pattern_size(src), dsz = steps_pattern_size(dst);   /* (pool bytes, maps included) */
         bool r = steps_copy_pattern(src, dst);
