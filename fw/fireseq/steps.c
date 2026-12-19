@@ -161,20 +161,37 @@ bool steps_rotate_track(int p, int t, int delta)
     if (p < 0 || p >= ST_PATTERNS || t < 0 || t >= ST_TRACKS) return false;
     int n = steps_len[p][t] ? steps_len[p][t] : 16;
     if (n < 1 || n > ST_MAXSTEPS) return false;
-    step_t v[ST_MAXSTEPS];
-    uint8_t have[ST_MAXSTEPS];
-    for (int s = 0; s < n; s++) have[s] = steps_read(p, t, s, &v[s]);
     delta %= n;
     if (delta < 0) delta += n;
     if (!delta) return true;
-    for (int s = 0; s < n; s++) if (have[s]) {
-        step_t z = {0};
-        if (!steps_write(p, t, s, &z)) return false;
+
+    /* Rebuild this one sparse block in place. This preserves every field, including hidden steps
+       beyond the current loop length, and never asks the shared pool for temporary extra room. */
+    step_t v[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
+    uint32_t map[4] = {0, 0, 0, 0};
+    uint8_t tmp[ST_MAPB + ST_MAXSTEPS * ST_MEL_SIZE];
+    int k = blk(p, t), e = (int)esize(t), count = 0;
+    for (int s = 0; s < ST_MAXSTEPS; s++) have[s] = steps_read(p, t, s, &v[s]);
+    memset(tmp, 0, sizeof tmp);
+    for (int s = 0; s < ST_MAXSTEPS; s++) if (have[s]) {
+        int d = s < n ? (s + delta) % n : s;
+        map[d >> 5] |= 1u << (d & 31);
     }
-    for (int s = 0; s < n; s++) if (have[s]) {
-        int d = (s + delta) % n;
-        if (!steps_write(p, t, d, &v[s])) return false;
+    for (int w = 0; w < 4; w++) {
+        tmp[4 * w] = (uint8_t)map[w];
+        tmp[4 * w + 1] = (uint8_t)(map[w] >> 8);
+        tmp[4 * w + 2] = (uint8_t)(map[w] >> 16);
+        tmp[4 * w + 3] = (uint8_t)(map[w] >> 24);
     }
+    for (int s = 0; s < ST_MAXSTEPS; s++) if (have[s]) {
+        int d = s < n ? (s + delta) % n : s;
+        pack(t, &v[s], tmp + ST_MAPB + count * e);
+        count++;
+    }
+    if (!count) return true;
+    if (!used_blk(k) || (uint32_t)(off[k + 1] - off[k]) != ST_MAPB + (uint32_t)count * (uint32_t)e) return false;
+    memcpy(pool + off[k], tmp, ST_MAPB + (uint32_t)count * (uint32_t)e);
     return true;
 }
 
