@@ -655,21 +655,6 @@ touch them. The slowest blink, on the very dimmest step only, is 95 times a seco
 tenth the size of the normal ones, so host mode's colours get about 200 brightness steps instead of 22 (`25`, below,
 sets the short slot's share). The sequencer's own lights are unchanged.
 
-## PAINT mode (v0.37): paint the pads
-
-A very simple paint box, for kids and for art. **BROWSER > Paint** to start (no computer needed); **SHIFT + BROWSER**
-goes back to the sequencer, which keeps playing underneath the whole time.
-
-- **Tap a pad** to paint it the picked colour. Tap it again (same colour) to wipe it back to black.
-- **Hold SHIFT** and the pads show the palette: 16 colours as big 2 x 2 blocks, red at the top left, the eraser (dim
-  grey) at the bottom right. The picked one is the brightest. Tap a block to pick it, let go of SHIFT and paint.
-- **The four mute buttons are four saved paintings.** Tap one to load it; **hold one for a second** to save the
-  canvas into it. A saved slot's button is lit green, an empty one dim. The screen says what happened.
-- **SHIFT + STOP** clears the canvas (saved paintings are not touched).
-
-The canvas stays until the Fire loses power; saved paintings are kept in flash (32 bytes each, save kinds 57-60) and
-survive the save area's clean-up. The colours go through host mode's brightness curve. The knobs do nothing here.
-
 ## UNIVERSAL mode (v0.31)
 
 **Tap PERFORM on FADERS** (so: tap PERFORM twice; v0.40, it was NOTE twice in v0.38-v0.39) for UNIVERSAL: the Fire as a
@@ -819,7 +804,6 @@ top page.
 | **Autosave** | ON / OFF (see Saving). |
 | **Host mode** | v0.49b (was ORC mode): software on port 3 takes the pads, buttons, knobs, SELECT, lights and screen as a stock Fire's; the sequencer keeps playing. SHIFT + BROWSER comes back. See "Host mode". |
 | **MCU/HUI/DAW** | v0.36: **DAW mode**, the Fire as a Mackie Control / HUI surface for a computer (see "DAW mode"). SHIFT + BROWSER comes back. |
-| **Paint** | v0.37: **PAINT mode** (see "PAINT mode"). SHIFT + BROWSER comes back. |
 | **DAW protocol** | v0.36: auto / MCU / HUI, for DAW mode. Saved. |
 | **Start as** | v0.39f: **FLAME** or **FL Studio** (see "FL Studio mode"). Changing it restarts the Fire. Saved. |
 | **Playing >** | **Tempo** (SHIFT = steps of 10), **Swing**, **Clock out** on / off: the same values SHIFT + SELECT, knob 1 and SHIFT + PLAY change. **Pad velocity** (v0.42): the velocity live pads play at (100 out of the box). **Pad release** (v0.28; off / 10 / 20 / 30 / 40 / 60 ms, default 20): how long a pad you play live (NOTE, CHORD, DRUM, UNIVERSAL) must stay up before its release counts. A pad that flickers as you land on it or roll off it no longer plays a second hit; back down sooner = the same hit. The press itself is never delayed. Raise it if hits still double, lower it for very fast repeats on one pad. |
