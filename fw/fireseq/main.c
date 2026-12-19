@@ -1962,6 +1962,9 @@ static void __attribute__((noinline)) paint(void)
             led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
         } else if (mode == MODE_DRUM) {                /* v0.45: the way to the other group page is lit */
             led_set(LED_GRID_L, dpage ? 5 : 1); led_set(LED_GRID_R, dpage ? 1 : 5);
+        } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+            led_set(LED_GRID_L, tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
+            led_set(LED_GRID_R, tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else {
             led_set(LED_GRID_L, mode == MODE_STEP && page > 0 ? 2 : 0);
             led_set(LED_GRID_R, mode == MODE_STEP && page < PAGES - 1 ? 2 : 0);
@@ -2477,11 +2480,32 @@ static void __attribute__((noinline)) render(void)
         o = cat(stat, track_name(vtrack(view_top))); o = cat(o, "-"); cat(o, track_name(vtrack(view_top + VIEW_ROWS - 1)));
     }
     else { o = cat(ctx, "P"); o = cat_int(o, page + 1); o = cat(o, "/"); cat_int(o, PAGES); }
+    int inspect_track = armed_track;
+    bool inspect_peek = false;
+    if (inspect_track < 0 && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+        inspect_track = held_mute_track;
+        inspect_peek = true;
+    }
+    if (inspect_track >= 0 && inspect_track < TRACKS) {
+        cat(ctx, inspect_peek ? "Track preview" : "Track armed");
+        stat[0] = 0;
+    }
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
     }
-    if (picker_on()) {                              /* the pattern picker */
+    if (inspect_track >= 0 && inspect_track < TRACKS) {
+        char L0[24], L1[24], L2[24], L3[24];
+        o = cat(L0, track_name(inspect_track));
+        cat(o, inspect_peek ? "  preview" : "  ARMED");
+        o = cat(L1, "MIDI ch "); cat_int(o, tchan(inspect_track));
+        o = cat(L2, "Note ");
+        if (is_mel(inspect_track)) cat(o, "PER-STEP");
+        else { o = cat(o, note_name((uint8_t)tnote(inspect_track))); o = cat(o, " #"); cat_int(o, tnote(inspect_track)); }
+        o = cat(L3, "Length "); o = cat_int(o, tlen(CURPAT, inspect_track)); cat(o, " steps");
+        const char *lp[4] = {L0, L1, L2, L3};
+        scr_lines(lp);
+    } else if (picker_on()) {                       /* the pattern picker */
         int p = song_active() ? picker_sel : CURPAT;
         draw_text(0, 28, "Patterns: tap one", 1);
         o = cat(buf, "P"); o = cat_int(o, p + 1); o = cat(o, pat_empty(p) ? " (empty)" : "");
