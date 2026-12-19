@@ -675,7 +675,6 @@ static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 32
 static int fad_top;                                 /* first visible fader */
-static int mode_before_faders = MODE_STEP;          /* where leaving DAW mode / a vanished DAW page goes back to */
 static int perf_last = MODE_FADER, note_last = MODE_NOTE;   /* v0.49b: the view PERFORM / NOTE reopen (RAM) */
 static bool trkvol_last;                            /* v0.49b: STEP reopens the track faders if they were up */
 /* v0.31d: the DAW page = a second FADER SET the host defines (1A / 1B / 1C), RAM only, never saved. The fader code (pads,
@@ -2291,7 +2290,6 @@ static void menu_turn(int d)
     case MK_KBANKS: if (menu_kc == KC_PATTERN) { int n = (int)(G.pat_knob_banks ? G.pat_knob_banks : 2) + (d > 0 ? 1 : -1); G.pat_knob_banks = (uint8_t)(n < 1 ? 1 : n > 4 ? 4 : n); if (*kc_bank(KC_PATTERN) >= G.pat_knob_banks) *kc_bank(KC_PATTERN) = G.pat_knob_banks - 1; edited_global(); } return;
     default: break;
     }
-    uint8_t was = *m->v;
     int v = (int)*m->v + (d > 0 ? 1 : -1);
     if (v < 0) v = 0;
     if (v > (int)m->n - 1) v = (int)m->n - 1;
@@ -2729,7 +2727,7 @@ static int fad_max_top(void) { fset_t s = fset(); return ctl_fset_max_top(s.n, !
 static void scroll_faders(int d)
 {
     fset_t s = fset();
-    int edge = ctl_fset_scroll(s.top, d, fad_max_top());
+    (void)ctl_fset_scroll(s.top, d, fad_max_top());
     dirty = true;
 }
 static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], G.fad_val[f]); }
