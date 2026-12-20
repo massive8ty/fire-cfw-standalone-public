@@ -9,6 +9,99 @@ Hold a row button and turn knob 4 to move the whole track in this pattern.
 Use SHIFT with the row button for note/CC selection. Push SELECT on the step grid
 to audition edits. BROWSER > Note Map assigns drum notes from a chosen root.
 
+## Changes introduced in this fork
+
+This section records the additions and changes made in this fork on top of the upstream FLAME
+firmware. It covers committed firmware changes on the development branch; features described
+below are source/build features and are not all independently hardware-verified.
+
+### STEP editing and track workflow
+
+- **Step and track microtiming:** hold a step and turn knob 4 to adjust that step's timing;
+  hold a track row button and turn knob 4 to move the track's events together.
+- **Track-wide timing edits:** the row-held editor applies the complete encoder detent movement,
+  rather than losing movement when several detents arrive together.
+- **Gate-length editing for T tracks (T1–T24):** drum steps can carry gate lengths; recorded MIDI
+  notes preserve their held duration on these tracks. Gate capture is only applied to accepted
+  drum hits.
+- **STEP gate-span display:** T-track gate spans are shown in the STEP grid.
+- **Step audition:** push SELECT while editing a step to audition the edited note/CC.
+- **Drum note mapping:** use BROWSER > Note Map to assign drum-track notes from a selected root.
+- **Track rotation:** rotate a track's step sequence without flattening or discarding hidden step
+  data. Rotation is designed to remain safe under full step-pool pressure; regression tests cover
+  destination ordering and preservation of step fields.
+- **Held-step editing:** the STEP controls support the revised held-step workflow while keeping
+  the velocity and knob-page display visible.
+- **Track note transpose:** track-note transpose is available in STEP mode and the PATTERN/SONG
+  track workflow; it is deliberately kept out of unrelated views.
+
+### MIDI recording, arming and transport
+
+- **Manual track arming:** use REC with a track row button in MUTE/PATTERN track views to arm a
+  specific track. Repeat the gesture to disarm it. The selected track and its MIDI assignment are
+  shown in the interface; manual arming is a live session choice, not a saved project setting.
+- **MIDI Auto In:** a configurable single input channel can be used as the automatic MIDI input
+  channel. When a track is armed, incoming data on the selected Auto In channel is routed to the
+  armed track's assigned output channel.
+- **Count-in:** REC + PLAY starts a three-beat count-in before recording. Incoming MIDI can also
+  initiate the armed recording/count-in flow.
+- **Pattern start position:** choose the start bar for a pattern in PATTERN/SONG; the display labels
+  the selected position as a bar. Resuming transport preserves the current step.
+- **Track note clearing:** SHIFT + ALT + track clears that track's notes without resetting its
+  configured length.
+- **Pattern track transpose:** holding a track in PATTERN/SONG provides the track-note transpose
+  workflow.
+
+### MUTE / pattern management
+
+- **Per-pattern mute states:** track mute states are stored per pattern, so changing patterns
+  restores their respective mute configurations.
+- **Track and pattern copy gestures:** copy a track's step data to another track, or copy a pattern
+  to another pattern, using the MUTE grid's hold-and-destination gestures. Track copying uses an
+  atomic sparse copy operation.
+- **Pattern colour editing:** pattern colours can be edited directly from MUTE mode.
+- **Queued mute changes:** pending mute flips are associated with the pattern in which they were
+  made.
+- **Live feedback:** MUTE mode shows live CC values for knob sections and the selected/armed
+  track's assignment information.
+- **Mute LED feedback:** muted tracks remain dimly coloured; genuinely empty tracks stay dark,
+  while armed empty tracks remain visibly indicated.
+- **32-track palette:** MUTE mode uses the revised 32-colour palette, arranged as four rows of
+  eight tracks with deliberately spaced hues.
+- **STEP colour consistency:** STEP lanes use the same 32-track palette as MUTE mode, so each
+  track keeps its colour when switching views.
+- **MUTE-to-STEP focus:** hold the third row button from the top and tap a track pad in MUTE mode
+  to switch to STEP with that track at the top of the visible lanes. This navigation does not
+  change the active STEP knob bank or its saved view.
+
+### Pattern knob banks and interface changes
+
+- **Pattern knob banks:** pattern-control knob values are stored by MIDI channel and CC, with
+  configurable bank limits and safe defaults for existing saves. Long-press preview behaviour
+  exposes the current assignments without changing them.
+- **Track assignment preview:** held-track feedback shows assigned note/channel and live CC values;
+  manual arming can be toggled off again.
+- **MUTE copy timing:** copy gestures require a live hold, and pattern launch is deferred so a
+  tap can be distinguished from a copy gesture.
+- **STEP/SONG view navigation:** existing STEP mode controls are retained while the song editor,
+  track levels and track views are navigated.
+
+### Firmware footprint and USB / DAW scope
+
+- **Removed unused modules:** the Paint mode and its storage/compaction support were removed.
+  The MCU/HUI DAW-surface implementation and the separate ORC host-mode implementation were also
+  removed from this fork's firmware build.
+- **FL Studio compatibility remains:** the dedicated FL Studio compatibility mode is retained;
+  removing the separate host/MCU/HUI modules does not remove the stock-Fire FL Studio identity.
+- **Single sequencer USB MIDI interface:** the firmware build was simplified to the sequencer MIDI
+  interface rather than the former multi-port DAW/host arrangement. The pinned TinyUSB dependency
+  is retained as part of the USB implementation.
+
+The firmware build is automated with GitHub Actions. The latest source commit and build status are
+available from the [Actions page](https://github.com/massive8ty/fire-cfw-standalone-public/actions).
+
+---
+
 **The Akai Fire is now a standalone sequencer/controller/control surface, and includes:**
 
 - internal clock with clock out and external sync
