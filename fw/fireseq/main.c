@@ -406,7 +406,7 @@ typedef struct {
 _Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
-_Static_assert(offsetof(global_t, pat_mute_init) + sizeof(((global_t *)0)->pat_mute_init) == sizeof(global_t), "midi_in_ch must remain the final appended global setting");
+_Static_assert(offsetof(global_t, pat_mute_init) + sizeof(((global_t *)0)->pat_mute_init) == sizeof(global_t), "pat_mute_init must remain the final appended global setting");
 static global_t G;
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
