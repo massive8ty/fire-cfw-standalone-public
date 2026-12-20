@@ -469,7 +469,7 @@ static inline uint8_t *trk_lvl_p(int t) { return is_x(t) ? &G.x_trk_lvl[x_of(t)]
    they were underneath and come back when the solo ends (the MPC1000's rule). Never saved. */
 static uint32_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
 static uint32_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
-static uint32_t pend_flip;                           /* v0.40 MUTE timing: mute flips waiting for the next beat / bar */
+static uint32_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
 static uint32_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* the track's own (saved) mute */
 {
@@ -1377,7 +1377,7 @@ static void timing_poll(uint32_t now, bool boundary)
                 if (boundary || pattern_for_step(g) != early_pattern || roll_g(t, g) != hit->gp) continue;
                 bool due = mute_due(G.mute_timing % MT_N, g);
                 uint32_t solo = due && pend_solo_set ? pend_solo : solo_v;
-                if (solo ? !((solo | mom_v) & bit) : mute_bit(t) ^ (due && (pend_flip & bit))) continue;
+                if (solo ? !((solo | mom_v) & bit) : ((G.pat_mute[early_pattern] >> t) & 1u) ^ (due && (pend_flip[early_pattern] & bit))) continue;
                 int pos = hit->gp % tlen(early_pattern, t);
                 if (rec_held(t, early_pattern, pos, now)) continue;
                 if (!steps_read(early_pattern, t, pos, &hit->step) || !(hit->step.cond & STEP_EARLY)) continue;
@@ -1682,7 +1682,7 @@ static void paint_mute(void)
             } else if (i >= 0) {
                 int t = vtrack(i);
                 const uint8_t *rgb = TRACK_RGB[t % 8];
-                bool pend = (pend_flip >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
+                bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
                 int k = steps_track_empty(t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
                 else {
@@ -3080,10 +3080,10 @@ static void undo_do(void)
 static bool mutes_wait(void) { return (playing || ext_playing) && G.mute_timing % MT_N != MT_NOW; }
 static void mute_flip(int t)
 {
-    if (mutes_wait()) { pend_flip ^= 1u << t; dirty = true; return; }
+    if (mutes_wait()) { pend_flip[CURPAT] ^= 1u << t; dirty = true; return; }
     toggle_mute(t); touched_global(); dirty = true;
 }
-static void mute_set(int t, bool on) { if ((mute_bit(t) ^ (bool)(pend_flip >> t & 1)) != on) mute_flip(t); }   /* (as it will be) */
+static void mute_set(int t, bool on) { if ((mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) != on) mute_flip(t); }   /* (as it will be) */
 static uint32_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
 static void solo_to(uint32_t v)
 {
@@ -3117,7 +3117,7 @@ static void launch(int p, int how)
 /* v0.41 row 1 = mute all, SHIFT + row 1 = unmute all; the same press again puts back the mutes there were, if nothing
    changed in between (the owner); if something did, it just does its job again. */
 static uint32_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
-static uint32_t mutes_next(void) { uint32_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip >> t & 1)) m |= 1u << t; return m; }
+static uint32_t mutes_next(void) { uint32_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) m |= 1u << t; return m; }
 /* v0.43 (the owner): row 1 = CLEAR (every mute off and the solo ended), row 2 = MUTE ALL (the solo ended too, else it
    would still play); no SHIFT. The same button again puts back the mutes AND the solo there were, if nothing changed. */
 static void mute_all(bool on)
@@ -3135,9 +3135,16 @@ static void mute_all(bool on)
 }
 static void mute_apply(uint32_t g)
 {
-    if (!(pend_flip || pend_solo_set) || !mute_due(G.mute_timing % MT_N, g)) return;
-    if (pend_flip) { for (int t = 0; t < TRACKS; t++) if (pend_flip >> t & 1) toggle_mute(t); touched_global(); }
-    pend_flip = 0;
+    bool any_mutes = false;
+    for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) { any_mutes = true; break; }
+    if (!(any_mutes || pend_solo_set) || !mute_due(G.mute_timing % MT_N, g)) return;
+    if (any_mutes) {
+        for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) {
+            G.pat_mute[p] ^= pend_flip[p];
+            pend_flip[p] = 0;
+        }
+        touched_global();
+    }
     if (pend_solo_set) { solo_v = pend_solo; pend_solo_set = false; }
     dirty = true;
 }
