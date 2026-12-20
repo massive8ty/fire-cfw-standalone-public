@@ -248,7 +248,14 @@ bool steps_copy_track(int p, int src, int dst)
     return true;
 }
 
-bool steps_track_used(int p, int t) { return ok(p, t, 0) && used_blk(blk(p, t)); }
+bool steps_track_used(int p, int t)
+{
+    if (!ok(p, t, 0)) return false;
+    int k = blk(p, t);
+    /* A pool block can remain allocated while its step map is empty. Test the map,
+       not merely whether storage for the block exists. */
+    return (mapw(k, 0) | mapw(k, 1) | mapw(k, 2) | mapw(k, 3)) != 0;
+}
 
 bool steps_track_empty(int t)
 {

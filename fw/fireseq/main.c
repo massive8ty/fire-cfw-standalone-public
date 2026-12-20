@@ -299,6 +299,13 @@ static const uint8_t XDEF_NOTE[XTRACKS] = {60, 61, 62, 64, 65, 66, 67, 68};   /*
 static const uint8_t TRACK_RGB[8][3] = {
     {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
 };
+/* MUTE mode: 32 distinct track colours so each row/track remains identifiable. */
+static const uint8_t MUTE_TRACK_RGB[32][3] = {
+    {7,0,0},{7,1,0},{7,2,0},{7,3,0},{7,4,0},{7,5,0},{7,6,0},{7,7,0},
+    {5,7,0},{3,7,0},{1,7,0},{0,7,1},{0,7,3},{0,7,5},{0,7,7},{0,5,7},
+    {0,3,7},{0,1,7},{1,0,7},{3,0,7},{5,0,7},{7,0,7},{7,0,5},{7,0,3},
+    {7,0,1},{7,2,2},{7,4,3},{6,3,7},{4,5,7},{2,7,6},{4,7,3},{7,5,4},
+};
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
 static const uint8_t LEVEL_BRIGHT[4] = {0, 2, 4, 7};
@@ -1681,7 +1688,7 @@ static void paint_mute(void)
                 else if (steps_track_used(CURPAT, vtrack(i))) R = Gn = B = 1;
             } else if (i >= 0) {
                 int t = vtrack(i);
-                const uint8_t *rgb = TRACK_RGB[t % 8];
+                const uint8_t *rgb = MUTE_TRACK_RGB[t % 32];
                 bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
                 int k = !steps_track_used(CURPAT, t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
