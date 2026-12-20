@@ -3640,10 +3640,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (pad >= 0 && down && mode == MODE_MUTE && fire_held(IN_ROW3)) {
             int i = mute_pad_index(pad / 16, pad % 16);
             if (i >= 0) {
-                int t = vtrack(i);
+                /* i is the MUTE display index (T1-T16, T17-T24, M1-M8).
+                   view_top uses that same display order; t is the storage index and differs for M1-M8. */
                 mode = MODE_STEP;
                 trkvol = false;
-                view_top = t < TRACKS - VIEW_ROWS ? t : TRACKS - VIEW_ROWS;
+                view_top = i < TRACKS - VIEW_ROWS ? i : TRACKS - VIEW_ROWS;
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 dirty = true;
