@@ -1671,19 +1671,19 @@ static void track_length_step(int t, int dir)
 
 static void paint_mute(void)
 {
-    bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT);
+    bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
             if (i >= 0 && alt) {                    /* ALT: the choke groups (the current one blinks) */
                 int gi = mgrp_get(G.mgrp, i);
                 if (gi) { const uint8_t *g = CG_RGB[gi - 1]; int k = gi == cg_cur ? (blink ? 7 : 3) : 2; R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7; }
-                else if (!steps_track_empty(vtrack(i))) R = Gn = B = 1;
+                else if (steps_track_used(CURPAT, vtrack(i))) R = Gn = B = 1;
             } else if (i >= 0) {
                 int t = vtrack(i);
                 const uint8_t *rgb = TRACK_RGB[t % 8];
                 bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
-                int k = steps_track_empty(t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
+                int k = !steps_track_used(CURPAT, t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
                 else {
                     if (pend && blink) k = k > 1 ? 1 : 4;
@@ -1692,7 +1692,7 @@ static void paint_mute(void)
                     Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
                     B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
-                if (mute_bit(t) && !k) R = 1;
+                if (mute_bit(t) && !k && steps_track_used(CURPAT, t)) R = 1;
                 if (armed_track == t) { R = Gn = B = 7; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
@@ -3320,13 +3320,15 @@ static void step_move_held(int d)
     int i = hold.n - 1, t = hold.e[i].t, from = hold.e[i].s;
     int to = from + d, len = tlen(CURPAT, t);
     if (to < 0 || to >= len) { status_brief("step edge"); return; }
-    if (steps_get(CURPAT, t, to) & 3) { status_brief("step occupied"); return; }
-    step_t sv, empty = {0};
+    step_t sv, dst, empty = {0};
+    bool dst_lit = steps_read(CURPAT, t, to, &dst);
     if (!steps_read(CURPAT, t, from, &sv)) return;
     undo_begin(CURPAT, false);
-    if (!steps_write(CURPAT, t, from, &empty)) { pool_full(); return; }
+    /* Swap complete records so the held step can move through occupied cells. */
+    if (!steps_write(CURPAT, t, from, dst_lit ? &dst : &empty)) { pool_full(); return; }
     if (!steps_write(CURPAT, t, to, &sv)) {
-        steps_write(CURPAT, t, from, &sv);         /* restore the source if an unexpected allocation fails */
+        steps_write(CURPAT, t, from, &sv);
+        if (dst_lit) steps_write(CURPAT, t, to, &dst);
         pool_full(); return;
     }
     hold.e[i].s = (uint8_t)to;
