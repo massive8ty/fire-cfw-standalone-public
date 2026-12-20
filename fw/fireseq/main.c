@@ -2681,34 +2681,50 @@ static void __attribute__((noinline)) render(void)
     } else if (step_held) {                         /* step settings (the header names the step and the page) */
         step_t sv; steps_read(CURPAT, held_t, held_s, &sv);
         uint8_t b = sv.b;
-        if (knob_page == 0) {
-            scr_step_t ss = {step_ratchet(b), PROB_PCT[step_prob(b)], is_mel(held_t), "", step_offset(&sv)};
-            char nb[16];
-            if (is_mel(held_t)) {
-                uint8_t n = melodic_note(sv.note);
-                o = cat(nb, note_name(n)); o = cat(o, " ("); o = cat_int(o, n); cat(o, ")");
-                ss.note = nb;
+        if (!is_mel(held_t)) {                    /* T1-T24 dedicated 1A-1D / 2A-2D editor */
+            if (knob_page == 0) {
+                o = cat(buf, "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
+                draw_text(0, SCR_BODY_Y, buf, 1);
+                o = cat(buf, "1B "); cat(o, COND_NAME[cond_of(sv.cond)]);
+                draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
+                o = cat(buf, "1C micro "); cat_int(o, step_offset(&sv));
+                draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
+                o = cat(buf, "1D gate "); cat_int(o, sv.held ? (sv.held + 127) / 128 : 1); cat(o, " steps");
+                draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
+            } else {
+                o = cat(buf, "2A ratchet "); cat_int(o, step_ratchet(b));
+                draw_text(0, SCR_BODY_Y, buf, 1);
+                o = cat(buf, "2B chance "); cat_int(o, PROB_PCT[step_prob(b)]); cat(o, "%");
+                draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
+                o = cat(buf, "2C --");
+                draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
+                int hm = hold_of(sv.cond);
+                o = cat(buf, "2D "); cat(o, hm == H_TIE ? "TIE" : hm == H_SLIDE ? "SLIDE" : "OFF");
+                draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
             }
+        } else if (knob_page == 0) {
+            scr_step_t ss = {step_ratchet(b), PROB_PCT[step_prob(b)], true, "", step_offset(&sv)};
+            char nb[16];
+            uint8_t n = melodic_note(sv.note);
+            o = cat(nb, note_name(n)); o = cat(o, " ("); o = cat_int(o, n); cat(o, ")");
+            ss.note = nb;
             scr_step_bars(&ss);
         } else {
             o = cat(buf, "2A cond "); cat(o, COND_NAME[cond_of(sv.cond)]);
             draw_text(0, SCR_BODY_Y, buf, 1);
             uint8_t lcc = *lock_cc_p(held_t);
-            if (is_cc(held_t)) {                    /* a CC track: the step's own value (else the level's velocity) */
+            if (is_cc(held_t)) {
                 o = cat(buf, "2B value "); o = cat_int(o, sv.lock ? sv.lock - 1 : ctl_step_vel(LEVEL_VEL[sv.b & 3], sv.vel)); if (!sv.lock) cat(o, " (vel)");
-            }
-            else if (!lcc) cat(buf, "2B lock: set CC 1st");
+            } else if (!lcc) cat(buf, "2B lock: set CC 1st");
             else if (!sv.lock) { o = cat(buf, "2B CC"); o = cat_int(o, lcc); cat(o, " --"); }
             else { o = cat(buf, "2B CC"); o = cat_int(o, lcc); o = cat(o, " = "); cat_int(o, sv.lock - 1); }
             draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
-            if (is_mel(held_t)) {
-                int ci = chord_index(sv.ch2, sv.ch3, sv.ch4);
-                o = cat(buf, "2C chord ");
-                if (ci >= 0) cat(o, CHORDS[ci].name);
-                else { if (sv.ch2 >= 0) o = cat(o, "+"); o = cat_int(o, sv.ch2); o = cat(o, " "); if (sv.ch3 >= 0) o = cat(o, "+"); o = cat_int(o, sv.ch3);
-                       if (sv.ch4) { o = cat(o, " "); if (sv.ch4 > 0) o = cat(o, "+"); cat_int(o, sv.ch4); } }
-                draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
-            }
+            int ci = chord_index(sv.ch2, sv.ch3, sv.ch4);
+            o = cat(buf, "2C chord ");
+            if (ci >= 0) cat(o, CHORDS[ci].name);
+            else { if (sv.ch2 >= 0) o = cat(o, "+"); o = cat_int(o, sv.ch2); o = cat(o, " "); if (sv.ch3 >= 0) o = cat(o, "+"); o = cat_int(o, sv.ch3);
+                   if (sv.ch4) { o = cat(o, " "); if (sv.ch4 > 0) o = cat(o, "+"); cat_int(o, sv.ch4); } }
+            draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
             int hm = hold_of(sv.cond);
             o = cat(buf, "2D gate ");
             if (hm) cat(o, hm == H_TIE ? "TIE" : "SLIDE");
@@ -3212,7 +3228,6 @@ static int step_knob(int t, int s, int k, int v, bool newest)
 {
     step_t sv;
     if (!steps_read(CURPAT, t, s, &sv)) return 0;
-    if (k == 2 && !is_mel(t)) return 0;             /* drum steps have no note or chord of their own */
     uint8_t st = sv.b;
     if (!is_mel(t)) {                              /* T1-T24: dedicated monophonic step-edit layout */
         if (knob_page == 0) {
@@ -3243,11 +3258,9 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.b = (uint8_t)((st & ~0x0C) | (pr << 2));
             } else if (k == 3) {                    /* 2D: cycle normal -> TIE -> SLIDE */
                 int hm = hold_of(sv.cond);
-                int pos = hm == H_TIE ? 1 : hm == H_SLIDE ? 0 : 0;
-                if (v > 0) pos = hm == H_TIE ? 2 : hm == H_SLIDE ? 0 : 1;
-                else pos = hm == H_SLIDE ? 1 : hm == H_TIE ? 0 : 2;
-                sv.cond = (uint8_t)((sv.cond & 0x3F) | (pos == 1 ? H_TIE : pos == 2 ? H_SLIDE : 0));
-                if (!pos) sv.held = 0;
+                int next = (hm + (v > 0 ? 1 : -1) + 3) % 3;  /* NONE -> TIE -> SLIDE -> NONE */
+                sv.cond = (uint8_t)((sv.cond & 0x3F) | (next << 6));
+                sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
         }
     } else if (knob_page == 0) {                    /* M1-M8: preserve existing melodic layout */
