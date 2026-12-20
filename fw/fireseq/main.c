@@ -300,39 +300,17 @@ static const uint8_t TRACK_RGB[8][3] = {
     {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
 };
 /* MUTE mode: interleaved 32-colour palette; RGB channels quantised to Fire's 0-7 levels. */
+/* MUTE mode: 8 high-contrast hue families arranged as a 8x4 grid.
+   Every horizontal and vertical neighbour uses a different hue family. Values are Fire RGB 0-7. */
 static const uint8_t MUTE_TRACK_RGB[32][3] = {
-    {7,0,1}, /* 01 Red */
-    {0,5,6}, /* 02 Cyan */
-    {6,6,0}, /* 03 Yellow */
-    {3,1,6}, /* 04 Violet */
-    {0,5,3}, /* 05 Green */
-    {5,1,6}, /* 06 Magenta */
-    {7,3,0}, /* 07 Orange */
-    {1,2,7}, /* 08 Blue */
-    {0,5,5}, /* 09 Turquoise */
-    {6,1,2}, /* 10 Crimson */
-    {4,6,0}, /* 11 Lime */
-    {2,1,5}, /* 12 Indigo */
-    {7,2,2}, /* 13 Coral */
-    {1,3,7}, /* 14 Azure */
-    {0,5,2}, /* 15 Emerald */
-    {6,1,5}, /* 16 Fuchsia */
-    {7,5,0}, /* 17 Amber */
-    {1,4,6}, /* 18 Sky blue */
-    {7,2,3}, /* 19 Rose */
-    {0,5,4}, /* 20 Jade */
-    {7,2,0}, /* 21 Scarlet */
-    {2,1,6}, /* 22 Deep blue */
-    {2,6,1}, /* 23 Chartreuse */
-    {4,1,6}, /* 24 Purple */
-    {7,3,2}, /* 25 Salmon */
-    {0,5,6}, /* 26 Aqua */
-    {6,4,1}, /* 27 Golden yellow */
-    {2,1,6}, /* 28 Violet blue */
-    {2,6,4}, /* 29 Mint */
-    {7,1,4}, /* 30 Hot pink */
-    {6,3,1}, /* 31 Burnt orange */
-    {3,3,7}, /* 32 Periwinkle */
+    {7,0,0}, /* 01 red       */ {0,7,7}, /* 02 cyan      */ {7,7,0}, /* 03 yellow    */ {4,0,7}, /* 04 violet */
+    {7,0,0}, /* 05 red       */ {0,7,7}, /* 06 cyan      */ {7,7,0}, /* 07 yellow    */ {4,0,7}, /* 08 violet */
+    {0,7,0}, /* 09 green     */ {7,0,7}, /* 10 magenta   */ {7,3,0}, /* 11 orange    */ {0,2,7}, /* 12 blue */
+    {0,7,0}, /* 13 green     */ {7,0,7}, /* 14 magenta   */ {7,3,0}, /* 15 orange    */ {0,2,7}, /* 16 blue */
+    {7,7,0}, /* 17 yellow    */ {4,0,7}, /* 18 violet    */ {7,0,0}, /* 19 red       */ {0,7,7}, /* 20 cyan */
+    {7,7,0}, /* 21 yellow    */ {4,0,7}, /* 22 violet    */ {7,0,0}, /* 23 red       */ {0,7,7}, /* 24 cyan */
+    {7,3,0}, /* 25 orange    */ {0,2,7}, /* 26 blue      */ {0,7,0}, /* 27 green     */ {7,0,7}, /* 28 magenta */
+    {7,3,0}, /* 29 orange    */ {0,2,7}, /* 30 blue      */ {0,7,0}, /* 31 green     */ {7,0,7}, /* 32 magenta */
 };
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
@@ -1730,9 +1708,10 @@ static void paint_mute(void)
                     B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
                 if (used && mute_bit(t) && !k) R = 1;
-                if (used && armed_track == t) { R = Gn = B = 7; }
+                if (armed_track == t) { R = Gn = B = 7; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
-                if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
+                if (pat_empty(p)) R = Gn = B = 0;             /* Empty patterns are always unlit, including current/queued. */
+                else if (p == CURPAT) R = Gn = B = 7;    /* current pattern: white */
                 else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;   /* next: blinks white */
                 else pat_rgb(p, in_chain(p) ? 4 : 1, &R, &Gn, &B);   /* chained = middle, the rest dim */
             }
