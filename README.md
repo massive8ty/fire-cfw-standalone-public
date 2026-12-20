@@ -2,12 +2,7 @@
 
 -*even better than what I wanted this thing to be in the first place* - 
 
-**Unreleased STEP controls** ([user guide](fw/fireseq/USER_GUIDE.md#step-editing-quick-reference) · [test results](fw/fireseq/STEP_EDIT_TESTS.md))
-
-Hold a step and turn knob 4 for timing. Gate, TIE and SLIDE move to page 2.
-Hold a row button and turn knob 4 to move the whole track in this pattern.
-Use SHIFT with the row button for note/CC selection. Push SELECT on the step grid
-to audition edits. BROWSER > Note Map assigns drum notes from a chosen root.
+**Fork-specific STEP, MIDI and MUTE changes** are documented in [Changes introduced in this fork](#changes-introduced-in-this-fork). See the [user guide](fw/fireseq/USER_GUIDE.md) for the full control reference and [STEP edit tests](fw/fireseq/STEP_EDIT_TESTS.md) for regression coverage.
 
 ## Changes introduced in this fork
 
