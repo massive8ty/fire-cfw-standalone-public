@@ -1844,7 +1844,7 @@ static void paint_trkvol(void)
 {
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
-        const uint8_t *rgb = TRACK_RGB[t % 8];
+        const uint8_t *rgb = MUTE_TRACK_RGB[t];
         int tl = trk_level(t);
         for (int c = 0; c < PAGE; c++) {
             int R, Gn, B, pst = ctl_fader_pad(c, tl);       /* bright up to the level's tip pad, the tip dim, dark above */
@@ -1873,7 +1873,7 @@ static void paint_roller(void)
             if (roll_pads >> pad & 1) R = Gn = B = 7;
             else if (c < 8) { if (code < 5) { R = 5; Gn = 2; B = 0; } else { R = 0; Gn = 3; B = 5; } }
             else {
-                const uint8_t *rgb = TRACK_RGB[t % 8];
+                const uint8_t *rgb = MUTE_TRACK_RGB[t];
                 int k = code < 5 ? 2 : 5;
                 R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
             }
@@ -1927,7 +1927,7 @@ static void __attribute__((noinline)) paint(void)
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
         int len = tlen(CURPAT, t), head = track_pos(t, roll_g(t, last));   /* (a rolling track: its loop position) */
-        const uint8_t *rgb = TRACK_RGB[t % 8];
+        const uint8_t *rgb = MUTE_TRACK_RGB[t];
         for (int c = 0; c < PAGE; c++) {
             int s = page * PAGE + c, R = 0, Gn = 0, B = 0;
             if (s < len) {
@@ -3635,6 +3635,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (pad >= 0 && mode == MODE_STEP && trkvol) {   /* tap a column: that track's volume (0 left .. full right) */
             if (down) trk_level_set(vtrack(view_top + pad / 16), ctl_trk_pad_level(pad % 16));
             continue;
+        }
+        /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
+        if (pad >= 0 && down && mode == MODE_MUTE && fire_held(IN_ROW3)) {
+            int i = mute_pad_index(pad / 16, pad % 16);
+            if (i >= 0) {
+                int t = vtrack(i);
+                mode = MODE_STEP;
+                trkvol = false;
+                view_top = t < TRACKS - VIEW_ROWS ? t : TRACKS - VIEW_ROWS;
+                mute_pat_pending = -1; mute_copy_pat_src = -1;
+                held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+                dirty = true;
+                continue;
+            }
         }
         if (pad >= 0 && mode == MODE_MUTE) {
             int r = pad / 16, c = pad % 16, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
