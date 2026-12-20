@@ -3258,7 +3258,8 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.b = (uint8_t)((st & ~0x0C) | (pr << 2));
             } else if (k == 3) {                    /* 2D: cycle normal -> TIE -> SLIDE */
                 int hm = hold_of(sv.cond);
-                int next = (hm + (v > 0 ? 1 : -1) + 3) % 3;  /* NONE -> TIE -> SLIDE -> NONE */
+                int next = (hm + v) % 3;                      /* NONE -> TIE -> SLIDE -> NONE */
+                if (next < 0) next += 3;
                 sv.cond = (uint8_t)((sv.cond & 0x3F) | (next << 6));
                 sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
