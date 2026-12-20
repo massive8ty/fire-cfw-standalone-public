@@ -299,12 +299,40 @@ static const uint8_t XDEF_NOTE[XTRACKS] = {60, 61, 62, 64, 65, 66, 67, 68};   /*
 static const uint8_t TRACK_RGB[8][3] = {
     {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
 };
-/* MUTE mode: 32 distinct track colours so each row/track remains identifiable. */
+/* MUTE mode: ordered 32-colour palette, indexed by logical track number (1-32). */
 static const uint8_t MUTE_TRACK_RGB[32][3] = {
-    {7,0,0},{7,1,0},{7,2,0},{7,3,0},{7,4,0},{7,5,0},{7,6,0},{7,7,0},
-    {5,7,0},{3,7,0},{1,7,0},{0,7,1},{0,7,3},{0,7,5},{0,7,7},{0,5,7},
-    {0,3,7},{0,1,7},{1,0,7},{3,0,7},{5,0,7},{7,0,7},{7,0,5},{7,0,3},
-    {7,0,1},{7,2,2},{7,4,3},{6,3,7},{4,5,7},{2,7,6},{4,7,3},{7,5,4},
+    {7,0,0}, /*  1 red       */
+    {7,1,0}, /*  2 scarlet   */
+    {7,2,0}, /*  3 orange    */
+    {7,4,0}, /*  4 amber     */
+    {7,7,0}, /*  5 yellow    */
+    {4,7,0}, /*  6 lime      */
+    {0,7,0}, /*  7 green     */
+    {0,7,3}, /*  8 mint      */
+    {0,7,5}, /*  9 turquoise */
+    {0,7,7}, /* 10 cyan      */
+    {0,5,7}, /* 11 sky blue  */
+    {0,3,7}, /* 12 azure     */
+    {0,0,7}, /* 13 blue      */
+    {2,0,7}, /* 14 indigo    */
+    {4,0,7}, /* 15 violet    */
+    {7,0,7}, /* 16 purple    */
+    {7,0,5}, /* 17 magenta   */
+    {7,0,3}, /* 18 rose      */
+    {7,1,3}, /* 19 pink      */
+    {7,2,2}, /* 20 coral     */
+    {7,3,2}, /* 21 peach     */
+    {7,5,1}, /* 22 gold      */
+    {5,7,0}, /* 23 chartreuse*/
+    {2,7,0}, /* 24 spring    */
+    {0,7,2}, /* 25 sea green */
+    {0,6,5}, /* 26 teal      */
+    {0,4,7}, /* 27 blue teal */
+    {3,3,7}, /* 28 periwinkle*/
+    {5,3,7}, /* 29 lavender */
+    {7,2,7}, /* 30 plum      */
+    {7,0,2}, /* 31 raspberry*/
+    {7,7,7}, /* 32 white    */
 };
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
@@ -1689,18 +1717,20 @@ static void paint_mute(void)
             } else if (i >= 0) {
                 int t = vtrack(i);
                 const uint8_t *rgb = MUTE_TRACK_RGB[t % 32];
+                bool used = steps_track_used(CURPAT, t);
                 bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
-                int k = !steps_track_used(CURPAT, t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
-                if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
-                else {
+                int k = !used ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
+                /* Empty tracks must be truly dark: do not clamp zero brightness to LED level 1. */
+                if (used && !muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }
+                else if (used) {
                     if (pend && blink) k = k > 1 ? 1 : 4;
                     /* Keep the track's hue when muted, but lower its brightness instead of extinguishing it. */
                     R = rgb[0] ? ((rgb[0] * k + 6) / 7 < 1 ? 1 : (rgb[0] * k + 6) / 7) : 0;
                     Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
                     B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
-                if (mute_bit(t) && !k && steps_track_used(CURPAT, t)) R = 1;
-                if (armed_track == t) { R = Gn = B = 7; }
+                if (used && mute_bit(t) && !k) R = 1;
+                if (used && armed_track == t) { R = Gn = B = 7; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
                 else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;   /* next: blinks white */
