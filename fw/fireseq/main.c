@@ -1902,14 +1902,29 @@ static void __attribute__((noinline)) paint(void)
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
                     if (muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
                     if (is_head) R = Gn = B = 7;
-                } else if (is_head) {
-                    R = Gn = B = 2;
-                } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
+                } else {
+                    /* T1-T24 explicit gate length: show the occupied span as dim continuation cells.
+                       The trigger step keeps its velocity colour; following empty cells use the lowest visible level. */
+                    bool gate_tail = false;
+                    if (!is_mel(t)) {
+                        for (int back = 1; back < ST_MAXSTEPS && back <= s; back++) {
+                            step_t gv;
+                            if (!steps_read(CURPAT, t, s - back, &gv)) continue;
+                            int span = gv.held ? (gv.held + 127) / 128 : 1;
+                            if (span > back) { gate_tail = true; break; }
+                        }
+                    }
+                    if (gate_tail) {
+                        R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;
+                    } else if (is_head) {
+                        R = Gn = B = 2;
+                    } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
                     /* beat / bar marks (BROWSER > Display): level 1 = the LED driver's lowest; dim blue by default (white =
                        3 channels at level 1 was too bright, the owner 2026-10-14). "both": the bar mark at level 2. */
                     const uint8_t *mc = MARK_RGB[G.mark_col % MARK_N];
                     int ml = (G.mark_space == 2 && s % 16 == 0) ? 2 : 1;
                     R = mc[0] * ml; Gn = mc[1] * ml; B = mc[2] * ml;
+                    }
                 }
             }
             led_set(led_pad(r, c, 0), R);
