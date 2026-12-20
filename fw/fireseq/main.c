@@ -842,12 +842,12 @@ static void commit_pending(void)
 static void pool_full(void) { memcpy(status_line, "full", 5); dirty = true; }   /* the step pool is out of room */
 
 
-/* Pattern colours: the fader palette; an empty pattern shows uncoloured (dim grey). */
+/* Pattern colours: empty patterns stay grey until the user explicitly assigns a colour. */
 static int pat_col_idx(int p) { return G.pat_col[p] ? (G.pat_col[p] - 1) & 15 : p % 16; }
 static bool pat_empty(int p) { return steps_pattern_size(p) == 0; }
-static void pat_rgb(int p, int k, int *R, int *Gn, int *B)   /* brightness k 1-7; empty = grey */
+static void pat_rgb(int p, int k, int *R, int *Gn, int *B)   /* brightness k 1-7; uncoloured empty = grey */
 {
-    if (pat_empty(p)) { *R = *Gn = *B = k > 3 ? 3 : 1; return; }
+    if (pat_empty(p) && !G.pat_col[p]) { *R = *Gn = *B = k > 3 ? 3 : 1; return; }
     const uint8_t *rgb = FAD_RGB[pat_col_idx(p)];
     *R = (rgb[0] * k + 6) / 7; *Gn = (rgb[1] * k + 6) / 7; *B = (rgb[2] * k + 6) / 7;
 }
