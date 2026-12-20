@@ -303,14 +303,38 @@ static const uint8_t TRACK_RGB[8][3] = {
 /* MUTE mode: 8 high-contrast hue families arranged as a 8x4 grid.
    Every horizontal and vertical neighbour uses a different hue family. Values are Fire RGB 0-7. */
 static const uint8_t MUTE_TRACK_RGB[32][3] = {
-    {7,0,0}, /* 01 red       */ {0,7,7}, /* 02 cyan      */ {7,7,0}, /* 03 yellow    */ {4,0,7}, /* 04 violet */
-    {7,0,0}, /* 05 red       */ {0,7,7}, /* 06 cyan      */ {7,7,0}, /* 07 yellow    */ {4,0,7}, /* 08 violet */
-    {0,7,0}, /* 09 green     */ {7,0,7}, /* 10 magenta   */ {7,3,0}, /* 11 orange    */ {0,2,7}, /* 12 blue */
-    {0,7,0}, /* 13 green     */ {7,0,7}, /* 14 magenta   */ {7,3,0}, /* 15 orange    */ {0,2,7}, /* 16 blue */
-    {7,7,0}, /* 17 yellow    */ {4,0,7}, /* 18 violet    */ {7,0,0}, /* 19 red       */ {0,7,7}, /* 20 cyan */
-    {7,7,0}, /* 21 yellow    */ {4,0,7}, /* 22 violet    */ {7,0,0}, /* 23 red       */ {0,7,7}, /* 24 cyan */
-    {7,3,0}, /* 25 orange    */ {0,2,7}, /* 26 blue      */ {0,7,0}, /* 27 green     */ {7,0,7}, /* 28 magenta */
-    {7,3,0}, /* 29 orange    */ {0,2,7}, /* 30 blue      */ {0,7,0}, /* 31 green     */ {7,0,7}, /* 32 magenta */
+    {7,0,0}, /* T01 red */
+    {6,6,0}, /* T02 yellow */
+    {0,6,5}, /* T03 teal */
+    {3,0,7}, /* T04 indigo */
+    {7,2,0}, /* T05 orange */
+    {0,7,0}, /* T06 green */
+    {0,3,7}, /* T07 sky */
+    {7,0,6}, /* T08 magenta */
+    {7,4,0}, /* T09 amber */
+    {0,7,3}, /* T10 mint */
+    {0,0,7}, /* T11 blue */
+    {7,2,4}, /* T12 pink */
+    {6,6,0}, /* T13 yellow */
+    {0,5,7}, /* T14 cyan */
+    {5,0,7}, /* T15 purple */
+    {7,2,0}, /* T16 orange */
+    {6,6,0}, /* T17 yellow */
+    {0,5,7}, /* T18 cyan */
+    {3,0,7}, /* T19 indigo */
+    {7,4,0}, /* T20 amber */
+    {3,7,0}, /* T21 lime */
+    {0,3,7}, /* T22 sky */
+    {7,0,0}, /* T23 red */
+    {6,6,0}, /* T24 yellow */
+    {0,7,3}, /* T25 mint */
+    {0,0,7}, /* T26 blue */
+    {7,0,6}, /* T27 magenta */
+    {6,6,0}, /* T28 yellow */
+    {0,6,5}, /* T29 teal */
+    {5,0,7}, /* T30 purple */
+    {7,2,0}, /* T31 orange */
+    {0,7,0}, /* T32 green */
 };
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
