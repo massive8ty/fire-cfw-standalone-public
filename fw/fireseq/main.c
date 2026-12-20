@@ -1683,12 +1683,14 @@ static void paint_mute(void)
                 int t = vtrack(i);
                 const uint8_t *rgb = TRACK_RGB[t % 8];
                 bool pend = (pend_flip >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
-                int k = steps_track_empty(t) ? 0 : muted(t) ? 1 : (solo_v >> t & 1) ? 7 : 4;
+                int k = steps_track_empty(t) ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
                 else {
                     if (pend && blink) k = k > 1 ? 1 : 4;
-                    if (muted(t)) { R = rgb[0] ? 0 : 0; Gn = rgb[1] ? 0 : 0; B = rgb[2] ? 0 : 0; } /* muted tracks stay recognisable by position; side LED carries mute state */
-                    else { R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7; }
+                    /* Keep the track's hue when muted, but lower its brightness instead of extinguishing it. */
+                    R = rgb[0] ? ((rgb[0] * k + 6) / 7 < 1 ? 1 : (rgb[0] * k + 6) / 7) : 0;
+                    Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
+                    B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
                 if (mute_bit(t) && !k) R = 1;
                 if (armed_track == t) { R = Gn = B = 7; }
