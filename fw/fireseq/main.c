@@ -3586,16 +3586,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (!down) {
                 if (p >= 0 && mute_pat_pending == p) {
                     if (!mute_pat_recolour_used) {
-                        if (ctl_held_long(mute_copy_pat_ms, ms_ticks)) mute_copy_pat_src = p;
-                        else launch(p, mute_pat_action);
+                        if (!ctl_held_long(mute_copy_pat_ms, ms_ticks)) launch(p, mute_pat_action);
                     }
                     mute_pat_pending = -1; mute_copy_pat_ms = 0; mute_pat_recolour_used = false; dirty = true; continue;
                 }
                 if (i >= 0 && held_mute_track == vtrack(i)) {
-                    if (ctl_held_long(held_mute_ms, ms_ticks)) {
-                        mute_copy_track_src = held_mute_track;
-                        held_mute_used = true; held_mute_pending = false;
-                    }
                     if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
                     if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_flip(held_mute_track);
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
@@ -3624,6 +3619,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     undo_begin(p, false);
                     cancel_save_of(KIND_PAT(p));
                     steps_clear_pattern(p);
+                    G.pat_col[p] = 0;                   /* deleted patterns return to the unassigned empty/white state */
                     for (int t = 0; t < TRACKS; t++) steps_len[p][t] = 0;
                     edited_pattern(p);
                     if (queued_pat == p) queued_pat = -1;
