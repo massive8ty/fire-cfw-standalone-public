@@ -299,40 +299,40 @@ static const uint8_t XDEF_NOTE[XTRACKS] = {60, 61, 62, 64, 65, 66, 67, 68};   /*
 static const uint8_t TRACK_RGB[8][3] = {
     {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
 };
-/* MUTE mode: ordered 32-colour palette, indexed by logical track number (1-32). */
+/* MUTE mode: interleaved 32-colour palette; RGB channels quantised to Fire's 0-7 levels. */
 static const uint8_t MUTE_TRACK_RGB[32][3] = {
-    {7,0,0}, /*  1 red       */
-    {7,1,0}, /*  2 scarlet   */
-    {7,2,0}, /*  3 orange    */
-    {7,4,0}, /*  4 amber     */
-    {7,7,0}, /*  5 yellow    */
-    {4,7,0}, /*  6 lime      */
-    {0,7,0}, /*  7 green     */
-    {0,7,3}, /*  8 mint      */
-    {0,7,5}, /*  9 turquoise */
-    {0,7,7}, /* 10 cyan      */
-    {0,5,7}, /* 11 sky blue  */
-    {0,3,7}, /* 12 azure     */
-    {0,0,7}, /* 13 blue      */
-    {2,0,7}, /* 14 indigo    */
-    {4,0,7}, /* 15 violet    */
-    {7,0,7}, /* 16 purple    */
-    {7,0,5}, /* 17 magenta   */
-    {7,0,3}, /* 18 rose      */
-    {7,1,3}, /* 19 pink      */
-    {7,2,2}, /* 20 coral     */
-    {7,3,2}, /* 21 peach     */
-    {7,5,1}, /* 22 gold      */
-    {5,7,0}, /* 23 chartreuse*/
-    {2,7,0}, /* 24 spring    */
-    {0,7,2}, /* 25 sea green */
-    {0,6,5}, /* 26 teal      */
-    {0,4,7}, /* 27 blue teal */
-    {3,3,7}, /* 28 periwinkle*/
-    {5,3,7}, /* 29 lavender */
-    {7,2,7}, /* 30 plum      */
-    {7,0,2}, /* 31 raspberry*/
-    {7,7,7}, /* 32 white    */
+    {7,0,1}, /* 01 Red */
+    {0,5,6}, /* 02 Cyan */
+    {6,6,0}, /* 03 Yellow */
+    {3,1,6}, /* 04 Violet */
+    {0,5,3}, /* 05 Green */
+    {5,1,6}, /* 06 Magenta */
+    {7,3,0}, /* 07 Orange */
+    {1,2,7}, /* 08 Blue */
+    {0,5,5}, /* 09 Turquoise */
+    {6,1,2}, /* 10 Crimson */
+    {4,6,0}, /* 11 Lime */
+    {2,1,5}, /* 12 Indigo */
+    {7,2,2}, /* 13 Coral */
+    {1,3,7}, /* 14 Azure */
+    {0,5,2}, /* 15 Emerald */
+    {6,1,5}, /* 16 Fuchsia */
+    {7,5,0}, /* 17 Amber */
+    {1,4,6}, /* 18 Sky blue */
+    {7,2,3}, /* 19 Rose */
+    {0,5,4}, /* 20 Jade */
+    {7,2,0}, /* 21 Scarlet */
+    {2,1,6}, /* 22 Deep blue */
+    {2,6,1}, /* 23 Chartreuse */
+    {4,1,6}, /* 24 Purple */
+    {7,3,2}, /* 25 Salmon */
+    {0,5,6}, /* 26 Aqua */
+    {6,4,1}, /* 27 Golden yellow */
+    {2,1,6}, /* 28 Violet blue */
+    {2,6,4}, /* 29 Mint */
+    {7,1,4}, /* 30 Hot pink */
+    {6,3,1}, /* 31 Burnt orange */
+    {3,3,7}, /* 32 Periwinkle */
 };
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
