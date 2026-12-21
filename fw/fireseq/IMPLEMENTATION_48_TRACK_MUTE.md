@@ -96,8 +96,8 @@ Do not unintentionally copy global settings (e.g. track colour, MIDI channel, gl
 1. Inventory all track-index, array, bitmask, storage, record and UI assumptions; add tests for legacy mapping.
 2. Implement the 60-track storage/data model and project migration.
 3. Update all track consumers and MIDI routing for the new model; build and run tests.
-4. Implement the MUTE 12+12+12+12 layout with the 4×4 pattern block.
-5. Implement orange defaults and persistent user colour assignment.
+4. Implement the MUTE 15 track columns (four tracks per column) and the four pattern pads in column 16.
+5. Implement the 15 stock-order column colours and persistent user colour assignment.
 6. Implement atomic, quantised same-colour exclusive switching.
 7. Implement cross-pattern track copying and undo.
 8. Run host tests, firmware build, size/memory checks, migration tests and hardware smoke tests.
