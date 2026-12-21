@@ -42,12 +42,13 @@ Use the 16 physical pad columns as follows. Within each track column, track numb
 - Each track column has four tracks, ordered bottom to top.
 - Preserve existing pattern-launch actions and quantisation for the four visible pattern pads; confirm how the other existing patterns remain accessible elsewhere before removing their current MUTE launcher access.
 - Update hit-testing, LED rendering, focus/track-copy gestures and display labels to this exact layout.
+- Column 16 launches only Patterns 1–4. Do not add a pattern-bank selector to this MUTE column; retain access to Patterns 5–32 through the existing non-MUTE navigation elsewhere.
 - Ensure there is no overlap between track pads and pattern pads.
 
 ## 3. Track colours
 
-- Use 15 colours from the existing 16-colour FADER palette, in stock order: red, orange, amber, yellow, lime, green, mint, teal, cyan, sky, blue, indigo, purple, magenta, pink. White is not used for the 15 track columns.
-- Assign one colour to each track column in order. All four tracks in a column share that column's colour. Column 1 starts red; column 15 is pink.
+- Use 15 colours from the existing 16-colour FADER palette, in stock order: red, orange, amber, yellow, lime, green, mint, teal, cyan, sky, blue, indigo, purple, pink, magenta. White is not used for the 15 track columns.
+- Assign one colour to each track column in order. All four tracks in a column share that column's colour. Column 1 starts red; column 13 is purple, column 14 is pink, and column 15 is magenta.
 - The 15 column colours can be edited individually using the existing palette; a colour edit applies to all four tracks in that column.
 - Add persistent per-column colour indices (0–14) to global settings with a version/init marker and safe migration.
 - Gesture: press and hold a track pad first, then tap ALT to advance one colour or SHIFT to go back one colour. Wrap at both ends. The selected column's four tracks update together.
@@ -56,6 +57,7 @@ Use the 16 physical pad columns as follows. Within each track column, track numb
 - During colour selection, show the preview colour name in the top-right status area in place of BPM.
 - Long-pressing a track in MUTE mode shows its column's assigned colour name.
 - Use the column colour for all four tracks in MUTE and their corresponding STEP lanes.
+- The palette order is exactly: Red → Orange → Amber → Yellow → Lime → Green → Mint → Teal → Cyan → Sky → Blue → Indigo → Purple → Pink → Magenta.
 
 ## 4. Same-colour exclusive playback groups
 
@@ -88,6 +90,9 @@ Do not unintentionally copy global settings (e.g. track colour, MIDI channel, gl
 - Preserve existing STEP, NOTE, DRUM, CHORD, PERFORMANCE/FADERS, pattern launch, mute, solo, choke-group, USB MIDI and TinyUSB behaviour.
 - Do not alter the known-good TinyUSB dependency pin while implementing these features.
 - Keep the existing MUTE-to-STEP focus mapping correct after the new layout is introduced.
+- Reverse the STEP lane's vertical track order to match MUTE: the lowest logical track in the MUTE order is at the bottom and track numbering increases upwards.
+- When the third MUTE/SOLO button is held and a track pad is pressed, jump to STEP focused on that track. Reorder the visible STEP lanes for this jump so the selected track occupies the bottom lane; place the other visible lanes above it in the same ascending MUTE track order. Do not change the underlying track identities or step data.
+- STEP lane colour must be derived from the same persistent MUTE column-colour assignment, so a track displays the same colour in both modes.
 - Update firmware version/build metadata and user guide only when implementation is complete.
 - Do not describe a feature as implemented until source, automated tests/build, and (where hardware-dependent) device verification support that claim.
 
@@ -107,10 +112,12 @@ Do not unintentionally copy global settings (e.g. track colour, MIDI channel, gl
 - [ ] Existing projects load without losing any existing track data.
 - [ ] T1–T24 and M1–M8 retain their existing identities and settings.
 - [ ] T25–T32 and M9–M28 can be edited, saved, loaded and played.
-- [ ] MUTE layout matches the agreed column mapping; column 16 contains pattern pads 1–4.
+- [ ] MUTE layout matches the agreed column mapping; column 16 contains only pattern pads 1–4.
 - [ ] Each of the 15 track columns has its stock-order palette colour; column colours persist across reboot and pattern changes.
 - [ ] Track-first ALT/SHIFT column-colour gestures work; ALT-first choke-group gesture remains intact.
 - [ ] MUTE and STEP show the same assigned track colour.
+- [ ] STEP vertical lane order matches MUTE (track order increases bottom-to-top).
+- [ ] Third MUTE/SOLO button + track pad jumps to STEP with the selected track in the bottom lane and the other visible lanes above in MUTE order.
 - [ ] Same-column colour-group switching is atomic and respects all three quantisation modes.
 - [ ] Different colour groups and different patterns remain independent.
 - [ ] Active track can be muted without forcing another group member on.
