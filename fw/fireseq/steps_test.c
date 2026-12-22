@@ -77,43 +77,62 @@ static uint32_t read_record(int p)
     return len;
 }
 
-/* build a record from the dense model with given entry sizes: fmt 1 = the v1 layout (24 tracks), 2 = v2 (24 tracks),
-   3 = v3 with nt tracks */
+/* Build legacy-format records from the new dense model, translating each new track
+   back to the corresponding old on-disk track position. */
 static uint8_t alt[ST_REC_HDR + 10 * ST_TRACKS * ST_MAXSTEPS];
 static uint32_t build_record(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 {
     uint32_t o = 0;
     if (fmt != 3) nt = ST_TRACKS_V2;
     if (fmt != 1) { alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = fmt == 3 ? (uint8_t)nt : 0; o = 4; }
-    for (int t = 0; t < nt; t++) alt[o++] = refl[p][t];
-    for (int t = 0; t < nt; t++)
+    for (int t = 0; t < nt; t++) {
+        int dst = steps_legacy_track_target(fmt, t);
+        alt[o++] = dst >= 0 ? refl[p][dst] : 0;
+    }
+    for (int t = 0; t < nt; t++) {
+        int dst = steps_legacy_track_target(fmt, t);
         for (int w = 0; w < 4; w++) {
             uint32_t m = 0;
-            for (int b = 0; b < 32; b++) if (ref[p][t][w * 32 + b].b & 3) m |= 1u << b;
+            if (dst >= 0) for (int bit = 0; bit < 32; bit++)
+                if (ref[p][dst][w * 32 + bit].b & 3) m |= 1u << bit;
             for (int k = 0; k < 4; k++) alt[o++] = (uint8_t)(m >> (8 * k));
         }
-    for (int t = 0; t < nt; t++)
+    }
+    for (int t = 0; t < nt; t++) {
+        int dst = steps_legacy_track_target(fmt, t);
+        if (dst < 0) continue;
         for (int s = 0; s < ST_MAXSTEPS; s++) {
-            step_t v = ref[p][t][s];
+            step_t v = ref[p][dst][s];
             if (!(v.b & 3)) continue;
-            uint8_t full[12] = {v.b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xCD};   /* bytes past today's fields = a future field */
-            if (mel(t)) { full[1] = v.note; full[2] = v.cond; full[3] = v.lock; full[4] = (uint8_t)v.ch2; full[5] = (uint8_t)v.ch3; full[6] = v.vel; full[7] = (uint8_t)v.ch4;
-                          full[8] = v.off; full[9] = (uint8_t)v.held; full[10] = (uint8_t)(v.held >> 8); }
-            else { full[1] = v.cond; full[2] = v.lock; full[3] = v.vel; full[4] = v.off; full[5] = 0xEE; }
-            uint32_t sz = mel(t) ? msz : dsz;
+            uint8_t full[12] = {v.b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xCD};
+            int source_mel = fmt == 4 ? mel(dst) : (t >= 16 && t < 24);
+            if (source_mel) { full[1]=v.note; full[2]=v.cond; full[3]=v.lock; full[4]=(uint8_t)v.ch2; full[5]=(uint8_t)v.ch3; full[6]=v.vel; full[7]=(uint8_t)v.ch4; full[8]=v.off; full[9]=(uint8_t)v.held; full[10]=(uint8_t)(v.held >> 8); }
+            else { full[1]=v.cond; full[2]=v.lock; full[3]=v.vel; full[4]=v.off; full[5]=0xEE; }
+            uint32_t sz = source_mel ? msz : dsz;
             for (uint32_t k = 0; k < sz; k++) alt[o++] = full[k];
         }
+    }
     return o;
 }
-/* the dense model as it should load from entries cut to dsz / msz bytes, from a record of nt tracks (the rest empty) */
-static void ref_truncate(int p, int nt, uint32_t dsz, uint32_t msz)
+/* Apply legacy truncation and track-index migration to the dense reference model. */
+static void ref_truncate(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 {
-    for (int t = nt; t < ST_TRACKS; t++) { memset(ref[p][t], 0, sizeof ref[p][t]); refl[p][t] = 0; }
+    step_t migrated[ST_TRACKS][ST_MAXSTEPS];
+    uint8_t lengths[ST_TRACKS] = {0};
+    memset(migrated, 0, sizeof migrated);
+    for (int src = 0; src < nt; src++) {
+        int dst = steps_legacy_track_target(fmt, src);
+        if (dst < 0) continue;
+        memcpy(migrated[dst], ref[p][dst], sizeof migrated[dst]);
+        lengths[dst] = refl[p][dst];
+    }
+    memcpy(ref[p], migrated, sizeof migrated);
+    memcpy(refl[p], lengths, sizeof lengths);
     for (int t = 0; t < ST_TRACKS; t++) for (int s = 0; s < ST_MAXSTEPS; s++) {
         step_t *v = &ref[p][t][s];
         if (!(v->b & 3)) continue;
-        if (mel(t)) { if (msz < 2) v->note = 0; if (msz < 3) v->cond = 0; if (msz < 4) v->lock = 0; if (msz < 5) v->ch2 = 0; if (msz < 6) v->ch3 = 0; if (msz < 7) v->vel = 0; if (msz < 8) v->ch4 = 0; if (msz < 9) v->off = 0; if (msz < 10) v->held = 0; else if (msz < 11) v->held &= 0xFF; }
-        else { if (dsz < 2) v->cond = 0; if (dsz < 3) v->lock = 0; if (dsz < 4) v->vel = 0; if (dsz < 5) v->off = 0; }
+        if (mel(t)) { if (msz < 2) v->note=0; if (msz < 3) v->cond=0; if (msz < 4) v->lock=0; if (msz < 5) v->ch2=0; if (msz < 6) v->ch3=0; if (msz < 7) v->vel=0; if (msz < 8) v->ch4=0; if (msz < 9) v->off=0; if (msz < 10) v->held=0; else if (msz < 11) v->held &= 0xFF; }
+        else { if (dsz < 2) v->cond=0; if (dsz < 3) v->lock=0; if (dsz < 4) v->vel=0; if (dsz < 5) v->off=0; }
     }
 }
 
@@ -242,12 +261,12 @@ int main(void)
         const uint32_t sizes[][4] = {{1, 24, 1, 2}, {2, 24, 1, 2}, {2, 24, 2, 4}, {2, 24, 3, 6}, {2, 24, 4, 8},
                                      {3, 32, 3, 6}, {3, 32, 4, 8}, {3, 28, 3, 6},
                                      {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held) */
-        for (int k = 0; k < 14; k++) {
+        for (int k = 0; k < 15; k++) {
             int p = 2, q = 5;
             uint32_t n = build_record(p, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
             bool r = sizes[k][0] == 1 ? steps_record_load_v1(q, alt, n) : steps_record_load(q, alt, n);
             if (!r) { printf("  sizes case %d refused\n", k); fine = 0; continue; }
-            ref_copy(p, q); ref_truncate(q, (int)sizes[k][1], sizes[k][2], sizes[k][3]);
+            ref_copy(p, q); ref_truncate(q, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
             if (!agree()) { printf("  sizes case %d disagrees\n", k); fine = 0; }
         }
         CHECK(fine, "v1 / v2 / v3 records, older/shorter and future/longer entries, load as a prefix, the rest zero");
