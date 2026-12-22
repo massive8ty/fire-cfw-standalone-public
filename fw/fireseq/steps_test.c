@@ -356,6 +356,33 @@ int main(void)
         CHECK(ok && agree(), "same-pattern cross-copy entry point uses the existing track-copy behaviour");
     }
 
+    /* 56-track integration boundary: cross-pattern copy of the final melodic track (M56)
+       must preserve all fields, source data, and its independent length. */
+    {
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+        step_t last = {.b=3, .note=91, .cond=13, .lock=77, .ch2=-5, .ch3=7,
+                       .vel=119, .ch4=-12, .off=31, .held=1536};
+        step_t neighbour = {.b=2, .note=48, .vel=60};
+        int ok = steps_write(7, 55, 127, &last) && steps_write(9, 54, 12, &neighbour);
+        if (ok) {
+            ref[7][55][127] = norm(55, last);
+            ref[9][54][12] = norm(54, neighbour);
+            refl[7][55] = 128; refl[9][54] = 32;
+            steps_len[7][55] = 128; steps_len[9][54] = 32;
+            ok = steps_copy_track_between(7, 55, 9, 55);
+            if (ok) { memcpy(ref[9][55], ref[7][55], sizeof ref[9][55]); refl[9][55] = refl[7][55]; }
+        }
+        step_t got;
+        CHECK(ok && agree(), "M56 cross-pattern copy preserves the final track's data and 128-step length");
+        CHECK(steps_read(9, 55, 127, &got) && got.note == last.note && got.cond == last.cond
+              && got.lock == last.lock && got.ch2 == last.ch2 && got.ch3 == last.ch3
+              && got.vel == last.vel && got.ch4 == last.ch4 && got.off == last.off
+              && got.held == last.held,
+              "M56 copy retains note, condition, lock, chord, velocity, start and held fields");
+        CHECK(steps_get(7, 55, 127) == last.b && steps_get(9, 54, 12) == neighbour.b,
+              "M56 copy leaves source and adjacent M55 destination data unchanged");
+    }
+
     /* The full-pool copy test isolates live pool capacity. Earlier record round-trip
        tests deliberately leave saved reservations behind; those reservations are a
        separate boot-safety invariant and must not influence this physical-pool test. */
