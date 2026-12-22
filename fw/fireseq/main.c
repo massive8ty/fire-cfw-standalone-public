@@ -1421,8 +1421,7 @@ static void later_on(uint8_t ch, uint8_t note, uint8_t vel)
 }
 static const play_out_t OUT_LATER = {out_cc, later_on, out_off};
 
-/* v0.41 choke groups remain configured through the legacy 32-track UI. */
-static inline int trk_disp(int t) { return t < DTRACKS ? t : t < DTRACKS + MTRACKS ? t + XTRACKS : t - MTRACKS; }   /* vtrack's inverse */
+/* MUTE's legacy display index is converted to storage order at each STACK access. */
 /* v0.41 CHAINS (MUTE mode, SHIFT + pattern pads): the patterns in the order tapped, each for its length (its longest
    track, in bars), looping back to the first. RAM only. Any other pattern change ends the chain. */
 static uint8_t chain[16];
@@ -1438,7 +1437,7 @@ static void mute_apply(uint32_t g);
 static int pattern_for_step(uint32_t g);
 
 /* STACK tracks layer with other tracks; they are not choked on note-on. */
-/* Run the whole event at its sounding time, including locks, choke and gate handover. */
+/* Run the whole event at its sounding time, including locks and gate handover. */
 static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t now, step_t v)
 {
     uint32_t span = cur_step_us() - ((g & 1) ? cur_swing_us() : 0);
