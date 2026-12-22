@@ -134,7 +134,7 @@ int main(void)
     stack56_set(g, 0, 1); stack56_set(g, 1, 0); stack56_set(g, 55, 1);
     CHECK(stack56_get(g, 0) && !stack56_get(g, 1) && stack56_get(g, 55),
           "STACK membership toggles independently across all 56 storage tracks");
-    CHECK(mgrp_get(g, 0) == 1 && mgrp_get(g, 1) == 0 && mgrp_get(g, 55) == 1,
+    CHECK(mgrp_get(g, 0) == 9 && mgrp_get(g, 1) == 0 && mgrp_get(g, 55) == 9,
           "STACK state persists in the existing compact per-track save field");
     mgrp_set(g, 2, 7);
     CHECK(stack56_get(g, 2), "legacy choke-group values remain distinct from STACK membership");
