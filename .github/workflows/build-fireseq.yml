@@ -3,7 +3,7 @@ name: Build Akai Fire firmware
 
 on:
   push:
-    branches: [main, fix/usb-device-enumeration-test, feature/mute-step-controls, feature/56-track-stack-implementation, fix/56-track-build-size, feature/56-track-runtime-state]
+    branches: [main, fix/usb-device-enumeration-test, feature/mute-step-controls, feature/56-track-stack-implementation, fix/56-track-build-size, feature/56-track-runtime-state, feature/56-track-groups-stack]
   workflow_dispatch:
 
 permissions:
@@ -51,6 +51,8 @@ jobs:
         run: |
           gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/fireseq-steps-test
           /tmp/fireseq-steps-test
+          gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/keys_test.c fw/fireseq/keys.c -o /tmp/fireseq-keys-test
+          /tmp/fireseq-keys-test
 
       - name: Build firmware
         run: |
