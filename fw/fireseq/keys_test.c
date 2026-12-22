@@ -5,7 +5,7 @@
 #include "keys.h"
 
 static int fails, checks;
-#define EXPECTED 44
+#define EXPECTED 48
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 int main(void)
@@ -129,6 +129,17 @@ int main(void)
     CHECK(mute56_exclusive_off_mask(0, 0) == UINT64_C(0x0E), "non-STACK T1 evicts only T2-T4 in its own column");
     CHECK(mute56_exclusive_off_mask(2, UINT64_C(1) << 1) == UINT64_C(0x09), "STACK peer is preserved while other non-STACK peers are evicted");
     CHECK(mute56_exclusive_off_mask(4, 0) == UINT64_C(0xE0) && mute56_exclusive_off_mask(55, 0) == (UINT64_C(7) << 52), "each of 14 columns is independent, including M53-M56");
+
+    memset(g, 0, sizeof g);
+    stack56_set(g, 0, 1); stack56_set(g, 1, 0); stack56_set(g, 55, 1);
+    CHECK(stack56_get(g, 0) && !stack56_get(g, 1) && stack56_get(g, 55),
+          "STACK membership toggles independently across all 56 storage tracks");
+    CHECK(mgrp_get(g, 0) == 1 && mgrp_get(g, 1) == 0 && mgrp_get(g, 55) == 1,
+          "STACK state persists in the existing compact per-track save field");
+    mgrp_set(g, 2, 7);
+    CHECK(stack56_get(g, 2), "legacy nonzero choke-group assignments migrate as STACK membership");
+    stack56_set(g, -1, 1); stack56_set(g, 56, 1);
+    CHECK(!stack56_get(g, -1) && !stack56_get(g, 56), "out-of-range STACK access is safe");
 
     printf("keys_test: %d passed, %d failed (expected %d)\n", checks - fails, fails, EXPECTED);
     return fails || checks != EXPECTED;
