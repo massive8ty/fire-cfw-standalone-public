@@ -160,13 +160,13 @@ check(0 <= _rc.find("undo_begin(p, false);") < _rc.find("for (int s = 0; s < ST_
       and "if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }" in _rc and "status_brief(msg);" in _rc,
       "v0.40f row clear: every step of the track (all 128, not just its length) goes as ONE undoable edit, a tied note let go, a brief message")
 check(re.search(r"case IN_ALT:\s*if \(row_clear_ok\(\)\) \{ row_clear\(CURPAT, held_row_t\); held_row_turned = true; \}\s*dirty = true; break;", _grid) is not None
-      and "static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on() && !roll_shown(); }" in SRC,
+      and "static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on(); }" in SRC,
       "v0.40f: a row button held over STEP's steps + ALT clears that track (letting the row go is then not a mute tap); nowhere else")
 check("led_set(LED_ALT_Y, fire_held(IN_ALT) ? 7 : row_clear_ok() ? (((ms_ticks / 300) & 1) ? 7 : 1) : 1);" in code(body("paint")),
       "v0.40f: ALT blinks while a row button is held where ALT would clear it")
 _ev = code(body("handle_events"))
-check(re.search(r"case IN_KNOBMODE:\s*if \(held_t >= 0 && held_row < 0\) \{ knob_page \^= 1; ctl_hold_turned\(&hold\); \}\s*else \{ roll_key = true; roll_key_used = false;", _ev) is not None,
-      "KNOB MODE: a held step flips its knob page (and counts as an edit, so releasing keeps the step); otherwise it is the roller key")
+check(re.search(r"case IN_KNOBMODE:\s*if \(held_t >= 0 && held_row < 0\) \{ knob_page \^= 1; ctl_hold_turned\(&hold\); \}\s*else \{ knob_key = true; \}", _ev) is not None,
+      "KNOB MODE: a held step flips its knob page; otherwise the release advances the active section bank")
 check("int kc = kctx(), b = *kc_bank(kc) & 3, f = kb_fn(kc, b, k);" in _ev and "uint8_t ch = (uint8_t)(kb_chan(kc, b, k) - 1);" in _ev
       and "midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f" in _ev,
       "the free knobs send what their SECTION's bank says (CC + channel from kb_fn / kb_chan)")
@@ -341,32 +341,13 @@ check(0 <= _ud.find("undo_take(p, spare)") < _ud.find("cancel_save_of(KIND_PAT(p
       "undo: keeps the redo, cancels a save of that pattern, THEN restores it, then saves it; a REC take running ends")
 check("if (undo_gok) { undo_cur ^= 1; undo_pat = p; }" in code(body("undo_edited")) and "if (undo_open && undo_gpat == p) { if (rec) undo_rec = true; return; }" in code(body("undo_begin")),
       "undo: only a snapshot that fitted becomes the undo point; one gesture = one snapshot")
-check("uint32_t gp = roll_g(t, g);" in _ps and "steps_read(CURPAT, t, track_pos(t, gp), &v)" in _ps and "gp / (uint32_t)tlen(pattern, t)" in _ps
-      and "int nr = ctl_roll_hits(roll_c1[t] - 1);" in _ps and "if (!nr) nr = step_ratchet(v.b);" in _ps,
-      "roller: each track plays its roll position (steps + conditions) and a 1/32-1/64 roll forces its hits; the real step counter is untouched")
-check("track_pos(t, roll_g(t, last))" in code(body("paint")) and "track_pos(t, roll_g(t, last))" in code(body("render")),
-      "roller: the playhead (pads + screen) shows where a rolling track really is")
-check("if (roll_pads >> pad & 1) roll_release(pad); else live_release(pad);" in code(body("pads_up_due"))
-      and re.search(r"if \(pad >= 0 && !down && \(roll_pads >> pad & 1\)\) \{\s*if \(pad_hold_ms\(\)\) \{ up_wait", _ev) is not None,
-      "roller: a roller pad's release waits out the same hold-off as a live pad (a flicker doesn't restart the roll)")
-check("if (pad >= 0 && down && (roll_ready() || (roll_pads && roll_shown()))) { roll_press(pad); continue; }" in _ev
-      and _ev.find("roll_shown()))) { roll_press") < _ev.find("if (pad >= 0 && picker_on())"),
-      "roller: with KNOB MODE held, a pad press is a roller pad")
-check("if (c >= 0 && !roll_c1[t]) roll_at[t] = roll_anchor();" in code(body("roll_update"))
-      and "return (playing && pending >= 0) ? (uint32_t)pending : gstep;" in code(body("roll_anchor")),
-      "roller: a roll starts at the next step to sound (a swung step still due counts); a new length keeps the start")
-check("memset(roll_at, 0, sizeof roll_at)" in code(body("stop")) and "memset(roll_at, 0, sizeof roll_at)" in code(body("midi_in_byte")),
-      "roller: a rewind (STOP, an external START) restarts a held roll from the top")
-check("if (!down && idx == IN_KNOBMODE && roll_key) {" in _ev and "if (roll_key_used) {}" in _ev
-      and "else { uint8_t *kb = kc_bank(kctx()); *kb = (uint8_t)((*kb + 1) & 3);" in _ev,
-      "KNOB MODE let go: a tap without a roller pad steps the knob bank (of the section the pads are in)")
-check("return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_DRUM || mode == MODE_MUTE ? KC_DRUM : KC_STEP;" in code(body("kctx"))
-      and "menu_kc = c < 0 ? 0 : c > KC_DRUM ? KC_DRUM : c;" in code(SRC)
+check("return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_MUTE ? KC_PATTERN : KC_STEP;" in code(body("kctx"))
       and "int kb = (mode == MODE_UNI ? G.uni_bank : *kc_bank(kctx())) & 3;" in code(body("paint")) and "menu_kc = kctx();" in code(body("overlay_event")),
-      "knob banks per section: STEP / NOTE (+ CHORD) / DRUM (+ MUTE); the lights and BROWSER > Knobs follow the section the pads are in (v0.40: no MPC section)")
-check("kc_init_copies();" in code(body("main")) and "if (G.kbx_init) return;" in code(body("kc_init_copies"))
-      and "memcpy(G.kbx_fn[c], G.kb_fn, sizeof G.kb_fn);" in code(body("kc_init_copies")),
-      "an older save: NOTE / DRUM / MPC banks start as copies of the STEP banks (nothing changes until edited)")
+      "knob banks follow STEP / NOTE / PATTERN sections, with the active section shown on the Fire")
+check("kc_init_copies();" in code(body("main")) and "if (!G.kbx_init)" in code(body("kc_init_copies"))
+      and "memcpy(G.kbx_fn[c], G.kb_fn, sizeof G.kb_fn);" in code(body("kc_init_copies"))
+      and "G.kbx_bank[KC_PATTERN - 1] = 0;" in code(body("kc_init_copies")),
+      "older saves initialise the non-STEP knob sections safely and install the two PATTERN banks")
 _dp = code(SRC)[code(SRC).find("if (mode == MODE_DRUM && fire_held(IN_ALT)) { grid_sel = grid_at(c); pick_on = true;"):code(SRC).find("if (rec_arm) record_hit(note, (uint8_t)(ch + 1), lv, grid_lvl(g) ? vel : 0, now);")]
 check("if (grid_lvl(g)) {" in _dp and "vel = level16_vel(grid_padnum(r, c));" in _dp
       and "grid_lvl(g) ? lv16_note :" in code(body("grid_note")) and "return (uint8_t)(((p + 1) * 127 + 8) / 16);" in code(body("level16_vel")),
@@ -388,8 +369,7 @@ check("mode == MODE_DRUM && (fire_held(IN_ALT) || pick_on) && k < 2" in _ev and 
 check("if (undo_open && held_pad < 0 && held_row < 0 && !(undo_rec && rec_arm && (playing || ext_playing))) undo_open = false;" in _ev
       and "undo_begin(P, true);" in code(body("record_step")),
       "review fix: only a REC take that recorded something stays one edit; plain edits while REC is armed are separate")
-check("if (pad >= 0 && down && (roll_ready() || (roll_pads && roll_shown()))) { roll_press(pad); continue; }" in _ev,
-      "review fix: while a roll is held the pads stay the roller (no hidden step edits after KNOB MODE is let go)")
+
 check("&& (!is_x(i) || !track_unused(i) || G.x_note[x_of(i)])) t = i;" in code(body("drum_track_for")),
       "review fix: an empty T17-T24 never catches a recorded hit by its default note")
 _t4 = code(body("tim4_body", HW))
@@ -768,10 +748,10 @@ check("if (h.arg == 1 && !hostm) { hostm_enter(); hostm_kept = hostm; break; }" 
       "v0.33 host 21: on / off / still here, each answered with the state")
 _en = code(body("hostm_enter"))
 _lv = code(body("hostm_leave"))
-check("live_release(pad);" in _en and "if (roll_pads >> pad & 1) roll_release(pad);" in _en and "uni_latch_off(-1);" in _en
+check("live_release(pad);" in _en and "uni_latch_off(-1);" in _en
       and 0 < _en.find("hostm = true; hostm_seen = ms_ticks;") < _en.find("leds_clear();") < _en.find("hm_buttons();") < _en.rfind("hostm_say();")
       and "if (!tud_midi_mounted())" in _en and "hm_reset();" in _en,
-      "v0.33 entering ORC mode lets go of every held note / roll / latch first, starts the quiet timer, clears the pads and tells the host")
+      "host mode entry releases held notes and latches, starts its quiet timer, clears the pads and tells the host")
 check("hostm = false;" in _lv and "leds_clear();" in _lv and "dirty = true;" in _lv and "hostm_say();" in _lv
       and "led_set" not in code(body("play_step")) and "draw_" not in code(body("play_step")),
       "v0.33 leaving repaints the sequencer and tells the host; play_step touches no light and no screen (so it can run under ORC mode)")
@@ -1235,9 +1215,9 @@ check("#define ST_DRUM_SIZE 5u" in _sh49 and "uint8_t off;" in _sh49 and "uint16
       and "e[M_OFF] = v->off; e[M_HELD] = (uint8_t)v->held; e[M_HELD + 1] = (uint8_t)(v->held >> 8);" in code(open(os.path.join(HERE, "steps.c"), encoding="utf-8").read())
       and "e[D_OFF] = v->off;" in code(open(os.path.join(HERE, "steps.c"), encoding="utf-8").read()),
       "v0.49 every step keeps its start (drums too), melodic steps how long they were held")
-check("if (v.held && nr == 1 && !roll_c1[t]) gate = units_us(v.held, cur_step_us());" in _ps49
+check("if (v.held && nr == 1) gate = units_us(v.held, cur_step_us());" in _ps49
       and _ps49.find("gate = units_us(v.held") < _ps49.find("later_gate = gate;") < _ps49.find("int nn = play_step_notes("),
-      "v0.49 a recorded note sounds as long as it was held (not with ratchets or a roll)")
+      "recorded gate length is used for single-hit steps and is passed through the normal playback path")
 check("uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;" in _ps49
       and "dly ? &OUT_LATER : &OUT, notes);" in _ps49 and "if (!dly) add_off(notes[i], ch, now + gate, (uint8_t)(t + 1));" in _ps49
       and "ratq[q].at_us = now + dly + (uint32_t)k * sub;" in _ps49
@@ -1302,6 +1282,35 @@ check("LED_GRID" not in code(body("paint_drums"))
       "v0.49b each button light is written ONCE per paint (TIM4 shows the in-between value: GRID < > flickered on DRUM pad hits, NOTE / DRUM while scrolling DAW faders); DAW mode's lights in the if (dawm) branch, the rest in its else, DRUM's GRID page lights there too")
 check("case IN_PERFORM: if (down) { dawm_view ^= 1; dirty = true; } break;" in code(SRC),
       "v0.49b DAW mode: PERFORM flips the fader / button views (the owner: one button for both)")
+# ---- 56-track integration: STEP uses storage-native indexes at the pad boundary ----
+check("#define RT_DRUM_TRACKS 32" in SRC and "#define RT_MEL_TRACKS 24" in SRC and "#define RT_TRACKS (RT_DRUM_TRACKS + RT_MEL_TRACKS)" in SRC
+      and "RT_TRACKS == ST_TRACKS" in SRC,
+      "56-track runtime agrees with storage: T1-T32 followed by M33-M56")
+check("static inline int step_view_track(int i) { return i >= 0 && i < RT_TRACKS ? i : -1; }" in SRC,
+      "STEP view indexes are storage-native and reject values outside all 56 tracks")
+check("static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }" in SRC
+      and "static inline int step_view_pos(int rt, uint32_t g)" in SRC,
+      "STEP length and playhead use the selected storage-native track")
+check("return steps_legacy_track_target(3, t);" in code(body("engine_step_track"))
+      and "static inline int vtrack(int i)" in SRC,
+      "legacy playback indexes are translated explicitly rather than mixed with STEP storage indexes")
+check("t = step_view_track(view_top + r)" in _ev and "steps_get(CURPAT, t, s)" in _ev
+      and "steps_set(CURPAT, t, s" in _ev and "m_cur[t - RT_DRUM_TRACKS]" in _ev,
+      "STEP pad presses and releases edit native T1-T32 / M33-M56 step records")
+check("static int step_knob(int t, int s, int k, int v, bool newest)" in SRC
+      and "if (!rt_track_is_melodic(t))" in code(body("step_knob"))
+      and "steps_read(CURPAT, t, s, &sv)" in code(body("step_knob"))
+      and "steps_write(CURPAT, t, s, &sv)" in code(body("step_knob")),
+      "held-step knob editing uses the same storage-native track identity")
+check("return G.note[t];" in code(body("rt_track_note")) and "return G.x_note[t - DTRACKS];" in code(body("rt_track_note"))
+      and "return G.rt_t_note[t - DTRACKS - XTRACKS];" in code(body("rt_track_note"))
+      and "return G.rt_m_chan[t - RT_DRUM_TRACKS - MTRACKS];" in code(body("rt_track_channel"))
+      and "return &G.rt_m_lvl[t - RT_DRUM_TRACKS - MTRACKS];" in code(body("rt_track_level_p")),
+      "track note, channel and level accessors cover all extended drum and melodic settings")
+check("steps_copy_track_between(srcp, src, dstp, dst)" in code(body("copy_track_runtime"))
+      and "v.note = drum_note;" in code(body("copy_track_runtime"))
+      and "rt_set_track_note(dst, first_note);" in code(body("copy_track_runtime")),
+      "cross-type track copy translates drum notes to melodic steps and melodic notes to a drum assignment")
 print(f"wiring_test: {p} passed, {f} failed (expected {EXPECTED})")
 sys.exit(1 if f or p + f != EXPECTED else 0)
 
