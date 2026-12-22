@@ -23,6 +23,17 @@ int steps_legacy_track_target(int format, int source_track)
     return -1;
 }
 
+int steps_legacy_track_source(int format, int runtime_track)
+{
+    if (runtime_track < 0 || runtime_track >= ST_TRACKS) return -1;
+    /* Legacy format 3 is the complete pre-56-track layout. Invert its
+       source->runtime mapping without assigning new tracks legacy aliases. */
+    if (format != 3) return -1;
+    for (int source = 0; source < 32; source++)
+        if (steps_legacy_track_target(format, source) == runtime_track) return source;
+    return -1;
+}
+
 uint8_t steps_len[ST_PATTERNS][ST_TRACKS];
 static uint16_t off[NBLK + 1];                      /* pool offset of each (pattern, track) block; off[NBLK] = bytes used */
 static uint8_t pool[ST_POOL];
