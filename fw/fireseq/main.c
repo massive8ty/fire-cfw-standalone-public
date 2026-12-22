@@ -103,6 +103,10 @@ static inline int engine_step_track(int t)
        tested v3 mapping so M1-M8 land at storage 32-39, not T25-T32. */
     return steps_legacy_track_target(3, t);
 }
+/* Per-track live state is stored in the same 56-track order as step data.
+   The current UI/dispatcher still passes legacy engine indexes; this adapter
+   is the only boundary for those state arrays. */
+static inline int engine_state_track(int t) { return engine_step_track(t); }
 static inline bool engine_steps_read(int p, int t, int s, step_t *v) { return steps_read(p, engine_step_track(t), s, v); }
 static inline bool engine_steps_write(int p, int t, int s, const step_t *v) { return steps_write(p, engine_step_track(t), s, v); }
 static inline uint8_t engine_steps_get(int p, int t, int s) { return steps_get(p, engine_step_track(t), s); }
@@ -793,7 +797,7 @@ static uint8_t notes_held[128];                     /* NOTE mode: pads holding e
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
-static uint32_t flash_ms[TRACKS];                   /* DRUM mode: when the sequencer last played each track */
+static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
 static bool rec_arm_before_key;
 static int armed_track = -1;
@@ -807,7 +811,7 @@ static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
-static int32_t rec_skip[TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
+static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 32
 static int fad_top;                                 /* first visible fader */
@@ -838,7 +842,7 @@ static int pat_btn = -1;                            /* PATTERN up/down being hel
 static bool picker_used;                            /* a pattern was tapped / recoloured during this hold */
 static uint32_t pat_down_ms;                        /* when it was pressed: the picker shows after 0.2 s */
 static int picker_sel;                              /* the pattern knob 1 recolours */                               /* step knobs: 0 = ratchet/chance/note/timing, 1 = condition/lock/chord/gate */
-static held_notes_t held_notes[TRACKS];             /* notes a TIE / SLIDE step is holding (play.c) */
+static held_notes_t held_notes[RT_TRACKS];             /* notes a TIE / SLIDE step is holding (play.c) */
 static int rec_chord_t = -1; static uint32_t rec_chord_g;   /* NOTE-mode recording: notes on the same step form a chord */
 /* v0.49 REC RECORDS WHAT WAS PLAYED: a recorded melodic note waits here until it is let go (its pad, or its note-off on
    FLAME seq), then its step gets how long it was held (rec_finish). key = pad + 1 (1-64), or REC_KEY_MIDI(channel 0-15,
@@ -849,7 +853,7 @@ static struct { uint32_t on_us; uint16_t key; uint8_t t, p, s, note; } recp[NREC
 static bool rec_held(int t, int P, int s, uint32_t now);
 static void rec_finish(int i, uint32_t now);
 static bool ext_odd_due;                            /* external clock: the swung (odd) step of this pair hasn't played */
-static uint32_t held_since[TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
+static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
 
 /* UNDO (v0.29): SHIFT + REC puts a pattern's steps + lengths back to before its last edit; again = redo. An edit is one
    GESTURE: a step pad from press to release (with everything the knobs did to it), one tap, a pattern copy (the pattern
@@ -902,12 +906,12 @@ static void undo_edited(int p)
 static ctl_roll_pad_t roll_pad[64];                 /* what each held roller pad does (code -1 = not a roller pad) */
 static uint64_t roll_pads;                          /* roller pads held */
 static uint32_t roll_seq;
-static int8_t roll_c1[TRACKS];                      /* each track's roll now: code + 1, 0 = none (zero at boot) */
-static uint32_t roll_at[TRACKS];                    /* where its roll started (a step number, like gstep) */
+static int8_t roll_c1[RT_TRACKS];                      /* each track's roll now: code + 1, 0 = none (zero at boot) */
+static uint32_t roll_at[RT_TRACKS];                    /* where its roll started (a step number, like gstep) */
 static bool roll_key;                               /* KNOB MODE is down as the roller key (not flipping a held step's page) */
 static bool roll_key_used;                          /* ... and a roller pad was pressed: its release does not step the knob bank */
 static uint32_t roll_key_ms;                        /* when it went down: the roller shows on the pads after 150 ms (a tap is a bank step) */
-static inline uint32_t roll_g(int t, uint32_t g) { return ctl_roll_g(g, roll_at[t], roll_c1[t] - 1); }   /* the step track t plays for step g */
+static inline uint32_t roll_g(int t, uint32_t g) { return ctl_roll_g(g, roll_at[engine_state_track(t)], roll_c1[engine_state_track(t)] - 1); }   /* the step track t plays for step g */
 static bool roll_shown(void);                       /* (below, with the pad handling) */
 static int kctx(void);                              /* (below, with the knob banks) */
 static uint8_t *kc_bank(int c);
@@ -1378,7 +1382,7 @@ static void audition(int t, uint8_t note, uint8_t vel)
     for (int i = 0; i < PREVIEW; i++)
         if (offs[i].live && offs[i].chan == ch && offs[i].note == note) return;
     for (int i = 0; i < TRACKS; i++) {
-        const held_notes_t *h = &held_notes[i];
+        const held_notes_t *h = &held_notes[engine_state_track(i)];
         if (h->chan == ch)
             for (int j = 0; j < h->n; j++) if (h->note[j] == note) return;
     }
@@ -1414,7 +1418,7 @@ static void choke(int t)
     if (!gi) return;
     for (int u = 0; u < TRACKS; u++) {
         if (u == t || mgrp_get(G.mgrp, trk_disp(u)) != gi) continue;
-        if (held_notes[u].n) play_release(&held_notes[u], &OUT);
+        if (held_notes[engine_state_track(u)].n) play_release(&held_notes[engine_state_track(u)], &OUT);
         for (int i = 0; i < NOFFS; i++)
             if (offs[i].live && offs[i].tk1 == u + 1) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
         for (int i = 0; i < NRATQ; i++) if (ratq[i].tk1 == u + 1) ratq[i].tk1 = 0;
@@ -1438,29 +1442,29 @@ static void play_track(int t, int pattern, uint32_t g, uint32_t gp, uint32_t now
 {
     uint32_t span = cur_step_us() - ((g & 1) ? cur_swing_us() : 0);
     int lv = v.b & 3;
-    if (rec_skip[t] == (int32_t)g + 1) { rec_skip[t] = 0; return; }   /* hit live a moment ago */
+    if (rec_skip[engine_state_track(t)] == (int32_t)g + 1) { rec_skip[engine_state_track(t)] = 0; return; }   /* hit live a moment ago */
     if (!cond_ok(cond_of(v.cond), gp / (uint32_t)tlen(pattern, t), fire_held(IN_PERFORM))) return;   /* condition said no */
     if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;   /* chance said no */
     uint8_t ch = (uint8_t)(tchan(t) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);   /* v0.40: the step's own velocity (SELECT), else its level's */
     if (is_cc(t)) {                             /* a CC track: CC <its note> = the step's lock value, else its velocity */
         out_cc(ch, tnote(t), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
-        flash_ms[t] = ms_ticks ? ms_ticks : 1;
+        flash_ms[engine_state_track(t)] = ms_ticks ? ms_ticks : 1;
         return;
     }
     uint8_t tvel = (uint8_t)ctl_trk_vel(svel, trk_level(t));   /* the track's volume fader scales its velocity */
-    int nr = ctl_roll_hits(roll_c1[t] - 1);     /* a 1/32 - 1/64 roll: that many hits per step, else the step's ratchet */
+    int nr = ctl_roll_hits(roll_c1[engine_state_track(t)] - 1);     /* a 1/32 - 1/64 roll: that many hits per step, else the step's ratchet */
     if (!nr) nr = step_ratchet(v.b);
     uint32_t sub = span / (uint32_t)nr, gate = sub * (uint32_t)step_gate(v.b) / 100;
     /* v0.49 a recorded note plays as long as it was held (not with ratchets or a roll: every hit would hold that long)
        and, recorded with quantize off, starts where it was played */
-    if (v.held && nr == 1 && !roll_c1[t]) gate = units_us(v.held, cur_step_us());
+    if (v.held && nr == 1 && !roll_c1[engine_state_track(t)]) gate = units_us(v.held, cur_step_us());
     if (v.cond & STEP_TIMING) v.off = 0;   /* already dispatched at its shifted time */
     uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
     later_at = now + dly; later_gate = gate; later_tk1 = (uint8_t)(t + 1);
-    int nn = play_step_notes(&v, is_mel(t), is_mel(t) ? 0 : tnote(t), ch, *lock_cc_p(t), tvel, &held_notes[t], dly ? &OUT_LATER : &OUT, notes);
-    flash_ms[t] = ms_ticks ? ms_ticks : 1;
-    if (!nn) { held_since[t] = g; return; }   /* TIE / SLIDE: held until this track's next note */
+    int nn = play_step_notes(&v, is_mel(t), is_mel(t) ? 0 : tnote(t), ch, *lock_cc_p(t), tvel, &held_notes[engine_state_track(t)], dly ? &OUT_LATER : &OUT, notes);
+    flash_ms[engine_state_track(t)] = ms_ticks ? ms_ticks : 1;
+    if (!nn) { held_since[engine_state_track(t)] = g; return; }   /* TIE / SLIDE: held until this track's next note */
     choke(t);                                   /* v0.41: a new note ends its choke group's other notes */
     for (int i = 0; i < nn; i++) {
         if (!dly) add_off(notes[i], ch, now + gate, (uint8_t)(t + 1));   /* (a later start: later_on queued it with its end) */
@@ -1509,7 +1513,7 @@ static void timing_poll(uint32_t now, bool boundary)
                 int pos = hit->gp % tlen(early_pattern, t);
                 if (rec_held(t, early_pattern, pos, now)) continue;
                 if (!engine_steps_read(early_pattern, t, pos, &hit->step) || !(hit->step.cond & STEP_EARLY)) continue;
-                if (early_pattern != CURPAT && held_notes[t].n) play_release(&held_notes[t], &OUT);
+                if (early_pattern != CURPAT && held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT);
                 early_done |= bit;
             }
             play_track(t, early ? early_pattern : CURPAT, g, hit->gp, now, hit->step);
@@ -1530,14 +1534,14 @@ static void play_step(uint32_t g, uint32_t now)
         chain_left--;
     }
     if (CURPAT != was_pat)                          /* a new pattern: nothing carries over from a TIE / SLIDE */
-        for (int t = 0; t < TRACKS; t++) if (held_notes[t].n && held_since[t] != g) play_release(&held_notes[t], &OUT);
+        for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n && held_since[engine_state_track(t)] != g) play_release(&held_notes[engine_state_track(t)], &OUT);
     uint64_t skip = early_pattern == CURPAT ? early_done : 0;
     early_done = 0;
     for (int t = 0; t < TRACKS; t++) {
-        if (muted(t)) { if (held_notes[t].n) play_release(&held_notes[t], &OUT); continue; }   /* (v0.49: a long note plays to its end, like any note) */
+        if (muted(t)) { if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT); continue; }   /* (v0.49: a long note plays to its end, like any note) */
         if (skip & (UINT64_C(1) << t)) continue;
-        if (held_notes[t].n && g - held_since[t] > (uint32_t)tlen(CURPAT, t))
-            play_release(&held_notes[t], &OUT);     /* a hold that found no next note within a loop ends */
+        if (held_notes[engine_state_track(t)].n && g - held_since[engine_state_track(t)] > (uint32_t)tlen(CURPAT, t))
+            play_release(&held_notes[engine_state_track(t)], &OUT);     /* a hold that found no next note within a loop ends */
         uint32_t gp = roll_g(t, g);                 /* the roller: the step this track plays instead (= g when it isn't rolling) */
         step_t v;
         if (rec_held(t, CURPAT, track_pos(t, gp), now)) continue;   /* v0.49: its recorded note is still held: not twice */
@@ -1573,8 +1577,8 @@ static void all_notes_off(void)
     for (int i = 0; i < NOFFS; i++)
         if (offs[i].live) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
     for (int i = 0; i < NRATQ; i++) ratq[i].tk1 = 0;
-    for (int t = 0; t < TRACKS; t++) if (held_notes[t].n) play_release(&held_notes[t], &OUT);
-    for (int t = 0; t < TRACKS; t++) rec_skip[t] = 0;
+    for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT);
+    for (int t = 0; t < TRACKS; t++) rec_skip[engine_state_track(t)] = 0;
     batch_flush();
 }
 
@@ -1814,7 +1818,7 @@ static void paint_mute(void)
                 bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
                 int k = !used ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 /* Empty tracks must be truly dark: do not clamp zero brightness to LED level 1. */
-                if (used && !muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }
+                if (used && !muted(t) && flash_ms[engine_state_track(t)] && ms_ticks - flash_ms[engine_state_track(t)] < 90) { R = Gn = B = 7; }
                 else if (used) {
                     if (pend && blink) k = k > 1 ? 1 : 4;
                     /* Keep the track's hue when muted, but lower its brightness instead of extinguishing it. */
@@ -1949,7 +1953,7 @@ static void paint_roller(void)
         }
         led_set(LED_ROW_G[r], muted(t) ? 0 : 3);
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], roll_c1[t] ? 7 : 0);      /* this row's track is rolling */
+        led_set(LED_ROWSIDE_G[r], roll_c1[engine_state_track(t)] ? 7 : 0);      /* this row's track is rolling */
     }
 }
 
@@ -3089,7 +3093,7 @@ static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, 
     uint8_t off = 0;                                /* v0.49 quantize off (G.rec_loose): the step it came after, + how far */
     uint32_t g = !S ? r : G.rec_loose ? loose_step(r, tr, S, W, now, &off) : nearest_sounding_step(r, tr, S, W, now);
     if (g >= gstep || (playing && pending >= 0 && (uint32_t)pending == g))
-        rec_skip[t] = (int32_t)g + 1;               /* that step hasn't played yet: don't play it twice */
+        rec_skip[engine_state_track(t)] = (int32_t)g + 1;               /* that step hasn't played yet: don't play it twice */
     int P = pattern_for_step(g);                    /* a hit just before a bar that switches pattern goes into the NEW one */
     undo_begin(P, true);                            /* the whole REC take is one edit (the gesture stays open while REC records) */
     int s = (int)(g % (uint32_t)tlen(P, t));
@@ -3208,7 +3212,7 @@ static void launch(int p, int how)
         chain_n = 0;
         if (run && how == 0) queued_pat = p == CURPAT ? -1 : p;
         else {
-            if (run && CURPAT != p) { for (int t = 0; t < TRACKS; t++) if (held_notes[t].n) play_release(&held_notes[t], &OUT); batch_flush(); }
+            if (run && CURPAT != p) { for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }
             CURPAT = (uint8_t)p; queued_pat = -1;
         }
     }
@@ -3472,8 +3476,8 @@ static void roll_update(void)
     for (int pad = 0; pad < 64; pad++) if (roll_pads >> pad & 1) held[n++] = roll_pad[pad];
     for (int t = 0; t < TRACKS; t++) {
         int c = ctl_roll_code(held, n, t);
-        if (c >= 0 && !roll_c1[t]) roll_at[t] = roll_anchor();   /* a roll starts at the next step; a new length keeps that start */
-        roll_c1[t] = (int8_t)(c + 1);
+        if (c >= 0 && !roll_c1[engine_state_track(t)]) roll_at[engine_state_track(t)] = roll_anchor();   /* a roll starts at the next step; a new length keeps that start */
+        roll_c1[engine_state_track(t)] = (int8_t)(c + 1);
     }
     dirty = true;
 }
@@ -3593,7 +3597,7 @@ static void row_clear(int p, int t)
 {
     static char msg[16];
     undo_begin(p, false);
-    if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }   /* a tied note must not hang */
+    if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }   /* a tied note must not hang */
     for (int s = 0; s < ST_MAXSTEPS; s++) if (engine_steps_get(p, t, s) & 3) engine_steps_set(p, t, s, 0, 0);
     edited_pattern(p);
     char *o = cat(msg, track_name(t)); cat(o, " cleared");
@@ -4299,7 +4303,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
                 /* Only switch type while SHIFT is still held. Ignore trailing turns. */
                 if (!fire_held(IN_SHIFT) || is_mel(t) || (v > 0) == is_cc(t)) continue;
-                if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }   /* a tied note must not hang */
+                if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }   /* a tied note must not hang */
                 int rt = engine_step_track(t);
                 if (rt < 0 || rt >= RT_DRUM_TRACKS) continue;
                 G.cc_trk[rt >> 3] ^= (uint8_t)(1u << (rt & 7));
