@@ -991,20 +991,50 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     if (!playing && !ext_playing && !ext_clock) start(now);
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
     if (armed_track >= 0 && armed_track < TRACKS) {
-        int t = armed_track;
-        if ((ch0 + 1) != (G.midi_in_ch ? G.midi_in_ch : 16)) set_tchan(t, (uint8_t)(ch0 + 1));
-        if (!is_mel(t)) set_tnote(t, note);
+        int rt = engine_step_track(armed_track);
+        if ((ch0 + 1) != in_ch) rt_set_track_channel(rt, (uint8_t)(ch0 + 1));
+        if (!rt_track_is_melodic(rt)) rt_set_track_note(rt, note);
         edited_global();
-        record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
+        record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
         dirty = true;
         return;
     }
-    uint8_t c = (uint8_t)(ch0 + 1);
-    int t = drum_track_for(note, c);
-    if (t < 0 && tchan(kb_track()) == c) t = kb_track();
-    for (int i = DTRACKS; i < DTRACKS + MTRACKS && t < 0; i++) if (tchan(i) == c) t = i;
-    if (t >= 0) { record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note)); dirty = true; return; }   /* v0.40: the step keeps the exact velocity */
-    record_hit(note, c, lv, vel, now);
+
+    uint8_t channel = (uint8_t)(ch0 + 1);
+    int rt = -1;
+
+    /* Prefer a configured drum track matching this note and channel. The scan
+       follows the new T1-T32 storage order, including T25-T32. */
+    for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++) {
+        uint8_t configured = rt_track_note(d);
+        if (rt_channel(d) == channel && rt_note(d) == note &&
+            (configured || !steps_track_empty(d))) rt = d;
+    }
+
+    /* Preserve the NOTE keyboard's selected melodic track as first choice,
+       then search every melodic track, including M41-M56. */
+    if (rt < 0) {
+        int keyboard_rt = engine_step_track(kb_track());
+        if (keyboard_rt >= RT_DRUM_TRACKS && rt_channel(keyboard_rt) == channel) rt = keyboard_rt;
+    }
+    for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)
+        if (rt_channel(m) == channel) rt = m;
+
+    if (rt >= 0) {
+        record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
+        dirty = true;
+        return;
+    }
+
+    /* No matching track: allocate the first unused drum track across T1-T32. */
+    for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++)
+        if (steps_track_empty(d)) rt = d;
+    if (rt < 0) { cat(status_line, "no track"); return; }
+    rt_set_track_note(rt, note);
+    rt_set_track_channel(rt, channel);
+    G.pat_mute[CURPAT] &= ~(UINT64_C(1) << rt);
+    edited_global();
+    record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
 
