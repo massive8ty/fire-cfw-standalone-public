@@ -627,6 +627,11 @@ static inline void toggle_mute(int t)
 }
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
+/* STEP view uses storage-native order; vtrack() remains the legacy engine adapter. */
+static inline int step_view_track(int i) { return i >= 0 && i < RT_TRACKS ? i : -1; }
+static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }
+static inline int step_view_pos(int rt, uint32_t g) { int n = step_view_len(CURPAT, rt); return n ? (int)(g % (uint32_t)n) : 0; }
+static inline bool step_view_muted(int rt) { return rt_muted_at(rt, CURPAT, 0, false); }
 /* the note a step plays: a melodic step's own note, a drum track's note */
 static inline uint8_t melodic_note(uint8_t n) { return n ? n : 60; }
 static inline int kb_track(void) { return DTRACKS + G.kb_track % MTRACKS; }   /* NOTE mode's melodic track */
@@ -1894,9 +1899,9 @@ static void paint_faders(void)
 static void paint_trkvol(void)
 {
     for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = vtrack(view_top + r);
-        const uint8_t *rgb = rt_track_rgb(engine_step_track(t));
-        int tl = trk_level(t);
+        int t = step_view_track(view_top + r);
+        const uint8_t *rgb = rt_track_rgb(t);
+        int tl = rt_track_level(t);
         for (int c = 0; c < PAGE; c++) {
             int R, Gn, B, pst = ctl_fader_pad(c, tl);       /* bright up to the level's tip pad, the tip dim, dark above */
             if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
@@ -1949,16 +1954,16 @@ static void __attribute__((noinline)) paint(void)
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = vtrack(view_top + r);
-        int len = tlen(CURPAT, t), head = track_pos(t, last);
-        const uint8_t *rgb = rt_track_rgb(engine_step_track(t));
+        int t = step_view_track(view_top + r);
+        int len = step_view_len(CURPAT, t), head = step_view_pos(t, last);
+        const uint8_t *rgb = rt_track_rgb(t);
         for (int c = 0; c < PAGE; c++) {
             int s = page * PAGE + c, R = 0, Gn = 0, B = 0;
             if (s < len) {
-                int lv = level(CURPAT, t, s);
+                int lv = steps_get(CURPAT, t, s) & 3;
                 bool is_head = has_played && run && s == head;
                 if (lv != LV_OFF) {
-                    step_t sv; engine_steps_read(CURPAT, t, s, &sv);
+                    step_t sv; steps_read(CURPAT, t, s, &sv);
                     int k = sv.vel ? ctl_vel_bright(sv.vel) : LEVEL_BRIGHT[lv];   /* v0.40: a step's own velocity shows in its brightness */
                     uint8_t sb = sv.b;
                     bool special = step_prob(sb) || step_ratchet(sb) > 1 || (sb >> 6) || sv.cond || sv.lock || sv.ch2 || sv.ch3 || sv.ch4;
@@ -1970,10 +1975,10 @@ static void __attribute__((noinline)) paint(void)
                     /* T1-T24 explicit gate length: show the occupied span as dim continuation cells.
                        The trigger step keeps its velocity colour; following empty cells use the lowest visible level. */
                     bool gate_tail = false;
-                    if (!is_mel(t)) {
+                    if (!rt_track_is_melodic(t)) {
                         for (int back = 1; back < ST_MAXSTEPS && back <= s; back++) {
                             step_t gv;
-                            if (!engine_steps_read(CURPAT, t, s - back, &gv)) continue;
+                            if (!steps_read(CURPAT, t, s - back, &gv)) continue;
                             int span = gv.held ? (gv.held + 127) / 128 : 1;
                             if (span > back) { gate_tail = true; break; }
                         }
@@ -2810,11 +2815,11 @@ static void __attribute__((noinline)) render(void)
         bool run = playing || ext_playing;
         uint32_t last = gstep ? gstep - 1 : 0;
         for (int r = 0; r < VIEW_ROWS; r++) {
-            int t = vtrack(view_top + r), len = tlen(CURPAT, t);
-            strcpy(nm[r], track_name(t)); names[r] = nm[r];
-            mu[r] = muted(t);
-            for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; lv[r][c] = st < len ? (uint8_t)level_shown(CURPAT, t, st) : 255; }
-            int hs = track_pos(t, last) - page * PAGE;
+            int t = step_view_track(view_top + r), len = step_view_len(CURPAT, t);
+            strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
+            mu[r] = step_view_muted(t);
+            for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st < len && steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 255; }
+            int hs = step_view_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
         }
         scr_tracks(names, lv, mu, hd);
@@ -2907,21 +2912,21 @@ static void scroll_tracks(int d);
 /* hold STEP + push SELECT: T1 <-> M1, back and forth */
 static void jump_tracks(void)
 {
-    view_top = view_top < DTRACKS + XTRACKS ? DTRACKS + XTRACKS : 0;   /* (vtrack: T1-T24 first, then M1-M8) */
+    view_top = view_top < RT_DRUM_TRACKS ? RT_DRUM_TRACKS : 0;   /* STEP storage order: T1-T32, then M33-M56 */
     scroll_tracks(0);
-    status_brief(view_top ? "melodic M1" : "drums T1");
+    status_brief(view_top ? "melodic M33" : "drums T1");
 }
 /* v0.47 (a tester's idea, the owner's go): the 4 STEP knob banks (the CHANNEL / MIXER / USER 1 / USER 2 lights) are
    bookmarks too: each remembers where the track view was while it was on, KNOB MODE goes back there. */
-static const uint8_t BANK_VIEW_DEF[4] = {0, 4, DTRACKS + XTRACKS, DTRACKS + XTRACKS + 4};   /* T1-T4, T5-T8, M1-M4, M5-M8 */
-static int bank_view(int b) { int v = G.bank_view[b & 3] ? G.bank_view[b & 3] - 1 : BANK_VIEW_DEF[b & 3]; return v > TRACKS - VIEW_ROWS ? TRACKS - VIEW_ROWS : v; }
+static const uint8_t BANK_VIEW_DEF[4] = {0, 4, RT_DRUM_TRACKS, RT_DRUM_TRACKS + 4};   /* T1-T4, T5-T8, M1-M4, M5-M8 */
+static int bank_view(int b) { int v = G.bank_view[b & 3] ? G.bank_view[b & 3] - 1 : BANK_VIEW_DEF[b & 3]; return v > RT_TRACKS - VIEW_ROWS ? RT_TRACKS - VIEW_ROWS : v; }
 static void bank_view_apply(void) { view_top = bank_view(G.knob_bank); dirty = true; }
 static void scroll_tracks(int d)
 {
     if (fader_mode()) { scroll_faders(d); return; }
     view_top += d;
     if (view_top < 0) view_top = 0;
-    if (view_top > TRACKS - VIEW_ROWS) view_top = TRACKS - VIEW_ROWS;
+    if (view_top > RT_TRACKS - VIEW_ROWS) view_top = RT_TRACKS - VIEW_ROWS;
     if (view_top != bank_view(G.knob_bank)) { G.bank_view[G.knob_bank & 3] = (uint8_t)(1 + view_top); touched_global(); }   /* the bank's bookmark follows */
     dirty = true;
 }
