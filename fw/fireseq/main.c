@@ -1390,24 +1390,24 @@ typedef struct {
     step_t step;
 } timed_hit_t;
 static timed_hit_t timed[2][TRACKS];
-static uint32_t waiting[2], early_done, timing_grid;
+static uint64_t waiting[2], early_done; static uint32_t timing_grid;
 static int early_pattern;
 
 static void timing_add(int early, int t, uint32_t gp, uint32_t at, step_t v)
 {
     timed[early][t] = (timed_hit_t){at, gp, v};
-    waiting[early] |= 1u << t;
+    waiting[early] |= UINT64_C(1) << t;
 }
 
 static void timing_poll(uint32_t now, bool boundary)
 {
     for (int early = 0; early <= 1; early++) {
         uint32_t g = timing_grid + early;
-        for (uint32_t bits = waiting[early]; bits; bits &= bits - 1) {
-            int t = __builtin_ctz(bits);
+        for (uint64_t bits = waiting[early]; bits; bits &= bits - 1) {
+            int t = __builtin_ctzll(bits);
             timed_hit_t *hit = &timed[early][t];
             if (!boundary && (int32_t)(now - hit->at) < 0) continue;
-            uint32_t bit = 1u << t;
+            uint64_t bit = UINT64_C(1) << t;
             waiting[early] &= ~bit;
             if (early) {
                 /* A faster clock or a new pattern may beat the preview. Fall back to the boundary. */
@@ -1440,11 +1440,11 @@ static void play_step(uint32_t g, uint32_t now)
     }
     if (CURPAT != was_pat)                          /* a new pattern: nothing carries over from a TIE / SLIDE */
         for (int t = 0; t < TRACKS; t++) if (held_notes[t].n && held_since[t] != g) play_release(&held_notes[t], &OUT);
-    uint32_t skip = early_pattern == CURPAT ? early_done : 0;
+    uint64_t skip = early_pattern == CURPAT ? early_done : 0;
     early_done = 0;
     for (int t = 0; t < TRACKS; t++) {
         if (muted(t)) { if (held_notes[t].n) play_release(&held_notes[t], &OUT); continue; }   /* (v0.49: a long note plays to its end, like any note) */
-        if (skip & (1u << t)) continue;
+        if (skip & (UINT64_C(1) << t)) continue;
         if (held_notes[t].n && g - held_since[t] > (uint32_t)tlen(CURPAT, t))
             play_release(&held_notes[t], &OUT);     /* a hold that found no next note within a loop ends */
         uint32_t gp = roll_g(t, g);                 /* the roller: the step this track plays instead (= g when it isn't rolling) */
@@ -3151,12 +3151,12 @@ static void undo_do(void)
 static bool mutes_wait(void) { return (playing || ext_playing) && G.mute_timing % MT_N != MT_NOW; }
 static void mute_flip(int t)
 {
-    if (mutes_wait()) { pend_flip[CURPAT] ^= 1u << t; dirty = true; return; }
+    if (mutes_wait()) { pend_flip[CURPAT] ^= UINT64_C(1) << t; dirty = true; return; }
     toggle_mute(t); touched_global(); dirty = true;
 }
 static void mute_set(int t, bool on) { if ((mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) != on) mute_flip(t); }   /* (as it will be) */
 static uint64_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
-static void solo_to(uint32_t v)
+static void solo_to(uint64_t v)
 {
     if (mutes_wait()) { pend_solo = v; pend_solo_set = v != solo_v; }
     else { solo_v = v; pend_solo_set = false; }
@@ -3187,14 +3187,14 @@ static void launch(int p, int how)
 }
 /* v0.41 row 1 = mute all, SHIFT + row 1 = unmute all; the same press again puts back the mutes there were, if nothing
    changed in between (the owner); if something did, it just does its job again. */
-static uint32_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
+static uint64_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
 static uint64_t mutes_next(void) { uint64_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) m |= UINT64_C(1) << t; return m; }
 /* v0.43 (the owner): row 1 = CLEAR (every mute off and the solo ended), row 2 = MUTE ALL (the solo ended too, else it
    would still play); no SHIFT. The same button again puts back the mutes AND the solo there were, if nothing changed. */
 static void mute_all(bool on)
 {
-    uint32_t now = mutes_next(), sv = solo_next();
-    if (snap_kind == (on ? 1 : 2) && now == (on ? 0xFFFFFFFFu : 0u) && !sv) {
+    uint64_t now = mutes_next(), sv = solo_next();
+    if (snap_kind == (on ? 1 : 2) && now == (on ? ((UINT64_C(1) << TRACKS) - 1u) : 0u) && !sv) {
         for (int t = 0; t < TRACKS; t++) mute_set(t, mute_snap >> t & 1);
         solo_to(solo_snap);
         snap_kind = 0; status_brief("mutes back"); return;
@@ -3667,7 +3667,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     continue;
                 }
                 /* a track held during a solo: back out when let go */
-                if (i >= 0 && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
+                if (i >= 0 && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
                 continue;
             }
             if (p >= 0) {
