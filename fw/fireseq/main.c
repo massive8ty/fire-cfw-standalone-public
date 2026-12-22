@@ -1407,8 +1407,8 @@ static void audition(int t, uint8_t note, uint8_t vel)
     uint8_t ch = tchan(t) - 1;
     for (int i = 0; i < PREVIEW; i++)
         if (offs[i].live && offs[i].chan == ch && offs[i].note == note) return;
-    for (int i = 0; i < TRACKS; i++) {
-        const held_notes_t *h = &held_notes[engine_state_track(i)];
+    for (int i = 0; i < RT_TRACKS; i++) {
+        const held_notes_t *h = &held_notes[i];
         if (h->chan == ch)
             for (int j = 0; j < h->n; j++) if (h->note[j] == note) return;
     }
@@ -1434,22 +1434,8 @@ static void later_on(uint8_t ch, uint8_t note, uint8_t vel)
 }
 static const play_out_t OUT_LATER = {out_cc, later_on, out_off};
 
-/* v0.41 CHOKE GROUPS (MUTE mode, ALT + track pads; the owner: "when one is playing and another one in that same group hits,
-   it mutes the first one"): a track's new note ends the notes the other tracks of its group still hold (their gates,
-   TIE / SLIDE, later ratchet hits). A one-shot sound in the receiver ignores a note-off: there the receiver chokes. */
+/* v0.41 choke groups remain configured through the legacy 32-track UI. */
 static inline int trk_disp(int t) { return t < DTRACKS ? t : t < DTRACKS + MTRACKS ? t + XTRACKS : t - MTRACKS; }   /* vtrack's inverse */
-static void choke(int t)
-{
-    int gi = mgrp_get(G.mgrp, trk_disp(t));
-    if (!gi) return;
-    for (int u = 0; u < TRACKS; u++) {
-        if (u == t || mgrp_get(G.mgrp, trk_disp(u)) != gi) continue;
-        if (held_notes[engine_state_track(u)].n) play_release(&held_notes[engine_state_track(u)], &OUT);
-        for (int i = 0; i < NOFFS; i++)
-            if (offs[i].live && offs[i].tk1 == u + 1) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
-        for (int i = 0; i < NRATQ; i++) if (ratq[i].tk1 == u + 1) ratq[i].tk1 = 0;
-    }
-}
 /* v0.41 CHAINS (MUTE mode, SHIFT + pattern pads): the patterns in the order tapped, each for its length (its longest
    track, in bars), looping back to the first. RAM only. Any other pattern change ends the chain. */
 static uint8_t chain[16];
@@ -3268,7 +3254,7 @@ static void launch(int p, int how)
         chain_n = 0;
         if (run && how == 0) queued_pat = p == CURPAT ? -1 : p;
         else {
-            if (run && CURPAT != p) { for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }
+            if (run && CURPAT != p) { for (int rt = 0; rt < RT_TRACKS; rt++) if (held_notes[rt].n) play_release(&held_notes[rt], &OUT); batch_flush(); }
             CURPAT = (uint8_t)p; queued_pat = -1;
         }
     }
