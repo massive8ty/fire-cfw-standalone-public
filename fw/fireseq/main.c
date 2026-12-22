@@ -562,6 +562,36 @@ static inline void rt_set_track_note(int t, uint8_t n)
     else if (t < DTRACKS + XTRACKS) G.x_note[t - DTRACKS] = n;
     else G.rt_t_note[t - DTRACKS - XTRACKS] = n;
 }
+
+/* Copy step data across track types and translate the track-level note where needed.
+   T -> M expands the drum's configured note onto every active melodic step.
+   M -> T takes the first active melodic note as the destination drum's fixed note. */
+static bool copy_track_runtime(int srcp, int src, int dstp, int dst)
+{
+    bool src_mel = rt_track_is_melodic(src), dst_mel = rt_track_is_melodic(dst);
+    uint8_t drum_note = 0, first_note = 0;
+    if (!src_mel && dst_mel) drum_note = rt_note(src);
+    if (src_mel && !dst_mel) {
+        for (int s = 0; s < ST_MAXSTEPS; s++) {
+            step_t v;
+            if (steps_read(srcp, src, s, &v) && v.note) { first_note = v.note; break; }
+        }
+    }
+    if (!steps_copy_track_between(srcp, src, dstp, dst)) return false;
+    if (!src_mel && dst_mel) {
+        for (int s = 0; s < ST_MAXSTEPS; s++) {
+            step_t v;
+            if (steps_read(dstp, dst, s, &v)) {
+                v.note = drum_note;
+                if (!steps_write(dstp, dst, s, &v)) return false;
+            }
+        }
+    } else if (src_mel && !dst_mel && first_note) {
+        rt_set_track_note(dst, first_note);
+        edited_global();
+    }
+    return true;
+}
 static inline uint8_t rt_track_channel(int t)
 {
     if (t < 0 || t >= RT_TRACKS) return 0;
@@ -3792,7 +3822,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int src = mute_copy_track_src, dstp = mute_copy_track_dst_pat;
                 undo_begin(dstp, false);
                 cancel_save_of(KIND_PAT(dstp));
-                if (steps_copy_track_between(mute_copy_track_src_pat, src, dstp, t)) {
+                if (copy_track_runtime(mute_copy_track_src_pat, src, dstp, t)) {
                     edited_pattern(dstp); status_brief("track copied to pattern");
                 } else pool_full();
                 mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
@@ -3804,7 +3834,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int src = mute_copy_track_src;
                 undo_begin(CURPAT, false);
                 int src_legacy = rt_legacy_engine_track(src), dst_legacy = rt_legacy_engine_track(t);
-                if (src_legacy >= 0 && dst_legacy >= 0 && engine_steps_copy_track(CURPAT, src_legacy, dst_legacy)) {
+                if (src_legacy >= 0 && dst_legacy >= 0 && copy_track_runtime(CURPAT, src, CURPAT, t)) {
                     edited_pattern(CURPAT); status_brief("track copied");
                 } else pool_full();
                 mute_copy_track_src = -1; held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
