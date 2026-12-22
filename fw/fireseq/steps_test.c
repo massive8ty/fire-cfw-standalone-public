@@ -336,6 +336,11 @@ int main(void)
         CHECK(ok && agree(), "same-pattern cross-copy entry point uses the existing track-copy behaviour");
     }
 
+    /* The full-pool copy test isolates live pool capacity. Earlier record round-trip
+       tests deliberately leave saved reservations behind; those reservations are a
+       separate boot-safety invariant and must not influence this physical-pool test. */
+    memset(steps_saved, 0, sizeof steps_saved);
+
     /* fill the pool: the refused write changes nothing */
     int full = 0, unchanged = 1;
     for (int i = 0; i < 400000 && !full; i++) {
