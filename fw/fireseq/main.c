@@ -878,7 +878,6 @@ static int rec_chord_t = -1; static uint32_t rec_chord_g;   /* NOTE-mode recordi
 #define NRECP 16
 #define REC_KEY_MIDI(c, n) ((uint16_t)(0x800u | (uint16_t)(c) << 7 | (n)))
 static struct { uint32_t on_us; uint16_t key; uint8_t t, p, s, note; } recp[NRECP];
-static bool rec_held(int t, int P, int s, uint32_t now);
 static void rec_finish(int i, uint32_t now);
 static bool ext_odd_due;                            /* external clock: the swung (odd) step of this pair hasn't played */
 static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
@@ -3042,18 +3041,6 @@ static void rec_pend_add(uint16_t key, int t, int P, int s, uint8_t note, uint32
 static void rec_release(uint16_t key, uint32_t now)
 {
     for (int i = 0; i < NRECP; i++) if (recp[i].key == key) rec_finish(i, now);
-}
-/* v0.49: is a note recorded on (t, P, s) still held? (Then the step doesn't play over it.) Held past two loops = its
-   note-off was lost: finished there, so a step is quiet two loops at most. */
-static bool rec_held(int t, int P, int s, uint32_t now)
-{
-    bool h = false;
-    for (int i = 0; i < NRECP; i++)
-        if (recp[i].key && recp[i].t == t && recp[i].p == P && recp[i].s == s) {
-            if (now - recp[i].on_us < 2u * (uint32_t)tlen(P, t) * cur_step_us()) h = true;
-            else rec_finish(i, now);
-        }
-    return h;
 }
 /* Playback addresses storage tracks; pending live-record entries still carry
    legacy UI indexes. Translate only for this comparison. */
