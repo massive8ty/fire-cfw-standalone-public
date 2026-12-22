@@ -2333,7 +2333,7 @@ static const char *const help_pages[] = {
     "SH+ALT+SELECT: x10\0" "SH+PLAY: clock out\0" "SH+DRUM: tap tempo\0"
     "SH+STEP: accent\0" "REC: record live\0" "STEP again: levels\0"
     "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "SH+REC: undo/redo\0"
-    "KNOB MODE+pad: roll\0" "  left 8: all trks\0" "  right 8: that row\0",
+    "KNOB MODE: next bank\0",
     /* page 12 */
     "GRID: octave\0" "SELECT: track M1-8\0" "ALT+SEL: channel\0"
     "REC: record notes\0" "NOTE again: CHORD\0" "CHORD piano = key\0"
