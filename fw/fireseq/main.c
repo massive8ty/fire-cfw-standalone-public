@@ -1701,7 +1701,7 @@ static int crow_base(int r) { int o = G.crow_oct[r] ? G.crow_oct[r] - 1 : CROW_O
    the chords and the keyboards go to their own places out of the box (each track has its own channel); 1-8 = M1-M8 */
 static int crow_track(int r) { return G.crow_trk[r] ? DTRACKS + (G.crow_trk[r] - 1) % MTRACKS : DTRACKS + (G.kb_track + 1 + r) % MTRACKS; }
 static int ch_oct(void) { return G.ch_oct ? (int)G.ch_oct - 8 : 0; }
-static void mchan_step(int t, int d) { int c = tchan(t) + d; G.m_chan[t - DTRACKS] = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); }
+static void mchan_step(int t, int d) { int c = tchan(t) + d; set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c)); }
 static void ch_oct_step(int d) { int o = ch_oct() + d; G.ch_oct = (uint8_t)((o < -3 ? -3 : o > 3 ? 3 : o) + 8); }
 static void kbd_oct_step(int kb, int d) { int o = (G.crow_oct[kb] ? G.crow_oct[kb] - 1 : CROW_OCT_DEF[kb]) + d; G.crow_oct[kb] = (uint8_t)((o < 0 ? 0 : o > 8 ? 8 : o) + 1); }
 static bool in_key(int pc, int sc) { for (int i = 0; i < key_len(sc); i++) if (key_iv(sc, i) == pc) return true; return false; }
@@ -4181,7 +4181,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             char *o = cat(status_line, track_name(t)); o = cat(o, " ch "); cat_int(o, tchan(t));
         } else if (mode == MODE_NOTE && fire_held(IN_ALT)) {   /* v0.49b NOTE: ALT + SELECT = the channel NOTE's track goes out on (as DRUM / CHORD) */
             int t = kb_track(), c = tchan(t) + d;
-            G.m_chan[t - DTRACKS] = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c);
+            set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
             edited_global();
         } else if (mode == MODE_UNI && fire_held(UNI_EDIT_BTN)) {
             uni_ed = 2; uni_ed_idx = UNI_SEL_SLOT;  /* v0.49 (a tester's ask): ALT + turn SELECT = edit it (knobs 1-4 set it) */
