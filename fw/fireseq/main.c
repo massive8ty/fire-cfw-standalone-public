@@ -464,6 +464,16 @@ typedef struct {
     uint8_t midi_in_ch;                             /* v0.50: MIDI input filter channel, 0 = default channel 16 */
     uint64_t pat_mute[32];                           /* v0.51: each pattern's 32 track mute states */
     uint8_t pat_mute_init;                           /* v0.51: migrate the former global mute state once */
+    /* v0.52+ 56-track settings extension. Append only: all pre-existing fields
+       retain their on-flash offsets. Existing arrays above remain authoritative
+       for T1-T24 and M33-M40; these arrays cover only newly introduced tracks. */
+    uint8_t rt_t_note[8];                            /* T25-T32: drum note / CC number, 0 = default */
+    uint8_t rt_t_chan[8];                            /* T25-T32: MIDI channel, 0 = channel 10 */
+    uint8_t rt_t_lock_cc[8];                         /* T25-T32: step-lock CC, 0 = none */
+    uint8_t rt_t_lvl[8];                             /* T25-T32: track level, 0 = full */
+    uint8_t rt_m_chan[16];                           /* M41-M56: MIDI channel, 0 = track default */
+    uint8_t rt_m_lock_cc[16];                        /* M41-M56: step-lock CC, 0 = none */
+    uint8_t rt_m_lvl[16];                            /* M41-M56: track level, 0 = full */
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -531,6 +541,60 @@ static inline uint8_t tchan(int t)
 static inline void set_tchan(int t, uint8_t c) { if (is_mel(t)) G.m_chan[t - DTRACKS] = c; else if (is_x(t)) G.x_chan[x_of(t)] = c; else G.chan[t] = c; }
 static inline uint8_t *lock_cc_p(int t) { return is_x(t) ? &G.x_lock_cc[x_of(t)] : &G.lock_cc[t]; }
 static inline uint8_t *trk_lvl_p(int t) { return is_x(t) ? &G.x_trk_lvl[x_of(t)] : &G.trk_lvl[t]; }
+
+/* 56-track settings accessors. These use NEW logical indexes (T1-T32 = 0-31,
+   M33-M56 = 32-55); legacy engine accessors above remain unchanged until the
+   playback/UI migration is performed. */
+static inline uint8_t rt_track_note(int t)
+{
+    if (t < 0 || t >= RT_DRUM_TRACKS) return 0;
+    if (t < DTRACKS) return G.note[t];
+    if (t < DTRACKS + XTRACKS) return G.x_note[t - DTRACKS];
+    return G.rt_t_note[t - DTRACKS - XTRACKS];
+}
+static inline void rt_set_track_note(int t, uint8_t n)
+{
+    if (t < 0 || t >= RT_DRUM_TRACKS) return;
+    if (t < DTRACKS) G.note[t] = n;
+    else if (t < DTRACKS + XTRACKS) G.x_note[t - DTRACKS] = n;
+    else G.rt_t_note[t - DTRACKS - XTRACKS] = n;
+}
+static inline uint8_t rt_track_channel(int t)
+{
+    if (t < 0 || t >= RT_TRACKS) return 0;
+    if (t < DTRACKS) return G.chan[t];
+    if (t < DTRACKS + XTRACKS) return G.x_chan[t - DTRACKS];
+    if (t < RT_DRUM_TRACKS) return G.rt_t_chan[t - DTRACKS - XTRACKS];
+    if (t < RT_DRUM_TRACKS + MTRACKS) return G.m_chan[t - RT_DRUM_TRACKS];
+    return G.rt_m_chan[t - RT_DRUM_TRACKS - MTRACKS];
+}
+static inline void rt_set_track_channel(int t, uint8_t ch)
+{
+    if (t < 0 || t >= RT_TRACKS) return;
+    if (t < DTRACKS) G.chan[t] = ch;
+    else if (t < DTRACKS + XTRACKS) G.x_chan[t - DTRACKS] = ch;
+    else if (t < RT_DRUM_TRACKS) G.rt_t_chan[t - DTRACKS - XTRACKS] = ch;
+    else if (t < RT_DRUM_TRACKS + MTRACKS) G.m_chan[t - RT_DRUM_TRACKS] = ch;
+    else G.rt_m_chan[t - RT_DRUM_TRACKS - MTRACKS] = ch;
+}
+static inline uint8_t *rt_track_lock_cc_p(int t)
+{
+    if (t < 0 || t >= RT_TRACKS) return NULL;
+    if (t < DTRACKS) return &G.lock_cc[t];
+    if (t < DTRACKS + XTRACKS) return &G.x_lock_cc[t - DTRACKS];
+    if (t < RT_DRUM_TRACKS) return &G.rt_t_lock_cc[t - DTRACKS - XTRACKS];
+    if (t < RT_DRUM_TRACKS + MTRACKS) return &G.lock_cc[DTRACKS + t - RT_DRUM_TRACKS];
+    return &G.rt_m_lock_cc[t - RT_DRUM_TRACKS - MTRACKS];
+}
+static inline uint8_t *rt_track_level_p(int t)
+{
+    if (t < 0 || t >= RT_TRACKS) return NULL;
+    if (t < DTRACKS) return &G.trk_lvl[t];
+    if (t < DTRACKS + XTRACKS) return &G.x_trk_lvl[t - DTRACKS];
+    if (t < RT_DRUM_TRACKS) return &G.rt_t_lvl[t - DTRACKS - XTRACKS];
+    if (t < RT_DRUM_TRACKS + MTRACKS) return &G.trk_lvl[DTRACKS + t - RT_DRUM_TRACKS];
+    return &G.rt_m_lvl[t - RT_DRUM_TRACKS - MTRACKS];
+}
 /* v0.40: SOLO (SHIFT + a row button in STEP, SHIFT + a pad in MUTE mode) = only the soloed tracks play; the mutes stay as
    they were underneath and come back when the solo ends (the MPC1000's rule). Never saved. */
 static uint64_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
