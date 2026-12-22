@@ -315,6 +315,22 @@ int main(void)
               "cross-pattern copy preserves melodic note, chord, velocity, timing and held attributes");
         CHECK(steps_get(5, 40, 3) == b.b && steps_get(2, 40, 63) == b.b,
               "cross-pattern copy leaves source and neighbouring destination tracks unchanged");
+        {
+            step_t before[ST_MAXSTEPS], got_before;
+            for (int i = 0; i < ST_MAXSTEPS; i++)
+                if (!steps_read(5, 41, i, &before[i])) memset(&before[i], 0, sizeof before[i]);
+            uint8_t old_len = steps_len[5][41];
+            uint16_t old_saved = steps_saved[5];
+            steps_saved[5] = ST_POOL; /* force the destination reservation check to refuse */
+            bool refused = !steps_copy_track_between(2, 40, 5, 41);
+            int same = steps_len[5][41] == old_len;
+            for (int i = 0; i < ST_MAXSTEPS; i++) {
+                if (!steps_read(5, 41, i, &got_before)) memset(&got_before, 0, sizeof got_before);
+                if (memcmp(&got_before, &before[i], sizeof got_before)) same = 0;
+            }
+            steps_saved[5] = old_saved;
+            CHECK(refused && same, "cross-pattern capacity refusal leaves destination data and length unchanged");
+        }
         ok = steps_copy_track_between(5, 41, 5, 42);
         if (ok) { memcpy(ref[5][42], ref[5][41], sizeof ref[5][42]); refl[5][42] = refl[5][41]; }
         CHECK(ok && agree(), "same-pattern cross-copy entry point uses the existing track-copy behaviour");
