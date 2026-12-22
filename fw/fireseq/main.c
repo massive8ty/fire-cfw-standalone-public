@@ -531,7 +531,8 @@ static inline uint8_t rt_note(int rt)
     uint8_t n = rt_track_note(rt);
     if (n) return n;
     if (rt < DTRACKS) return DEF_NOTE[rt];
-    if (rt < RT_DRUM_TRACKS) return (uint8_t)(72 + rt - DTRACKS);
+    if (rt < DTRACKS + XTRACKS) return XDEF_NOTE[rt - DTRACKS];
+    if (rt < RT_DRUM_TRACKS) return (uint8_t)(72 + rt - DTRACKS - XTRACKS);
     return 0;
 }
 static inline uint8_t rt_channel(int rt)
