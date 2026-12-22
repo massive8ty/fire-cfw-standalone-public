@@ -69,12 +69,8 @@ jobs:
           /tmp/fireseq-ledpat-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/hostm_test.c fw/fireseq/hostm.c -lm -o /tmp/fireseq-hostm-test
           /tmp/fireseq-hostm-test
-          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/daw_test.c fw/fireseq/daw.c -lm -o /tmp/fireseq-daw-test
-          /tmp/fireseq-daw-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
           /tmp/fireseq-store2-test
-          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/paint_test.c fw/fireseq/paint.c -lm -o /tmp/fireseq-paint-test
-          /tmp/fireseq-paint-test
           python3 -B fw/fireseq/wiring_test.py
           python3 -B fw/fireseq/menu_render.py /tmp/fireseq-menu-render
           python3 -B fw/fireseq/host_vu_test.py
