@@ -3313,6 +3313,13 @@ static void set_mode(int m)
 {
     if (m == mode) return;
     if (mode == MODE_STEP) trkvol_last = trkvol;    /* v0.49b: each mode button reopens the view it was left on */
+    if (mode == MODE_MUTE && m != MODE_MUTE) {
+        /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
+        mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
+        mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
+        held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+        mute_pat_recolour_used = false;
+    }
     mode = m;
     if (m == MODE_FADER || m == MODE_UNI) perf_last = m;
     if (m == MODE_NOTE || m == MODE_CHORD) note_last = m;
@@ -3321,13 +3328,6 @@ static void set_mode(int m)
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
     if (m != MODE_STEP) { song_edit = false; trkvol = false; } else trkvol = trkvol_last;
     if (m != MODE_CHORD) slot_held = -1;
-    if (mode == MODE_MUTE && m != MODE_MUTE) {
-        /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
-        mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
-        mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
-        held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
-        mute_pat_recolour_used = false;
-    }
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
     if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
