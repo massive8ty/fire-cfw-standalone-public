@@ -4849,6 +4849,15 @@ static void load_state(void)
             compact_all();
             return;
         }
+        /* v0.56: the old choke-group field is now STACK-only. Discard any
+           pre-STACK values (1-8); only the explicit STACK marker survives. */
+        for (int rt = 0; rt < RT_TRACKS; rt++) {
+            int raw = (G.mgrp[rt >> 1] >> ((rt & 1) * 4)) & 15;
+            if (raw != 0 && raw != 9) {
+                stack56_set(G.mgrp, rt, false);
+                global_dirty = true;
+            }
+        }
         G_saved_sum = g_sum(&G);
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
