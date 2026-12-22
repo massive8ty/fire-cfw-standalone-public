@@ -179,3 +179,13 @@ void mgrp_set(uint8_t *a, int i, int grp)
     int sh = (i & 1) * 4;
     a[i >> 1] = (uint8_t)((a[i >> 1] & ~(15 << sh)) | (grp << sh));
 }
+
+uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask)
+{
+    if (track < 0 || track >= 56) return 0;
+    uint64_t selected = UINT64_C(1) << track;
+    if (stack_mask & selected) return 0;       /* STACK tracks layer; they never evict peers. */
+    int first = (track / 4) * 4;
+    uint64_t column = UINT64_C(15) << first;
+    return column & ~stack_mask & ~selected;
+}
