@@ -3009,6 +3009,7 @@ static void scroll_tracks(int d)
 /* DRUM mode + REC while playing: write the hit into the current pattern at the nearest step.
    The hit is matched and assigned in storage-native T1-T32 order, independent of the legacy engine order. */
 static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key);
+static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key);
 
 /* The drum track set to this note + channel, or -1. Returns a storage-native T1-T32 index. */
 static int drum_track_for(uint8_t note, uint8_t chan1)
