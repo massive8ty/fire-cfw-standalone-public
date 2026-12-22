@@ -862,6 +862,7 @@ static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hol
 #define UNDO_MAX 1536                               /* one pattern's record: 548 head + ~330 drum / ~160 melodic steps (RAM: 2 of these) */
 static uint8_t undo_buf[2][UNDO_MAX];
 static uint16_t undo_len[2];
+static uint8_t undo_col[2];                         /* pattern colour travels with a copy's undo / redo */
 static int undo_cur;                                /* the buffer holding the state SHIFT + REC goes back to */
 static int undo_pat = -1;                           /* its pattern, -1 = nothing to undo */
 static bool undo_redo;                              /* that state is what an undo replaced: SHIFT + REC = redo */
@@ -884,7 +885,9 @@ static void undo_begin(int p, bool rec)
 {
     if (undo_open && undo_gpat == p) { if (rec) undo_rec = true; return; }
     undo_open = true; undo_used = false; undo_gpat = p; undo_rec = rec;
-    undo_gok = undo_take(p, undo_cur ^ 1);
+    int spare = undo_cur ^ 1;
+    undo_gok = undo_take(p, spare);
+    undo_col[spare] = G.pat_col[p];
 }
 /* the pattern really changed (edited_pattern / touched_pattern) */
 static void undo_edited(int p)
@@ -3174,10 +3177,12 @@ static void undo_do(void)
     if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : "no undo"); return; }
     int p = undo_pat, spare = undo_cur ^ 1;
     bool keep = undo_take(p, spare);                /* what is there now: the redo */
+    undo_col[spare] = G.pat_col[p];
     cancel_save_of(KIND_PAT(p));                    /* a save of p reads the live steps: it must not see them change */
     if (!steps_record_load(p, undo_buf[undo_cur], undo_len[undo_cur])) { pool_full(); return; }   /* (refused = nothing changed) */
-    hold_clear();
+    G.pat_col[p] = undo_col[undo_cur];               /* pattern copies also undo / redo their copied colour */
     edited_pattern(p);                              /* saved like any edit (undo_open is off: not an undo point of its own) */
+    edited_global();
     char *o = cat(undo_msg, undo_redo ? "redo P" : "undo P"); cat_int(o, p + 1);
     status_brief(undo_msg);
     undo_redo = !undo_redo;
@@ -3316,6 +3321,13 @@ static void set_mode(int m)
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
     if (m != MODE_STEP) { song_edit = false; trkvol = false; } else trkvol = trkvol_last;
     if (m != MODE_CHORD) slot_held = -1;
+    if (mode == MODE_MUTE && m != MODE_MUTE) {
+        /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
+        mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
+        mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
+        held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+        mute_pat_recolour_used = false;
+    }
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
     if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
@@ -3739,16 +3751,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (mute_pat_pending >= 0 && mute_pat_pending != p && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
                     mute_copy_pat_src = mute_pat_pending; mute_pat_pending = -1;
                 }
-                if (mute_copy_pat_src >= 0 && mute_copy_pat_src != p) {
+                if (mute_copy_pat_src >= 0) {
                     int src = mute_copy_pat_src;
-                    undo_begin(p, false);
-                    cancel_save_of(KIND_PAT(p));
-                    if (steps_copy_pattern(src, p)) {
-                        G.pat_col[p] = (uint8_t)(pat_col_idx(src) + 1);
-                        edited_pattern(p); edited_global();
-                        status_brief("pattern copied");
-                    } else pool_full();
-                    mute_copy_pat_src = -1; dirty = true; continue;
+                    mute_copy_pat_src = -1; mute_pat_pending = -1; mute_copy_pat_ms = 0;
+                    mute_pat_recolour_used = false;
+                    if (src != p) {
+                        undo_begin(p, false);
+                        cancel_save_of(KIND_PAT(p));
+                        if (steps_copy_pattern(src, p)) {
+                            G.pat_col[p] = (uint8_t)(pat_col_idx(src) + 1);
+                            edited_pattern(p); edited_global();
+                            status_brief("pattern copied");
+                        } else pool_full();
+                    } else status_brief("copy cancelled");
+                    dirty = true; continue;
                 }
                 if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) { /* delete the selected pattern */
                     undo_begin(p, false);
