@@ -3190,6 +3190,22 @@ static void rt_mute_set(int rt, bool on)
         else { G.pat_mute[CURPAT] ^= UINT64_C(1) << rt; touched_global(); dirty = true; }
     }
 }
+/* Apply a MUTE-pad trigger as one pattern-local transaction. Quantised
+ * exclusive changes are queued as a single bitmask and land together. */
+static void mute_trigger(int t)
+{
+    int rt = engine_step_track(t);
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    uint64_t stack = 0;
+    for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u)) stack |= UINT64_C(1) << u;
+    uint64_t current = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
+    uint64_t target = mute56_trigger_mask(rt, current, stack);
+    uint64_t change = current ^ target;
+    if (!change) return;
+    if (mutes_wait()) pend_flip[CURPAT] ^= change;
+    else { G.pat_mute[CURPAT] = target; touched_global(); }
+    dirty = true;
+}
 static uint64_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
 static void solo_to(uint64_t v)
 {
@@ -3666,7 +3682,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
                 if (i >= 0 && held_mute_track == vtrack(i)) {
                     if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
-                    if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_flip(held_mute_track);
+                    if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_trigger(held_mute_track);
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
                 }
