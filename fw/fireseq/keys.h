@@ -51,11 +51,14 @@ int key_quality(const uint8_t n[3]);
 int cslot_make(const uint8_t *notes, int n, uint8_t out[4]);   /* 1 = a chord made, 0 = no notes (v0.43: up to 4 notes) */
 int cslot_notes(const uint8_t s[4], uint8_t out[4]);           /* the slot's notes (root first); 0 = an empty slot */
 
-/* MUTE mode (DRUM pressed again; v0.41 layout, the owner 2026-12-01). The LEFT half (columns 1-8) = the 32 tracks in
- * display order, one row of 8 each, bottom up: T1-T8, T9-T16, T17-T24, M1-M8. The RIGHT half (columns 9-16) = the 32
- * patterns the same way, bottom up: 1-8, 9-16, 17-24, 25-32 (the launcher). */
-int mute_pad_index(int r, int c);           /* 0-31 = the track's display position, -1 = not a track pad */
-int mute_pat_pad(int r, int c);             /* 0-31 = the pattern, -1 = not a pattern pad */
+/* MUTE mode v0.41 legacy map (kept for migration/tests). */
+int mute_pad_index(int r, int c);           /* legacy 0-31 track display position */
+int mute_pat_pad(int r, int c);             /* legacy 0-31 pattern index */
+/* MUTE mode 56-track physical map: columns 0-13 are four tracks each, bottom-to-top;
+ * columns 14-15 are the eight visible pattern slots, bottom-to-top then left-to-right. */
+int mute56_track_pad(int r, int c);         /* 0-55 logical display position, -1 outside track area */
+int mute56_pattern_slot(int r, int c);      /* 0-7 visible slot, -1 outside pattern area */
+int mute56_track_id(int display);           /* 0-31 = T1-T32, 32-55 = M33-M56; -1 invalid */
 /* Mute timing: when a mute / solo made while playing lands. 0 = at once, 1 = the next beat, 2 = the next bar. */
 enum { MT_NOW, MT_BEAT, MT_BAR, MT_N };
 int mute_due(int timing, uint32_t g);       /* does step g (counted from the start, 16 per bar) take queued mutes? */
