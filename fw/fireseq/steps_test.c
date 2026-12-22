@@ -146,6 +146,14 @@ int main(void)
           "v3 migration preserves legacy T17-T24 identities");
     CHECK(steps_legacy_track_target(3, 16) == 32 && steps_legacy_track_target(3, 23) == 39,
           "v3 migration moves legacy M1-M8 without renaming them as T tracks");
+    CHECK(steps_legacy_track_source(3, 0) == 0 && steps_legacy_track_source(3, 15) == 15 &&
+          steps_legacy_track_source(3, 16) == 24 && steps_legacy_track_source(3, 23) == 31 &&
+          steps_legacy_track_source(3, 32) == 16 && steps_legacy_track_source(3, 39) == 23,
+          "reverse legacy mapping preserves T1-T24 and M1-M8 identities");
+    CHECK(steps_legacy_track_source(3, 24) == -1 && steps_legacy_track_source(3, 31) == -1 &&
+          steps_legacy_track_source(3, 40) == -1 && steps_legacy_track_source(3, 55) == -1 &&
+          steps_legacy_track_source(3, -1) == -1 && steps_legacy_track_source(2, 32) == -1,
+          "new tracks and invalid indexes have no legacy source");
     CHECK(steps_legacy_track_target(3, 32) == -1 && steps_legacy_track_target(2, 24) == -1 &&
           steps_legacy_track_target(5, 0) == -1 && steps_legacy_track_target(4, 0) == 0 &&
           steps_legacy_track_target(4, 55) == 55 && steps_legacy_track_target(1, -1) == -1,
