@@ -3742,7 +3742,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (i < 0) continue;
             int t = vtrack(i);
             if (mute_copy_track_pat_src >= 0 && mute_copy_track_pat_dst >= 0 &&
-                ctl_held_long(held_mute_ms, ms_ticks) && held_mute_track >= 0 && held_mute_track != t) {
+                ctl_held_long(held_mute_ms, ms_ticks) && held_mute_track >= 0) {
                 int src = held_mute_track, sp = mute_copy_track_pat_src, dp = mute_copy_track_pat_dst;
                 undo_begin(dp, false);
                 cancel_save_of(KIND_PAT(dp));
