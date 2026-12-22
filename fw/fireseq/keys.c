@@ -202,3 +202,16 @@ void stack56_set(uint8_t *a, int track, int enabled)
 {
     mgrp_set(a, track, enabled ? 1 : 0);
 }
+
+/* Desired mute mask after a MUTE-pad trigger. A non-STACK active track may be
+ * muted; selecting a muted non-STACK track makes it the sole active non-STACK
+ * member of its four-track column. STACK tracks simply toggle themselves. */
+uint64_t mute56_trigger_mask(int track, uint64_t muted_mask, uint64_t stack_mask)
+{
+    if (track < 0 || track >= 56) return muted_mask;
+    uint64_t bit = UINT64_C(1) << track;
+    if (stack_mask & bit) return muted_mask ^ bit;
+    if (!(muted_mask & bit)) return muted_mask | bit;
+    uint64_t peers = mute56_exclusive_off_mask(track, stack_mask);
+    return (muted_mask & ~bit) | peers;
+}
