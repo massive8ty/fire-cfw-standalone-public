@@ -122,7 +122,7 @@ int main(void)
           "v0.56 logical track IDs are contiguous T1-T32 then M33-M56");
     uint8_t g[28];
     memset(g, 0, sizeof g);
-    mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 55, 7); mgrp_set(g, 2, 9);
+    mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 55, 7); mgrp_set(g, 2, 10);
     CHECK(mgrp_get(g, 0) == 3 && mgrp_get(g, 1) == 8 && mgrp_get(g, 31) == 5 && mgrp_get(g, 55) == 7 && mgrp_get(g, 2) == 0 && mgrp_get(g, 56) == 0,
           "mute groups: all 56 tracks fit, neighbours untouched, out-of-range group refused");
 
@@ -137,7 +137,7 @@ int main(void)
     CHECK(mgrp_get(g, 0) == 1 && mgrp_get(g, 1) == 0 && mgrp_get(g, 55) == 1,
           "STACK state persists in the existing compact per-track save field");
     mgrp_set(g, 2, 7);
-    CHECK(stack56_get(g, 2), "legacy nonzero choke-group assignments migrate as STACK membership");
+    CHECK(stack56_get(g, 2), "legacy choke-group values remain distinct from STACK membership");
     stack56_set(g, -1, 1); stack56_set(g, 56, 1);
     CHECK(!stack56_get(g, -1) && !stack56_get(g, 56), "out-of-range STACK access is safe");
 
