@@ -3123,6 +3123,18 @@ static bool rec_held(int t, int P, int s, uint32_t now)
         }
     return h;
 }
+/* Playback addresses storage tracks; pending live-record entries still carry
+   legacy UI indexes. Translate only for this comparison. */
+static bool rec_held_rt(int rt, int P, int s, uint32_t now)
+{
+    bool h = false;
+    for (int i = 0; i < NRECP; i++)
+        if (recp[i].key && engine_step_track(recp[i].t) == rt && recp[i].p == P && recp[i].s == s) {
+            if (now - recp[i].on_us < 2u * (uint32_t)rt_tlen(P, rt) * cur_step_us()) h = true;
+            else rec_finish(i, now);
+        }
+    return h;
+}
 
 /* vel (v0.40) = the hit's exact velocity to keep (the 16-level pads), 0 = the level's;
    key (v0.49) = what lets it go (rec_release), 0 = no length (drums) */
