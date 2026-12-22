@@ -100,6 +100,17 @@ static void ref_truncate(int p, int nt, uint32_t dsz, uint32_t msz)
 
 int main(void)
 {
+    CHECK(steps_legacy_track_target(1, 0) == 0 && steps_legacy_track_target(1, 15) == 15,
+          "v1 migration preserves T1-T16 identities");
+    CHECK(steps_legacy_track_target(1, 16) == 32 && steps_legacy_track_target(2, 23) == 39,
+          "v1/v2 migration moves legacy M1-M8 to new M33-M40 storage");
+    CHECK(steps_legacy_track_target(3, 24) == 16 && steps_legacy_track_target(3, 31) == 23,
+          "v3 migration preserves legacy T17-T24 identities");
+    CHECK(steps_legacy_track_target(3, 16) == 32 && steps_legacy_track_target(3, 23) == 39,
+          "v3 migration moves legacy M1-M8 without renaming them as T tracks");
+    CHECK(steps_legacy_track_target(3, 32) == -1 && steps_legacy_track_target(2, 24) == -1 &&
+          steps_legacy_track_target(4, 0) == -1 && steps_legacy_track_target(1, -1) == -1,
+          "legacy migration rejects unsupported formats and out-of-range track indexes");
     srand(12345);
     steps_clear_all();
     CHECK(agree() && steps_used() == 0, "empty");
