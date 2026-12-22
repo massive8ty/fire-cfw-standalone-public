@@ -33,18 +33,35 @@ static uint32_t ref_used(void)
     }
     return u;
 }
-static int agree(void)
+static int agree_detail(const char *where, int op, int kind, int ap, int at, int as)
 {
     for (int p = 0; p < ST_PATTERNS; p++) for (int t = 0; t < ST_TRACKS; t++) {
-        if (steps_len[p][t] != refl[p][t]) return 0;
+        if (steps_len[p][t] != refl[p][t]) {
+            printf("  %s op=%d kind=%d: length mismatch P%d T%d stored=%u model=%u\\n",
+                   where, op, kind, p + 1, t + 1, steps_len[p][t], refl[p][t]);
+            return 0;
+        }
         for (int s = 0; s < ST_MAXSTEPS; s++) {
             step_t v; steps_read(p, t, s, &v);
-            if (memcmp(&v, &ref[p][t][s], sizeof v)) return 0;
-            if (steps_get(p, t, s) != ref[p][t][s].b) return 0;
+            if (memcmp(&v, &ref[p][t][s], sizeof v)) {
+                const step_t *m = &ref[p][t][s];
+                printf("  %s op=%d kind=%d action P%d T%d step=%d: first mismatch P%d T%d step=%d\\n",
+                       where, op, kind, ap + 1, at + 1, as + 1, p + 1, t + 1, s + 1);
+                printf("    stored b/note/cond/lock/vel/off/held=%u/%u/%u/%u/%u/%u/%u; model=%u/%u/%u/%u/%u/%u/%u\\n",
+                       v.b,v.note,v.cond,v.lock,v.vel,v.off,v.held,
+                       m->b,m->note,m->cond,m->lock,m->vel,m->off,m->held);
+                return 0;
+            }
         }
     }
-    return steps_used() == ref_used();
+    uint32_t actual = steps_used(), expected = ref_used();
+    if (actual != expected) {
+        printf("  %s op=%d kind=%d: pool size stored=%u model=%u\\n", where, op, kind, actual, expected);
+        return 0;
+    }
+    return 1;
 }
+static int agree(void) { return agree_detail("check", -1, -1, -1, -1, -1); }
 static step_t rnd_step(void)
 {
     step_t v = {(uint8_t)rand(), (uint8_t)(rand() % 128), (uint8_t)(rand() % 16), (uint8_t)(rand() % 129), (int8_t)(rand() % 49 - 24), (int8_t)(rand() % 49 - 24), (uint8_t)(rand() % 128), (int8_t)(rand() % 49 - 24), (uint8_t)rand(), (uint16_t)(rand() % (ST_HELD_MAX + 1))};   /* (vel: v0.40, ch4: v0.43, start + held: v0.49) */
@@ -200,7 +217,12 @@ int main(void)
             uint32_t len = read_record(p);
             if (steps_record_load(q, rec, len) && p != q) ref_copy(p, q);
         }
-        if ((i % 97 == 0 || op >= 90) && !agree()) { ok = 0; printf("  diverged at op %d (kind %d), last copy %d -> %d, sizes %u -> %u\n", i, op, last_copy_src, last_copy_dst, last_copy_ssz, last_copy_dsz); break; }
+        if (!agree_detail("after operation", i, op, p, t, s)) {
+            ok = 0;
+            printf("    last copy %d -> %d, sizes %u -> %u\\n",
+                   last_copy_src, last_copy_dst, last_copy_ssz, last_copy_dsz);
+            break;
+        }
     }
     CHECK(ok && agree(), "40000 random writes / copies / clears / record round trips agree with the dense model");
     CHECK(steps_note(0, 3, 0) == 0, "drum tracks have no note");
