@@ -1798,6 +1798,14 @@ static const uint8_t MUTE56_COLUMN_RGB[14][3] = {
     {7,0,0}, {7,3,0}, {7,7,0}, {7,7,7}, {3,7,0}, {0,7,0}, {0,7,4},
     {0,7,7}, {4,0,7}, {7,0,4}, {2,0,7}, {7,0,7}, {0,4,7}, {0,0,7}
 };
+/* STEP and track-volume rows use the legacy engine order. Resolve each lane
+ * through storage order so its colour is identical to its MUTE column. */
+static inline const uint8_t *rt_track_rgb(int rt)
+{
+    if (rt < 0) rt = 0;
+    if (rt >= RT_TRACKS) rt = RT_TRACKS - 1;
+    return MUTE56_COLUMN_RGB[rt / 4];
+}
 static void rt_track_length_step(int rt, int dir)
 {
     if (rt < 0 || rt >= RT_TRACKS || !dir) return;
@@ -1924,7 +1932,7 @@ static void paint_trkvol(void)
 {
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
-        const uint8_t *rgb = MUTE_TRACK_RGB[t];
+        const uint8_t *rgb = rt_track_rgb(engine_step_track(t));
         int tl = trk_level(t);
         for (int c = 0; c < PAGE; c++) {
             int R, Gn, B, pst = ctl_fader_pad(c, tl);       /* bright up to the level's tip pad, the tip dim, dark above */
