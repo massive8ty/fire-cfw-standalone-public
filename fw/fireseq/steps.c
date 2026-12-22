@@ -232,16 +232,28 @@ bool steps_copy_pattern(int src, int dst)
 {
     if (src < 0 || src >= ST_PATTERNS || dst < 0 || dst >= ST_PATTERNS) return false;
     if (src == dst) return true;
-    uint32_t ssz = off[blk(src, ST_TRACKS)] - off[blk(src, 0)];
-    uint32_t dsz = off[blk(dst, ST_TRACKS)] - off[blk(dst, 0)];
+
+    /* Snapshot the source block boundaries before removing dst. The source can be either
+       before or after dst in the shared pool, so do not derive its offsets from the live
+       index table after compaction/insertion. */
+    uint16_t src_off[ST_TRACKS + 1];
+    uint8_t src_len[ST_TRACKS];
+    uint32_t ssz = live_size(src), dsz = live_size(dst);
     if (off[NBLK] - dsz + ssz > ST_POOL || !fits(dst, ssz)) return false;
+    for (int t = 0; t <= ST_TRACKS; t++) src_off[t] = off[blk(src, 0) + t];
+    memcpy(src_len, steps_len[src], sizeof src_len);
+
+    /* The pool copy may overlap the old destination/source regions. Keep the source
+       pattern in place while opening the destination gap, then use memmove. */
     steps_clear_pattern(dst);
     uint32_t at = off[blk(dst, 0)];
-    open_gap(at, ssz, blk(dst, ST_TRACKS) - 1);     /* only the blocks after dst move */
-    uint32_t sa = off[blk(src, 0)];                 /* (after the gap: src may have moved) */
-    memcpy(pool + at, pool + sa, ssz);
-    for (int t = 1; t < ST_TRACKS; t++) off[blk(dst, t)] = (uint16_t)(at + off[blk(src, t)] - sa);
-    memcpy(steps_len[dst], steps_len[src], sizeof steps_len[dst]);   /* (the maps came with the blocks) */
+    open_gap(at, ssz, blk(dst, ST_TRACKS) - 1);
+    uint32_t sa = src_off[0];
+    if (src > dst) sa += ssz - dsz;
+    memmove(pool + at, pool + sa, ssz);
+    for (int t = 1; t < ST_TRACKS; t++)
+        off[blk(dst, t)] = (uint16_t)(at + (src_off[t] - src_off[0]));
+    memcpy(steps_len[dst], src_len, sizeof src_len);
     return true;
 }
 
