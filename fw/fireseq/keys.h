@@ -62,15 +62,14 @@ int mute56_track_id(int display);           /* 0-31 = T1-T32, 32-55 = M33-M56; -
 /* Mute timing: when a mute / solo made while playing lands. 0 = at once, 1 = the next beat, 2 = the next bar. */
 enum { MT_NOW, MT_BEAT, MT_BAR, MT_N };
 int mute_due(int timing, uint32_t g);       /* does step g (counted from the start, 16 per bar) take queued mutes? */
-/* Legacy choke-group field: values 1-8 are retained but inactive; value 9 marks STACK. */
+/* STACK-only field: 9 = enabled, 0 = disabled; former choke-group values read as disabled. */
 int mgrp_get(const uint8_t *a, int i);
 void mgrp_set(uint8_t *a, int i, int grp);
 /* Fixed four-track MUTE column. For a non-STACK trigger, return the other non-STACK
  * tracks in its column that must be switched off; STACK triggers return zero. */
 uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask);
 uint64_t mute56_trigger_mask(int track, uint64_t muted_mask, uint64_t stack_mask);
-/* Global STACK membership, persisted as reserved nibble value 9 in the legacy 4-bit field.
- * Legacy choke-group values 1-8 are not reinterpreted as STACK. */
+/* Global STACK membership, persisted as the sole active value (9) in the 4-bit-per-track field. */
 int stack56_get(const uint8_t *a, int track);
 void stack56_set(uint8_t *a, int track, int enabled);
 
