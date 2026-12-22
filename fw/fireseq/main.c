@@ -2016,8 +2016,7 @@ static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
     if (picker_on()) paint_picker();
-    else if (roll_shown()) paint_roller();
-    else if (fader_mode()) paint_faders();        /* FADERS or the DAW page */
+     else if (fader_mode()) paint_faders();        /* FADERS or the DAW page */
     else if (mode == MODE_UNI) paint_uni();
     else if (mode == MODE_NOTE) paint_keys();
     else if (mode == MODE_CHORD) paint_chord();
@@ -2029,7 +2028,7 @@ static void __attribute__((noinline)) paint(void)
     bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
-        int len = tlen(CURPAT, t), head = track_pos(t, roll_g(t, last));   /* (a rolling track: its loop position) */
+        int len = tlen(CURPAT, t), head = track_pos(t, last);
         const uint8_t *rgb = MUTE_TRACK_RGB[t];
         for (int c = 0; c < PAGE; c++) {
             int s = page * PAGE + c, R = 0, Gn = 0, B = 0;
@@ -2595,8 +2594,7 @@ static void __attribute__((noinline)) render(void)
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
-    else if (roll_shown()) cat(ctx, "Roll");
-    else if (fader_mode()) {                        /* FADERS, or (v0.31d) the DAW page: "DAW F1-4/9" */
+         else if (fader_mode()) {                        /* FADERS, or (v0.31d) the DAW page: "DAW F1-4/9" */
         if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) { cat(ctx, "Fader"); stat[0] = 0; }
         else {
             fset_t s = fset();
@@ -2694,20 +2692,7 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (roll_shown()) {                      /* the roller: what the newest held pad does, and the layout */
-        int newest = -1;
-        for (int pad = 0; pad < 64; pad++)
-            if ((roll_pads >> pad & 1) && (newest < 0 || roll_pad[pad].seq > roll_pad[newest].seq)) newest = pad;
-        if (newest < 0) cat(buf, "ROLL: hold a pad");
-        else {
-            o = cat(buf, "ROLL "); o = cat(o, roll_pad[newest].track < 0 ? "all" : track_name(roll_pad[newest].track));
-            o = cat(o, " "); cat(o, CTL_ROLL_NAME[roll_pad[newest].code]);
-        }
-        draw_text(0, 28, buf, 1);
-        draw_text(0, 37, "left 8: all tracks", 1);
-        draw_text(0, 46, "right 8: this row", 1);
-        draw_text(0, 55, "bar..1/16 | 1/32-64", 1);
-    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
+    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
         draw_text(0, 28, "CHRD", 2);
         cat_key(buf);
         draw_text(50, 28, buf, 1);
@@ -2905,7 +2890,7 @@ static void __attribute__((noinline)) render(void)
             strcpy(nm[r], track_name(t)); names[r] = nm[r];
             mu[r] = muted(t);
             for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; lv[r][c] = st < len ? (uint8_t)level_shown(CURPAT, t, st) : 255; }
-            int hs = track_pos(t, roll_g(t, last)) - page * PAGE;
+            int hs = track_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
         }
         scr_tracks(names, lv, mu, hd);
@@ -3507,45 +3492,13 @@ static uint64_t up_wait;                            /* live pads let go whose re
 static uint32_t up_ms[64];                          /* when each of them went up */
 static inline unsigned pad_hold_ms(void) { return PAD_HOLD_MS[G.pad_hold % 6]; }
 
-/* the roller (see roll_pad): which step is about to sound, and what the held pads make each track do */
-static uint32_t roll_anchor(void) { return (playing && pending >= 0) ? (uint32_t)pending : gstep; }
-static bool roll_ready(void) { return roll_key && fire_held(IN_KNOBMODE) && mode == MODE_STEP && !song_edit && !picker_on(); }
-static bool roll_shown(void)                        /* the pads show the roller (after 150 ms of KNOB MODE, or while a roller pad is held) */
-{
-    if (mode != MODE_STEP || song_edit || picker_on()) return false;
-    return roll_pads || (roll_ready() && (roll_key_used || ms_ticks - roll_key_ms >= 150));
-}
-static void roll_update(void)
-{
-    ctl_roll_pad_t held[64];
-    int n = 0;
-    for (int pad = 0; pad < 64; pad++) if (roll_pads >> pad & 1) held[n++] = roll_pad[pad];
-    for (int t = 0; t < TRACKS; t++) {
-        int c = ctl_roll_code(held, n, t);
-        if (c >= 0 && !roll_c1[engine_state_track(t)]) roll_at[engine_state_track(t)] = roll_anchor();   /* a roll starts at the next step; a new length keeps that start */
-        roll_c1[engine_state_track(t)] = (int8_t)(c + 1);
-    }
-    dirty = true;
-}
-static void roll_press(int pad)
-{
-    int r = pad / 16, c = pad % 16;
-    roll_pad[pad].code = (int8_t)(c % 8);
-    roll_pad[pad].track = (int8_t)(c < 8 ? -1 : vtrack(view_top + r));   /* left half: all tracks; right half: this row's */
-    roll_pad[pad].seq = ++roll_seq;
-    roll_pads |= (uint64_t)1 << pad;
-    roll_key_used = true;
-    roll_update();
-}
-static void roll_release(int pad) { roll_pads &= ~((uint64_t)1 << pad); roll_update(); }
-
 static void pads_up_due(void)
 {
     if (!up_wait) return;
     for (int pad = 0; pad < 64; pad++)
         if ((up_wait >> pad & 1) && ms_ticks - up_ms[pad] >= pad_hold_ms()) {
             up_wait &= ~((uint64_t)1 << pad);
-            if (roll_pads >> pad & 1) roll_release(pad); else live_release(pad);
+            live_release(pad);
         }
 }
 
@@ -3692,13 +3645,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else live_release(pad);
             continue;
         }
-        if (pad >= 0 && !down && (roll_pads >> pad & 1)) {   /* a roller pad let go: the same hold-off as a live pad */
-            if (pad_hold_ms()) { up_wait |= (uint64_t)1 << pad; up_ms[pad] = ms_ticks; }
-            else roll_release(pad);
-            continue;
-        }
-        if (pad >= 0 && down && (roll_ready() || (roll_pads && roll_shown()))) { roll_press(pad); continue; }   /* KNOB MODE held (or a roll held): the pads are the roller */
-        if (pad >= 0 && picker_on()) {              /* the pattern picker: tap a pattern (top two rows) */
+         if (pad >= 0 && picker_on()) {              /* the pattern picker: tap a pattern (top two rows) */
             if (!down) continue;
             if (pad >= 32) continue;
             int p = pad;                            /* row 0 = 1-16, row 1 = 17-32 */
@@ -4043,10 +3990,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (!down && idx == IN_KNOBMODE && roll_key) {   /* KNOB MODE let go: a plain tap (no roller pad) = the next knob bank */
-            roll_key = false;
-            if (roll_key_used) {}
-            else if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
+        if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next knob bank */
+            knob_key = false;
+            if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
             else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP && !fader_mode()) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
@@ -4196,9 +4142,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (row_clear_ok()) { row_clear(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
             dirty = true; break;
         case IN_SHIFT: dirty = true; break;
-        case IN_KNOBMODE:                           /* a step held: its knob page 1 / 2; else held = the roller, a tap = the next knob bank (on release) */
+        case IN_KNOBMODE:                           /* a step held: knob page 1 / 2; otherwise tap to change bank on release */
             if (held_t >= 0 && held_row < 0) { knob_page ^= 1; ctl_hold_turned(&hold); }   /* flipping the page is an edit: releasing must not erase the steps */
-            else { roll_key = true; roll_key_used = false; roll_key_ms = ms_ticks; }
+            else { knob_key = true; }
             dirty = true; break;
         default: break;
         }
@@ -4697,7 +4643,7 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
     }
     if (b == 0xFA) {
         all_notes_off();                            /* a start without a stop first: clean slate */
-        ext_clock = true; ext_last_ms = ms_ticks; playing = false; ext_playing = true; ext_ticks = 0; gstep = 0; memset(roll_at, 0, sizeof roll_at);
+        ext_clock = true; ext_last_ms = ms_ticks; playing = false; ext_playing = true; ext_ticks = 0; gstep = 0;
         ext_step_at = ext_even_at = ext_step_len = 0; ext_odd_due = false; rec_chord_t = -1;
         if (song_active()) song_goto(0);
         dirty = true; return;
