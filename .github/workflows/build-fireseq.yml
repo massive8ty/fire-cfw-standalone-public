@@ -71,6 +71,8 @@ jobs:
           /tmp/fireseq-hostm-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/daw_test.c fw/fireseq/daw.c -lm -o /tmp/fireseq-daw-test
           /tmp/fireseq-daw-test
+          gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
+          /tmp/fireseq-store2-test
 
       - name: Build firmware
         run: |
