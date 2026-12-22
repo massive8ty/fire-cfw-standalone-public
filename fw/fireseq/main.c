@@ -3,7 +3,6 @@
  * 32 tracks x up to 128 steps, each track with its OWN length (polyrhythms), 32 patterns, all saved.
  *   T1-T24 drum tracks (one note each, or a CC: hold row + SHIFT + knob 4); M1-M8 melodic tracks (every step has its own note).
  *   SHIFT + REC       undo the last edit of a pattern's steps (again = redo)
- *   hold KNOB MODE + pad  the ROLLER: left 8 pads all tracks, right 8 that row's track (1 bar .. 1/16 loops, 1/32 - 1/64 rolls)
  *   Pads              4 visible tracks x 16 visible steps: tap toggles a step
  *   SHIFT + pad       velocity tier on a lit step: accent (127) -> soft (60) -> normal (100)
  *   ALT + pad         that track's length = up to this step (1-128)
@@ -927,22 +926,6 @@ static void undo_edited(int p)
     else undo_pat = -1;                             /* too big to keep: this edit has no undo (the screen says so on SHIFT + REC) */
 }
 
-/* ROLLER / LOOPER (v0.29, like the BeatStep Pro's): hold KNOB MODE and the pads become the roller. In every row the left 8
-   pads roll ALL tracks, the right 8 only that row's track; left to right 1 bar, 1/2, 1/4, 1/8, 1/16 (a loop of that many
-   steps from where it started), then 1/32, 1/48, 1/64 (the step repeated 2 / 3 / 4 times). It lasts while the pad is held
-   (KNOB MODE may be let go); on release the track plays from where it would have been (ctl_roll_g: the step counter never
-   stopped). Several pads at once: a track's own pad beats the all-tracks ones, the newest wins. */
-static ctl_roll_pad_t roll_pad[64];                 /* what each held roller pad does (code -1 = not a roller pad) */
-static uint64_t roll_pads;                          /* roller pads held */
-static uint32_t roll_seq;
-static int8_t roll_c1[RT_TRACKS];                      /* each track's roll now: code + 1, 0 = none (zero at boot) */
-static uint32_t roll_at[RT_TRACKS];                    /* where its roll started (a step number, like gstep) */
-static bool roll_key;                               /* KNOB MODE is down as the roller key (not flipping a held step's page) */
-static bool roll_key_used;                          /* ... and a roller pad was pressed: its release does not step the knob bank */
-static uint32_t roll_key_ms;                        /* when it went down: the roller shows on the pads after 150 ms (a tap is a bank step) */
-static inline uint32_t roll_g(int t, uint32_t g) { return ctl_roll_g(g, roll_at[engine_state_track(t)], roll_c1[engine_state_track(t)] - 1); }
-static inline uint32_t rt_roll_g(int rt, uint32_t g) { return ctl_roll_g(g, roll_at[rt], roll_c1[rt] - 1); }   /* the step track t plays for step g */
-static bool roll_shown(void);                       /* (below, with the pad handling) */
 static int kctx(void);                              /* (below, with the knob banks) */
 static uint8_t *kc_bank(int c);
 
@@ -1024,7 +1007,7 @@ static void pat_recolour(int p, int d)
 static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <= 127 ? G.pad_vel : 100; }   /* v0.42 */
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
-static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on() && !roll_shown(); }
+static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on(); }
 
 #define NOFFS 129
 #define PREVIEW (NOFFS - 1)   /* one separate off slot for the edit preview */
@@ -1488,10 +1471,9 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     }
     bool melodic = rt_track_is_melodic(rt);
     uint8_t tvel = (uint8_t)ctl_trk_vel(svel, rt_track_level(rt));
-    int nr = ctl_roll_hits(roll_c1[rt] - 1);
-    if (!nr) nr = step_ratchet(v.b);
+    int nr = step_ratchet(v.b);
     uint32_t sub = span / (uint32_t)nr, gate = sub * (uint32_t)step_gate(v.b) / 100;
-    if (v.held && nr == 1 && !roll_c1[rt]) gate = units_us(v.held, cur_step_us());
+    if (v.held && nr == 1) gate = units_us(v.held, cur_step_us());
     if (v.cond & STEP_TIMING) v.off = 0;
     uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
     later_at = now + dly; later_gate = gate; later_tk1 = (uint8_t)(rt + 1);
@@ -1539,7 +1521,7 @@ static void timing_poll(uint32_t now, bool boundary)
             uint64_t bit = UINT64_C(1) << rt;
             waiting[early] &= ~bit;
             if (early) {
-                if (boundary || pattern_for_step(g) != early_pattern || rt_roll_g(rt, g) != hit->gp) continue;
+                if (boundary || pattern_for_step(g) != early_pattern || g != hit->gp) continue;
                 if (rt_muted_at(rt, early_pattern, g, true)) continue;
                 int pos = hit->gp % rt_tlen(early_pattern, rt);
                 if (rec_held_rt(rt, early_pattern, pos, now)) continue;
@@ -1588,7 +1570,7 @@ static void play_step(uint32_t g, uint32_t now)
     if (!(g & 1)) next += cur_swing_us();
     if (playing || ext_step_len) {
         for (int rt = 0; rt < RT_TRACKS; rt++) {
-            uint32_t gp = rt_roll_g(rt, g + 1);
+            uint32_t gp = g + 1;
             int len = rt_tlen(early_pattern, rt);
             step_t v;
             if (steps_read(early_pattern, rt, (int)(gp % (uint32_t)len), &v) && (v.cond & STEP_EARLY))
@@ -1626,7 +1608,7 @@ static void stop(bool rewind)
     pending = -1;
     rec_chord_t = -1;
     for (int i = 0; i < NRECP; i++) if (recp[i].key) rec_finish(i, us_now());   /* v0.49: a note held at STOP ended there */
-    if (rewind) { gstep = 0; has_played = false; memset(roll_at, 0, sizeof roll_at); }   /* (a held roll restarts from the top too) */
+    if (rewind) { gstep = 0; has_played = false; }
     commit_pending();                               /* live-play changes waiting */
     dirty = true;
 }
@@ -1963,31 +1945,6 @@ static void paint_trkvol(void)
         led_set(LED_ROW_G[r], held_row == r ? 7 : (muted(t) ? 0 : 3));
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
         led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
-/* The roller (KNOB MODE held): in each row the left 8 pads = all tracks (loops amber, rolls cyan), the right 8 = that row's
-   track in its colour (rolls brighter); a held pad white. */
-static void paint_roller(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = vtrack(view_top + r);
-        for (int c = 0; c < PAGE; c++) {
-            int pad = r * 16 + c, code = c % 8, R, Gn, B;
-            if (roll_pads >> pad & 1) R = Gn = B = 7;
-            else if (c < 8) { if (code < 5) { R = 5; Gn = 2; B = 0; } else { R = 0; Gn = 3; B = 5; } }
-            else {
-                const uint8_t *rgb = MUTE_TRACK_RGB[t];
-                int k = code < 5 ? 2 : 5;
-                R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-            }
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-        led_set(LED_ROW_G[r], muted(t) ? 0 : 3);
-        led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], roll_c1[engine_state_track(t)] ? 7 : 0);      /* this row's track is rolling */
     }
 }
 
@@ -2692,7 +2649,7 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
+    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
         draw_text(0, 28, "CHRD", 2);
         cat_key(buf);
         draw_text(50, 28, buf, 1);
