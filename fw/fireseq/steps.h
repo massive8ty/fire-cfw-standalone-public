@@ -54,6 +54,9 @@
 #define ST_REC_HDR_V2 (4 + ST_TRACKS_V2 + ST_TRACKS_V2 * 16)   /* 412 */
 #define ST_REC_HDR_V1 (ST_TRACKS_V2 + ST_TRACKS_V2 * 16)       /* 408 */
 static inline bool st_mel(int t) { return t >= ST_MEL_FIRST && t < ST_MEL_END; }
+/* Legacy 32-track save index -> future 56-track storage index. Returns -1 for invalid input.
+   v1/v2 contain T1-T16 + M1-M8; v3 additionally contains T17-T24. */
+int steps_legacy_track_target(int format, int source_track);
 
 typedef struct {
     uint8_t b;                                      /* step byte; level 0 = off */
