@@ -40,9 +40,9 @@
 #include <stdbool.h>
 
 #define ST_PATTERNS 32
-#define ST_TRACKS 32
-#define ST_MEL_FIRST 16                             /* tracks 16-23 are melodic */
-#define ST_MEL_END 24                               /* (24-31: drum entries) */
+#define ST_TRACKS 56
+#define ST_MEL_FIRST 32                             /* new layout: T1-T32, then M33-M56 */
+#define ST_MEL_END 56
 #define ST_TRACKS_V2 24                             /* tracks in a v1 / v2 record */
 #define ST_MAXSTEPS 128
 #define ST_POOL 24576u                              /* bytes shared by all patterns' lit steps + used tracks' maps (v0.39s; was 20480 + a 16 KB map array) */
@@ -50,7 +50,7 @@
 #define ST_DRUM_SIZE 7u                             /* v0.40: + velocity (was 3); v0.49: + start (was 4) */
 #define ST_MEL_SIZE 11u                             /* v0.40: + velocity (was 6); v0.43: + the chord's 4th note (was 7); v0.49: + start, held (was 8) */
 #define ST_HELD_MAX 16384u                          /* v0.49: 128 steps, in 1/128 step */
-#define ST_REC_HDR (4 + ST_TRACKS + ST_TRACKS * 16) /* 548: head + lengths + maps */
+#define ST_REC_HDR (4 + ST_TRACKS + ST_TRACKS * 16) /* v4: 952-byte head + lengths + maps */
 #define ST_REC_HDR_V2 (4 + ST_TRACKS_V2 + ST_TRACKS_V2 * 16)   /* 412 */
 #define ST_REC_HDR_V1 (ST_TRACKS_V2 + ST_TRACKS_V2 * 16)       /* 408 */
 static inline bool st_mel(int t) { return t >= ST_MEL_FIRST && t < ST_MEL_END; }
