@@ -170,12 +170,12 @@ int mgrp_get(const uint8_t *a, int i)
 {
     if (i < 0 || i >= 56) return 0;
     int v = (a[i >> 1] >> ((i & 1) * 4)) & 15;
-    return v <= 8 ? v : 0;
+    return v <= 9 ? v : 0;
 }
 
 void mgrp_set(uint8_t *a, int i, int grp)
 {
-    if (i < 0 || i >= 56 || grp < 0 || grp > 8) return;
+    if (i < 0 || i >= 56 || grp < 0 || grp > 9) return;
     int sh = (i & 1) * 4;
     a[i >> 1] = (uint8_t)((a[i >> 1] & ~(15 << sh)) | (grp << sh));
 }
@@ -195,12 +195,12 @@ uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask)
  * is intentionally discarded because STACK is a binary global property. */
 int stack56_get(const uint8_t *a, int track)
 {
-    return mgrp_get(a, track) != 0;
+    return mgrp_get(a, track) == 9;
 }
 
 void stack56_set(uint8_t *a, int track, int enabled)
 {
-    mgrp_set(a, track, enabled ? 1 : 0);
+    mgrp_set(a, track, enabled ? 9 : 0);
 }
 
 /* Desired mute mask after a MUTE-pad trigger. A non-STACK active track may be
