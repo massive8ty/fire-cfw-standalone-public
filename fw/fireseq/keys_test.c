@@ -143,8 +143,8 @@ int main(void)
 
     CHECK(mute56_trigger_mask(0, 0, 0) == 1, "tapping active non-STACK track mutes it without activating a peer");
     CHECK(mute56_trigger_mask(1, 1, 0) == UINT64_C(0x0D), "tapping muted non-STACK track activates it and mutes its three peers");
-    CHECK(mute56_trigger_mask(1, UINT64_C(0x0D), UINT64_C(1) << 2) == UINT64_C(0x05),
-          "STACK peer remains active when a non-STACK track is selected");
+    CHECK(mute56_trigger_mask(1, UINT64_C(0x0B), UINT64_C(1) << 2) == UINT64_C(0x09),
+          "active STACK peer remains active when a muted non-STACK track is selected");
     CHECK(mute56_trigger_mask(2, UINT64_C(0x05), UINT64_C(1) << 2) == 1,
           "STACK track toggles independently without muting its peers");
 
