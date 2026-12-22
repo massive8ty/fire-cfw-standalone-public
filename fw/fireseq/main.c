@@ -1969,7 +1969,7 @@ static void __attribute__((noinline)) paint(void)
                     bool special = step_prob(sb) || step_ratchet(sb) > 1 || (sb >> 6) || sv.cond || sv.lock || sv.ch2 || sv.ch3 || sv.ch4;
                     if (special && ((ms_ticks / 300) & 1)) k = k > 2 ? k - 2 : 1;   /* gentle pulse: the step has settings */
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-                    if (muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
+                    if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
                     if (is_head) R = Gn = B = 7;
                 } else {
                     /* T1-T24 explicit gate length: show the occupied span as dim continuation cells.
@@ -2000,9 +2000,9 @@ static void __attribute__((noinline)) paint(void)
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], armed_track == engine_step_track(t) ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
-        led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], armed_track == engine_step_track(t) ? (arm_blink ? 7 : 1) : 0);
+        led_set(LED_ROW_G[r], armed_track == t ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (step_view_muted(t) ? 0 : 3));
+        led_set(LED_ROWSIDE_R[r], step_view_muted(t) ? 7 : 0);
+        led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
     }
     }
     led_set(LED_PATSONG_G, G.song_on ? 7 : 0);       /* song mode */
@@ -3650,11 +3650,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             int display = mute56_track_pad(pad / 16, pad % 16);
             if (display >= 0) {
                 int rt = mute56_track_id(display);
-                int legacy = rt_legacy_engine_track(rt);
                 mode = MODE_STEP;
                 trkvol = false;
-                if (legacy >= 0) view_top = legacy < TRACKS - VIEW_ROWS ? legacy : TRACKS - VIEW_ROWS;
-                else { status_brief("track is outside legacy STEP lanes"); }
+                view_top = rt < RT_TRACKS - VIEW_ROWS ? rt : RT_TRACKS - VIEW_ROWS;
+                status_brief("STEP focus");
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 dirty = true;
