@@ -183,6 +183,26 @@ int main(void)
               "the very last (pattern, track): map + 2 steps, read back in step order");
         steps_write(3, 31, 127, &off); steps_write(3, 31, 0, &off);
         CHECK(steps_used() == 0 && steps_pattern_size(3) == 0, "and emptied again");
+        {
+            step_t drum = {.b=2, .cond=3}, mel0 = {.b=2, .note=48}, mel1 = {.b=3, .note=84};
+            steps_clear_all();
+            steps_len[0][23] = 17; steps_len[0][24] = 33;
+            steps_len[0][31] = 49; steps_len[0][32] = 65; steps_len[0][55] = 127;
+            bool ok = steps_write(0, 23, 3, &drum) && steps_write(0, 24, 3, &drum)
+                   && steps_write(0, 31, 3, &drum) && steps_write(0, 32, 3, &mel0)
+                   && steps_write(0, 55, 3, &mel1);
+            step_t got23, got24, got31, got32, got55;
+            ok = ok && steps_read(0, 23, 3, &got23) && steps_read(0, 24, 3, &got24)
+                    && steps_read(0, 31, 3, &got31) && steps_read(0, 32, 3, &got32)
+                    && steps_read(0, 55, 3, &got55);
+            CHECK(ok && got23.b == drum.b && got24.b == drum.b && got31.b == drum.b
+                  && got32.note == 48 && got55.note == 84
+                  && steps_len[0][23] == 17 && steps_len[0][24] == 33
+                  && steps_len[0][31] == 49 && steps_len[0][32] == 65
+                  && steps_len[0][55] == 127,
+                  "56-track boundary identities T24/T25, T32/M33 and M56 retain independent steps and lengths");
+            steps_clear_all();
+        }
     }
     {
         steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
