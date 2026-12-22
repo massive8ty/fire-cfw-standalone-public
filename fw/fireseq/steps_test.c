@@ -350,7 +350,11 @@ int main(void)
         int src = 0, dst = 1;
         uint32_t ssz = steps_pattern_size(src), dsz = steps_pattern_size(dst);   /* (pool bytes, maps included) */
         bool r = steps_copy_pattern(src, dst);
-        CHECK(ssz <= dsz ? r : !r, "copy into a full pool: allowed only if it fits");
+        uint32_t saved = steps_saved[dst];
+        uint32_t old_reservation = dsz > saved ? dsz : saved;
+        uint32_t new_reservation = ssz > saved ? ssz : saved;
+        bool expected_fit = steps_room() + old_reservation >= new_reservation;
+        CHECK(r == expected_fit, "copy into a full pool: allowed only if the saved/live reservation fits");
         if (r) ref_copy(src, dst);
         CHECK(agree(), "after the copy attempt");
     }
