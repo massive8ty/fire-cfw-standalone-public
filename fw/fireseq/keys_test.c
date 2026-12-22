@@ -5,7 +5,7 @@
 #include "keys.h"
 
 static int fails, checks;
-#define EXPECTED 38
+#define EXPECTED 41
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 int main(void)
@@ -110,6 +110,16 @@ int main(void)
           "v0.41 pattern pads: the right half, 1-8 on the bottom row .. 25-32 on top, each once");
     CHECK(mute_due(MT_NOW, 5) && mute_due(MT_BEAT, 8) && !mute_due(MT_BEAT, 9) && mute_due(MT_BAR, 32) && !mute_due(MT_BAR, 20),
           "timing: at once / on a beat (every 4 steps) / on a bar (every 16)");
+    CHECK(mute56_track_pad(3, 0) == 0 && mute56_track_pad(0, 0) == 3
+          && mute56_track_pad(3, 1) == 4 && mute56_track_pad(0, 13) == 55,
+          "v0.56 MUTE track columns: four tracks bottom-to-top, then left-to-right");
+    CHECK(mute56_pattern_slot(3, 14) == 0 && mute56_pattern_slot(3, 15) == 1
+          && mute56_pattern_slot(0, 14) == 6 && mute56_pattern_slot(0, 15) == 7
+          && mute56_pattern_slot(2, 13) == -1,
+          "v0.56 MUTE pattern slots: eight visible pads in the rightmost two columns");
+    CHECK(mute56_track_id(0) == 0 && mute56_track_id(31) == 31
+          && mute56_track_id(32) == 32 && mute56_track_id(55) == 55 && mute56_track_id(56) == -1,
+          "v0.56 logical track IDs are contiguous T1-T32 then M33-M56");
     uint8_t g[16];
     memset(g, 0, sizeof g);
     mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 2, 9);
