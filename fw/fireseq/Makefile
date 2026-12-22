@@ -13,7 +13,7 @@ CPU     := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
 # -flto (v0.40e): the compiler optimises across every file at once; 5.6 KB smaller, measured 2026-12-01 (main.c marks
 #   __stack_chk_guard `used`, which LTO otherwise drops: it is only referenced by the stack protector's own code)
 # Keep aggregates intact for size (GCC 14.2, measured with LTO).
-CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -ffunction-sections -fdata-sections -fstack-protector-strong \
+CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -fstack-protector-strong \
            -DSTM32F401xC -DCFG_TUSB_MCU=OPT_MCU_STM32F4 \
            -I. -I$(TUSB) -I$(ST)/Include -I$(CMSIS)
 # -flto-partition=one: one piece, so private names stay as they are (split, LTO renames them `x.lto_priv.0` and the Pi
