@@ -87,6 +87,7 @@ bool steps_set(int p, int t, int s, uint8_t b, uint8_t note);
 bool steps_set_byte(int p, int t, int s, uint8_t b);   /* change the step byte only */
 bool steps_copy_pattern(int src, int dst);          /* steps + lengths; false = no room (dst unchanged) */
 bool steps_copy_track(int p, int src, int dst);      /* one track's steps + length; false = no room (dst unchanged) */
+bool steps_copy_track_between(int srcp, int srct, int dstp, int dstt); /* cross-pattern track copy; false = no room (dst unchanged) */
 bool steps_track_empty(int t);                      /* no lit step in any pattern */
 bool steps_rotate_track(int p, int t, int delta);
 bool steps_track_used(int p, int t);                /* v0.41: track t has a lit step in pattern p */
