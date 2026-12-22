@@ -447,7 +447,7 @@ typedef struct {
     uint8_t crow_trk[4];                            /* CHORD's keyboards (v0.45: [0], [1]): 0 = default (v0.46: the next track(s) after NOTE's), 1-8 = M1-M8 */
     uint8_t crow_oct[4];                            /* their octave + 1 (the row's C = 12 x (octave + 1)), 0 = default */
     uint8_t cslot[CH_SLOTS][3];                     /* the chord row's 8 user slots (keys.h cslot_*) */
-    uint8_t mgrp[28];                               /* choke groups (v0.41; v0.40 mute groups), 4 bits a track (keys.h mgrp_*) */
+    uint8_t mgrp[28];                               /* STACK-only membership, 4 bits per track (keys.h stack56_*) */
     uint8_t pad_vel;                                /* v0.42 live pads' velocity 1-127, 0 = 100 (BROWSER > Playing, a knob bank) */
     uint8_t cslot4[CH_SLOTS];                       /* v0.43 each chord slot's 4th note (the slot's cslot[] + this = keys.h's 4 bytes) */
     uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
@@ -2269,7 +2269,7 @@ static const char *const help_pages[] = {
     "ALT+PAT: copy\0",
     /* page 10 */
     "PAT/SONG: launcher\0" " L: tracks R: pats\0" "PAT/SONG+pat: chain\0"
-    " ALT+pat: at once\0" " ALT+trk: choke grp\0" "again: song editor\0"
+    " ALT+pat: at once\0" " ALT+trk: STACK\0" "again: song editor\0"
     " top row: slot\0" " rows 2-3: pattern\0" " bottom 1-8: bars\0"
     " 9-16: songs 1-8\0" " SH+slot: clear\0" "SH+PAT/SONG: song\0",
     /* page 11 */
