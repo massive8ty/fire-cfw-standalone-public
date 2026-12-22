@@ -3562,6 +3562,7 @@ static void row_clear(int p, int t)
 
 static void __attribute__((noinline)) handle_events(uint32_t now)
 {
+    static bool knob_key;                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
     rin_tick(&rin, ms_ticks);                       /* v0.31r: the host's remote input went quiet: its held inputs are released (events below) */
     check_hold();
     pads_up_due();
