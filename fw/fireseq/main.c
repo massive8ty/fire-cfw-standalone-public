@@ -3210,6 +3210,13 @@ static void rt_mute_set(int rt, bool on)
         else { G.pat_mute[CURPAT] ^= UINT64_C(1) << rt; touched_global(); dirty = true; }
     }
 }
+static void rt_mute_flip(int rt)
+{
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    bool on = ((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u);
+    rt_mute_set(rt, !on);
+}
+
 /* Apply a MUTE-pad trigger as one pattern-local transaction. Quantised
  * exclusive changes are queued as a single bitmask and land together. */
 static void mute_trigger(int t)
@@ -4010,7 +4017,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (row >= 0 && mode == MODE_STEP && (fire_held(IN_REC) || arm_row_gesture == row)) {
-            if (down) { rec_arm = rec_arm_before_key; int t = vtrack(view_top + row); { int rt = engine_step_track(t); armed_track = armed_track == rt ? -1 : rt; } arm_row_gesture = row; held_row = row; held_row_t = t; held_row_turned = true; }
+            if (down) { rec_arm = rec_arm_before_key; int rt = step_view_track(view_top + row); armed_track = armed_track == rt ? -1 : rt; arm_row_gesture = row; held_row = row; held_row_t = rt; held_row_turned = true; }
             else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
             dirty = true;
             continue;
@@ -4020,11 +4027,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (down) {
                 int m = ctl_row_press(&held_row, &turned, &row_consumed, row);
                 held_row_turned = turned; held_row_ms = ms_ticks;
-                if (m >= 0) { if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (1u << row_trk[m])); else mute_flip(row_trk[m]); }   /* a row another one landed on: its tap counts now */
+                if (m >= 0) { int rt = row_trk[m]; if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << rt)); else rt_mute_flip(rt); }   /* a row another one landed on: its tap counts now */
                 row_knob4 = ROW_IDLE; row_delta = 0;
-                held_row_t = vtrack(view_top + row); row_trk[row] = held_row_t;
+                held_row_t = mode == MODE_STEP ? step_view_track(view_top + row) : vtrack(view_top + row); row_trk[row] = held_row_t;
             } else if (ctl_row_release(&held_row, &turned, &row_consumed, row)) {   /* a tap: mute; v0.40 SHIFT + tap = solo */
-                if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (1u << row_trk[row])); else mute_flip(row_trk[row]);
+                if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else if (mode == MODE_STEP) rt_mute_flip(row_trk[row]); else mute_flip(row_trk[row]);
             }
             dirty = true;
             continue;
