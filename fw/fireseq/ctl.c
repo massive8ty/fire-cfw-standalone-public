@@ -347,28 +347,3 @@ int ctl_daw_bank_msg(uint8_t *out, int dir, int count)
     return CTL_DAW_BANK_LEN;
 }
 
-/* ---- the roller / looper (v0.29) ---- */
-const char *const CTL_ROLL_NAME[CTL_ROLL_CODES] = {"1 bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/48", "1/64"};
-static const uint8_t ROLL_LOOP[CTL_ROLL_CODES] = {16, 8, 4, 2, 1, 1, 1, 1};   /* loop length in steps */
-static const uint8_t ROLL_HITS[CTL_ROLL_CODES] = {0, 0, 0, 0, 0, 2, 3, 4};    /* 0 = the step's own ratchet */
-
-uint32_t ctl_roll_g(uint32_t g, uint32_t anchor, int code)
-{
-    if (code < 0 || code >= CTL_ROLL_CODES || g < anchor) return g;
-    return anchor + (g - anchor) % ROLL_LOOP[code];
-}
-
-int ctl_roll_hits(int code) { return code >= 0 && code < CTL_ROLL_CODES ? ROLL_HITS[code] : 0; }
-
-int ctl_roll_code(const ctl_roll_pad_t *pads, int n, int track)
-{
-    int mine = -1, all = -1;
-    uint32_t ms = 0, as = 0;
-    for (int i = 0; i < n; i++) {
-        const ctl_roll_pad_t *p = &pads[i];
-        if (p->code < 0 || p->code >= CTL_ROLL_CODES) continue;
-        if (p->track == track && (mine < 0 || p->seq > ms)) { mine = p->code; ms = p->seq; }
-        else if (p->track < 0 && (all < 0 || p->seq > as)) { all = p->code; as = p->seq; }
-    }
-    return mine >= 0 ? mine : all;
-}
