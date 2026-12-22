@@ -2127,11 +2127,8 @@ static void __attribute__((noinline)) paint(void)
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else if (mode == MODE_MUTE) {
-            int maxlen = 16;
-            for (int t = 0; t < TRACKS; t++) if (tlen(CURPAT, t) > maxlen) maxlen = tlen(CURPAT, t);
-            int maxpage = (maxlen - 1) / PAGE;
-            led_set(LED_GRID_L, play_start_page > 0 ? 5 : 0);
-            led_set(LED_GRID_R, play_start_page < maxpage ? 5 : 0);
+            led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);
+            led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);
         } else {
             led_set(LED_GRID_L, mode == MODE_STEP && page > 0 ? 2 : 0);
             led_set(LED_GRID_R, mode == MODE_STEP && page < PAGES - 1 ? 2 : 0);
@@ -2394,19 +2391,19 @@ static void menu_toast_set(const char *s) { cat(menu_toast, s); menu_toast_ms = 
    every destination before changing any of the global track assignments. */
 static void map_tracks(bool major)
 {
-    uint8_t notes[DTRACKS + XTRACKS] = {0};
+    uint8_t notes[RT_DRUM_TRACKS] = {0};
     int root = map_root + 1;
     bool any = false;
-    for (int i = 0; i < DTRACKS + XTRACKS; i++) {
-        if (is_cc(vtrack(i))) continue;
-        int note = major ? key_deg_note(root, KEY_DEFAULT_SCALE, i) : root + i;
+    for (int rt = 0; rt < RT_DRUM_TRACKS; rt++) {
+        if (rt_is_cc(rt)) continue;
+        int note = major ? key_deg_note(root, KEY_DEFAULT_SCALE, rt) : root + rt;
         if (note > 127) { menu_toast_set("Root too high"); return; }
-        notes[i] = (uint8_t)note;
+        notes[rt] = (uint8_t)note;
         any = true;
     }
     if (!any) { menu_toast_set("All CC"); return; }
-    for (int i = 0; i < DTRACKS + XTRACKS; i++)
-        if (notes[i]) set_tnote(vtrack(i), notes[i]);
+    for (int rt = 0; rt < RT_DRUM_TRACKS; rt++)
+        if (notes[rt]) rt_set_track_note(rt, notes[rt]);
     edited_global();
     menu_toast_set("Mapped");
 }
@@ -3010,38 +3007,35 @@ static void scroll_tracks(int d)
 }
 
 /* DRUM mode + REC while playing: write the hit into the current pattern at the nearest step.
-   A hit in the second half of a step lands on the next one. A step that hasn't played yet then
-   skips its note once (the live note already sounded).
-   The hit goes to the track playing that note on that channel; if there is none, the first track
-   with no steps in any pattern takes over that note and channel. */
-static bool track_unused(int t) { return engine_steps_track_empty(t); }   /* no steps in any pattern */
-
+   The hit is matched and assigned in storage-native T1-T32 order, independent of the legacy engine order. */
 static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key);
 
-/* The drum track set to this note + channel, or -1 (the pads' record_hit and MIDI IN's record_in). */
+/* The drum track set to this note + channel, or -1. Returns a storage-native T1-T32 index. */
 static int drum_track_for(uint8_t note, uint8_t chan1)
 {
-    int t = -1;
-    for (int d = 0; d < DTRACKS + XTRACKS && t < 0; d++) {   /* the drum tracks in display order: T1-T16, T17-T24 (not CC tracks) */
-        int i = vtrack(d);
-        if (!is_cc(i) && tnote(i) == note && tchan(i) == chan1 && (!is_x(i) || !track_unused(i) || G.x_note[x_of(i)])) t = i;   /* (an empty T17-T24 still on its default note doesn't catch it) */
+    for (int rt = 0; rt < RT_DRUM_TRACKS; rt++) {
+        bool configured = rt_track_note(rt) != 0;
+        if (!rt_is_cc(rt) && rt_note(rt) == note && rt_channel(rt) == chan1 &&
+            (rt < DTRACKS || !steps_track_empty(rt) || configured)) return rt;
     }
-    return t;
+    return -1;
 }
 
 static void record_hit(uint8_t note, uint8_t chan1, int lv, uint8_t vel, uint32_t now)
 {
     if (!(playing || ext_playing)) return;
-    int t = drum_track_for(note, chan1);
-    if (t < 0) {
-        for (int d = 0; d < DTRACKS + XTRACKS && t < 0; d++) { int i = vtrack(d); if (!is_cc(i) && track_unused(i)) t = i; }
-        if (t < 0) { cat(status_line, "no track"); return; }
-        set_tnote(t, note); set_tchan(t, chan1);
-        if (mute_bit(t)) toggle_mute(t);
+    int rt = drum_track_for(note, chan1);
+    if (rt < 0) {
+        for (int i = 0; i < RT_DRUM_TRACKS && rt < 0; i++)
+            if (!rt_is_cc(i) && steps_track_empty(i)) rt = i;
+        if (rt < 0) { cat(status_line, "no track"); return; }
+        rt_set_track_note(rt, note);
+        rt_set_track_channel(rt, chan1);
+        G.pat_mute[CURPAT] &= ~(UINT64_C(1) << rt);
         edited_global();
-        char *o = cat(status_line, "rec>"); cat(o, track_name(t));
+        char *o = cat(status_line, "rec>"); cat(o, track_name_rt(rt));
     }
-    record_step(t, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note));
+    record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note));
 }
 
 /* Write a live note into track t at the nearest step (melodic tracks also keep its note). */
@@ -3827,7 +3821,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     cancel_save_of(KIND_PAT(p));
                     steps_clear_pattern(p);
                     G.pat_col[p] = 0;                   /* deleted patterns return to the unassigned empty/white state */
-                    for (int t = 0; t < TRACKS; t++) steps_len[p][engine_step_track(t)] = 0;
+                    for (int rt = 0; rt < RT_TRACKS; rt++) steps_len[p][rt] = 0;
                     edited_pattern(p);
                     if (queued_pat == p) queued_pat = -1;
                     if (CURPAT == p) { CURPAT = 0; queued_pat = -1; }
