@@ -200,7 +200,7 @@ int main(void)
             uint32_t len = read_record(p);
             if (steps_record_load(q, rec, len) && p != q) ref_copy(p, q);
         }
-        if ((i % 97 == 0 || op >= 90) && !agree()) { ok = 0; printf("  diverged at op %d (kind %d)\n", i, op); break; }
+        if ((i % 97 == 0 || op >= 90) && !agree()) { ok = 0; printf("  diverged at op %d (kind %d), last copy %d -> %d, sizes %u -> %u\n", i, op, last_copy_src, last_copy_dst, last_copy_ssz, last_copy_dsz); break; }
     }
     CHECK(ok && agree(), "40000 random writes / copies / clears / record round trips agree with the dense model");
     CHECK(steps_note(0, 3, 0) == 0, "drum tracks have no note");
