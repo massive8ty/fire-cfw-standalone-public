@@ -5,7 +5,7 @@ import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, "main.c"), encoding="utf-8").read().replace("\r\n", "\n")
-EXPECTED = 311
+EXPECTED = 313
 p = f = 0
 
 
@@ -1311,6 +1311,12 @@ check("steps_copy_track_between(srcp, src, dstp, dst)" in code(body("copy_track_
       and "v.note = drum_note;" in code(body("copy_track_runtime"))
       and "rt_set_track_note(dst, first_note);" in code(body("copy_track_runtime")),
       "cross-type track copy translates drum notes to melodic steps and melodic notes to a drum assignment")
+check("undo_track_note_before_copy(dst);" in code(body("copy_track_runtime"))
+      and "undo_note_valid[spare] = undo_note_valid[undo_cur];" in code(body("undo_do"))
+      and "rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);" in code(body("undo_do")),
+      "M-to-T copy undo and redo restore the destination drum note as part of the same operation")
+check(not re.search(r"\\broll_[A-Za-z0-9_]*\\b", SRC) and "KNOB MODE: next bank" in SRC,
+      "obsolete roller state and controls are removed from the standalone firmware")
 print(f"wiring_test: {p} passed, {f} failed (expected {EXPECTED})")
 sys.exit(1 if f or p + f != EXPECTED else 0)
 
