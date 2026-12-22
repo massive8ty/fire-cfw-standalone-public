@@ -3962,16 +3962,16 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             undo_begin(CURPAT, false);              /* a press starts an edit (it only becomes the undo point if it changes something) */
             if (fire_held(IN_ALT)) {                /* ALT + pad: track length */
-                steps_len[CURPAT][engine_step_track(t)] = (uint8_t)(s + 1);
+                steps_len[CURPAT][t] = (uint8_t)(s + 1);
                 char *o = cat(status_line, "len "); cat_int(o, s + 1);
             } else if (s >= step_view_len(CURPAT, t)) {
                 continue;                           /* past the track's end */
             } else if (fire_held(IN_SHIFT)) {       /* SHIFT + pad: velocity tier, lit steps only (v0.40: drops a SELECT velocity) */
                 int lv = st & 3;
                 if (lv == LV_OFF) continue;
-                step_t sv; engine_steps_read(CURPAT, t, s, &sv);
+                step_t sv; steps_read(CURPAT, t, s, &sv);
                 sv.b = (uint8_t)((st & ~3) | (lv == LV_ACCENT ? LV_SOFT : lv == LV_SOFT ? LV_NORMAL : LV_ACCENT)); sv.vel = 0;
-                engine_steps_write(CURPAT, t, s, &sv);
+                steps_write(CURPAT, t, s, &sv);
                 rt_audition(t, sv.note, LEVEL_VEL[sv.b & 3]);
             } else {                                /* plain: unlit -> on now; lit -> off on release (unless edited) */
                 check_hold();                       /* a hold from another view / page is already dropped */
@@ -4339,39 +4339,63 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (!row_clear_ok()) continue;
                 if (row_knob4 == ROW_IDLE) row_knob4 = fire_held(IN_SHIFT) ? ROW_TYPE : ROW_SHIFT;
                 if (row_knob4 == ROW_SHIFT) {
-                    row_nudge(CURPAT, t, v);
+                    if (mode == MODE_STEP) row_nudge(CURPAT, rt_legacy_engine_track(t), v);
+                    else row_nudge(CURPAT, t, v);
                     dirty = true;
                     continue;
                 }
                 /* Only switch type while SHIFT is still held. Ignore trailing turns. */
-                if (!fire_held(IN_SHIFT) || is_mel(t) || (v > 0) == is_cc(t)) continue;
-                if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }   /* a tied note must not hang */
-                int rt = engine_step_track(t);
-                if (rt < 0 || rt >= RT_DRUM_TRACKS) continue;
-                G.cc_trk[rt >> 3] ^= (uint8_t)(1u << (rt & 7));
+                if (!fire_held(IN_SHIFT)) continue;
+                if (mode == MODE_STEP) {
+                    if (rt_track_is_melodic(t) || (v > 0) == rt_is_cc(t)) continue;
+                    if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }
+                    if (t >= RT_DRUM_TRACKS) continue;
+                    G.cc_trk[t >> 3] ^= (uint8_t)(1u << (t & 7));
+                } else {
+                    if (is_mel(t) || (v > 0) == is_cc(t)) continue;
+                    if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }
+                    int rt = engine_step_track(t);
+                    if (rt < 0 || rt >= RT_DRUM_TRACKS) continue;
+                    G.cc_trk[rt >> 3] ^= (uint8_t)(1u << (rt & 7));
+                }
                 dirty = true; edited_global();
                 continue;
             }
             held_row_turned = true;
             if (k == 2) {                           /* the CC this track's step locks send */
-                if (is_cc(t)) continue;             /* (a CC track's steps carry their value: no lock CC) */
-                uint8_t *lc = lock_cc_p(t);
-                int c = *lc + v;
-                *lc = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c);
+                if (mode == MODE_STEP) {
+                    if (rt_is_cc(t)) continue;
+                    uint8_t *lc = rt_track_lock_cc_p(t);
+                    int c = *lc + v;
+                    *lc = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c);
+                } else {
+                    if (is_cc(t)) continue;
+                    uint8_t *lc = lock_cc_p(t);
+                    int c = *lc + v;
+                    *lc = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c);
+                }
                 dirty = true; edited_global();
                 continue;
             }
             if (k == 1) {
-                int old = is_mel(t) ? m_cur[mel_cur_index(t)] : tnote(t);
+                bool mel = mode == MODE_STEP ? rt_track_is_melodic(t) : is_mel(t);
+                int old = mode == MODE_STEP ? (mel ? m_cur[t - RT_DRUM_TRACKS] : rt_note(t)) : (mel ? m_cur[mel_cur_index(t)] : tnote(t));
                 int n = old + v;
                 n = n < 1 ? 1 : n > 127 ? 127 : n;
                 if (n == old) continue;
-                if (is_mel(t)) m_cur[mel_cur_index(t)] = n;
-                else set_tnote(t, n);
-                audition(t, n, LEVEL_VEL[LV_NORMAL]);
-                if (is_mel(t)) { dirty = true; continue; }
+                if (mel) { if (mode == MODE_STEP) m_cur[t - RT_DRUM_TRACKS] = n; else m_cur[mel_cur_index(t)] = n; }
+                else if (mode == MODE_STEP) rt_set_track_note(t, (uint8_t)n);
+                else set_tnote(t, (uint8_t)n);
+                if (mode == MODE_STEP) rt_audition(t, (uint8_t)n, LEVEL_VEL[LV_NORMAL]);
+                else audition(t, (uint8_t)n, LEVEL_VEL[LV_NORMAL]);
+                if (mel) { dirty = true; continue; }
             }
-            else { int c = tchan(t) + v; c = c < 1 ? 1 : c > 16 ? 16 : c; set_tchan(t, (uint8_t)c); }
+            else {
+                int ch = (mode == MODE_STEP ? rt_channel(t) : tchan(t)) + v;
+                ch = ch < 1 ? 1 : ch > 16 ? 16 : ch;
+                if (mode == MODE_STEP) rt_set_track_channel(t, (uint8_t)ch);
+                else set_tchan(t, (uint8_t)ch);
+            }
             dirty = true; edited_global();
             continue;
         }
