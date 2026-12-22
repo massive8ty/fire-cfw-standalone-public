@@ -2614,7 +2614,7 @@ static void __attribute__((noinline)) render(void)
     int inspect_track = armed_track;
     bool inspect_peek = false;
     if (inspect_track < 0 && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-        inspect_track = held_mute_track;
+        inspect_track = engine_step_track(held_mute_track);
         inspect_peek = true;
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
