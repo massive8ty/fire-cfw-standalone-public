@@ -17,7 +17,7 @@ static const play_out_t O = {o_cc, o_on, o_off};
 
 static step_t S(uint8_t note, int8_t a, int8_t b, int hold, uint8_t lock)
 {
-    step_t v = {2, note, (uint8_t)(hold << 6), lock, a, b};
+    step_t v = {.b = 2, .note = note, .cond = (uint8_t)(hold << 6), .lock = lock, .ch2 = a, .ch3 = b};
     return v;
 }
 /* play a step, append "|n=<returned>" */
