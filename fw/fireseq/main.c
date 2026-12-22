@@ -90,6 +90,32 @@ __attribute__((used)) static const char BUILD_TAG[] = "ORCBUILD=" BUILD_ID_STR;
 #define XTRACKS 8                                   /* v0.29: drum tracks T17-T24 = tracks 24-31 (after the melodic ones, so older saves keep their places) */
 #define TRACKS (DTRACKS + MTRACKS + XTRACKS)
 #define TRACKS_V28 24                               /* the per-track arrays of the settings record up to v0.28 */
+
+/* New logical track model. Keep the legacy engine constants above unchanged while
+   each subsystem is migrated; these helpers define the stable 56-track identity.
+   New order: T1-T32 = 0-31, M33-M56 = 32-55.
+   Legacy order: T1-T16, M1-M8, T17-T24. */
+#define RT_DRUM_TRACKS 32
+#define RT_MEL_TRACKS 24
+#define RT_TRACKS (RT_DRUM_TRACKS + RT_MEL_TRACKS)
+static inline int rt_track_from_legacy(int t)
+{
+    if (t < 0 || t >= TRACKS) return -1;
+    if (t < DTRACKS) return t;
+    if (t < DTRACKS + MTRACKS) return RT_DRUM_TRACKS + (t - DTRACKS);
+    return DTRACKS + MTRACKS + (t - DTRACKS - MTRACKS);
+}
+static inline int legacy_track_from_rt(int t)
+{
+    if (t < 0 || t >= RT_TRACKS) return -1;
+    if (t < RT_DRUM_TRACKS) return t < DTRACKS ? t : DTRACKS + MTRACKS + (t - DTRACKS);
+    return DTRACKS + (t - RT_DRUM_TRACKS);
+}
+static inline bool rt_track_is_melodic(int t) { return t >= RT_DRUM_TRACKS && t < RT_TRACKS; }
+_Static_assert(RT_TRACKS == ST_TRACKS && RT_DRUM_TRACKS == ST_MEL_FIRST
+               && RT_TRACKS == ST_MEL_END + (RT_MEL_TRACKS - (ST_MEL_END - ST_MEL_FIRST)),
+               "runtime and step storage track counts");
+                               /* the per-track arrays of the settings record up to v0.28 */
 #define MAXSTEPS 128
 #define PATTERNS 32
 #define VIEW_ROWS 4
