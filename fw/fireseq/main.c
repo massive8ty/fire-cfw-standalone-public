@@ -440,7 +440,10 @@ typedef struct {
     uint8_t pat_mute_init;                           /* v0.51: migrate the former global mute state once */
 } global_t;
 
-_Static_assert(TRACKS == ST_TRACKS && DTRACKS == ST_MEL_FIRST && DTRACKS + MTRACKS == ST_MEL_END && TRACKS_V28 == ST_TRACKS_V2
+/* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
+   the expanded 56-track storage layout. Do not assert that their track indexes match:
+   legacy engine indexes 16-23 are melodic, while storage indexes 32-55 are melodic. */
+_Static_assert(TRACKS <= ST_TRACKS && TRACKS_V28 == ST_TRACKS_V2
                && PATTERNS == ST_PATTERNS && MAXSTEPS == ST_MAXSTEPS, "steps.h sizes");
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
 _Static_assert(offsetof(global_t, pat_mute_init) > offsetof(global_t, midi_in_ch), "pat_mute_init must remain after the previous global settings");
