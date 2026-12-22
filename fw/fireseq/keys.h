@@ -62,7 +62,7 @@ int mute56_track_id(int display);           /* 0-31 = T1-T32, 32-55 = M33-M56; -
 /* Mute timing: when a mute / solo made while playing lands. 0 = at once, 1 = the next beat, 2 = the next bar. */
 enum { MT_NOW, MT_BEAT, MT_BAR, MT_N };
 int mute_due(int timing, uint32_t g);       /* does step g (counted from the start, 16 per bar) take queued mutes? */
-/* Choke groups (v0.41; were v0.40's mute groups, same bytes): one number per track (0 = none, 1-8), two tracks to a byte. */
+/* Choke groups (v0.41; were v0.40's mute groups, same bytes): one number per track (0 = none, 1-8), two tracks to a byte; 56 tracks = 28 bytes. */
 int mgrp_get(const uint8_t *a, int i);
 void mgrp_set(uint8_t *a, int i, int grp);
 
