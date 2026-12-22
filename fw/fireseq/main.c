@@ -511,8 +511,13 @@ static bool global_dirty;
 static inline bool is_mel(int t) { return t >= DTRACKS && t < DTRACKS + MTRACKS; }
 static inline bool is_x(int t) { return t >= DTRACKS + MTRACKS; }   /* T17-T24 */
 static inline int x_of(int t) { return t - DTRACKS - MTRACKS; }
-/* A drum track can be a CC track (v0.29): its steps send CC <its note> = the step's lock value, else the level's velocity. */
-static inline bool is_cc(int t) { return !is_mel(t) && (G.cc_trk[t >> 3] >> (t & 7) & 1); }
+/* A drum track can be a CC track (v0.29). CC flags use the new storage
+   order, so legacy engine T17-T24 address bits 16-23, not bits 24-31. */
+static inline bool is_cc(int t)
+{
+    int rt = engine_step_track(t);
+    return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u);
+}
 static inline int tlen(int p, int t) { int l = steps_len[p][engine_step_track(t)]; return l ? l : 16; }
 static inline int level(int p, int t, int s) { return engine_steps_get(p, t, s) & 3; }
 /* v0.40: the screen's step size: a step's own velocity drawn as the level nearest it (the 16-level pads' bands) */
@@ -523,21 +528,26 @@ static int level_shown(int p, int t, int s)
     if (!v.vel) return v.b & 3;
     return v.vel < 80 ? LV_SOFT : v.vel < 114 ? LV_NORMAL : LV_ACCENT;
 }
-static inline uint8_t tnote(int t)                  /* drum tracks only */
+static inline uint8_t tnote(int t)                  /* drum tracks only; t is a legacy engine index */
 {
-    if (is_x(t)) return G.x_note[x_of(t)] ? G.x_note[x_of(t)] : XDEF_NOTE[x_of(t)];
-    return G.note[t] ? G.note[t] : DEF_NOTE[t];
+    int rt = engine_step_track(t);
+    uint8_t n = rt_track_note(rt);
+    if (n) return n;
+    if (rt < DTRACKS) return DEF_NOTE[rt];
+    if (rt < DTRACKS + XTRACKS) return XDEF_NOTE[rt - DTRACKS];
+    return (uint8_t)(72 + rt - DTRACKS - XTRACKS); /* T25-T32 defaults */
 }
-static inline void set_tnote(int t, uint8_t n) { if (is_x(t)) G.x_note[x_of(t)] = n; else G.note[t] = n; }
+static inline void set_tnote(int t, uint8_t n) { rt_set_track_note(engine_step_track(t), n); }
 static inline uint8_t tchan(int t)
 {
-    if (is_mel(t)) { uint8_t c = G.m_chan[t - DTRACKS]; return (c >= 1 && c <= 16) ? c : (uint8_t)(t - DTRACKS + 1); }
-    uint8_t c = is_x(t) ? G.x_chan[x_of(t)] : G.chan[t];
-    return (c >= 1 && c <= 16) ? c : 10;
+    int rt = engine_step_track(t);
+    uint8_t c = rt_track_channel(rt);
+    if (c >= 1 && c <= 16) return c;
+    return rt_track_is_melodic(rt) ? (uint8_t)(rt - RT_DRUM_TRACKS + 1) : 10;
 }
-static inline void set_tchan(int t, uint8_t c) { if (is_mel(t)) G.m_chan[t - DTRACKS] = c; else if (is_x(t)) G.x_chan[x_of(t)] = c; else G.chan[t] = c; }
-static inline uint8_t *lock_cc_p(int t) { return is_x(t) ? &G.x_lock_cc[x_of(t)] : &G.lock_cc[t]; }
-static inline uint8_t *trk_lvl_p(int t) { return is_x(t) ? &G.x_trk_lvl[x_of(t)] : &G.trk_lvl[t]; }
+static inline void set_tchan(int t, uint8_t c) { rt_set_track_channel(engine_step_track(t), c); }
+static inline uint8_t *lock_cc_p(int t) { return rt_track_lock_cc_p(engine_step_track(t)); }
+static inline uint8_t *trk_lvl_p(int t) { return rt_track_level_p(engine_step_track(t)); }
 
 /* 56-track settings accessors. These use NEW logical indexes (T1-T32 = 0-31,
    M33-M56 = 32-55); legacy engine accessors above remain unchanged until the
@@ -4277,7 +4287,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 /* Only switch type while SHIFT is still held. Ignore trailing turns. */
                 if (!fire_held(IN_SHIFT) || is_mel(t) || (v > 0) == is_cc(t)) continue;
                 if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }   /* a tied note must not hang */
-                G.cc_trk[t >> 3] ^= (uint8_t)(1u << (t & 7));
+                int rt = engine_step_track(t);
+                if (rt < 0 || rt >= RT_DRUM_TRACKS) continue;
+                G.cc_trk[rt >> 3] ^= (uint8_t)(1u << (rt & 7));
                 dirty = true; edited_global();
                 continue;
             }
