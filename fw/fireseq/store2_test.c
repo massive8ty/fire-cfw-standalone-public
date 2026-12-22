@@ -105,7 +105,7 @@ int main(void)
     /* v0.12: a save cancelled BEFORE its first word gives its space back (no blank hole) */
     {
         uint32_t used0 = S2_AREA_SIZE - store2_free_bytes();
-        uint8_t live[300]; fill(live, 77);
+        uint8_t live[300]; fill(live, sizeof live, 77);
         CHECK(store2_begin(4, live, sizeof live), "begin");
         store2_cancel();                            /* nothing written yet */
         CHECK(S2_AREA_SIZE - store2_free_bytes() == used0, "cancel before the first word: the space is given back");
