@@ -1556,7 +1556,7 @@ static void play_step(uint32_t g, uint32_t now)
         if (skip & (UINT64_C(1) << rt)) continue;
         int len = rt_tlen(CURPAT, rt);
         if (held_notes[rt].n && g - held_since[rt] > (uint32_t)len) play_release(&held_notes[rt], &OUT);
-        uint32_t gp = rt_roll_g(rt, g);
+        uint32_t gp = g;
         int pos = (int)(gp % (uint32_t)len);
         step_t v;
         if (rec_held_rt(rt, CURPAT, pos, now)) continue;
