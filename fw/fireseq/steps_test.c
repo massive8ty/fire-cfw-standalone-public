@@ -12,6 +12,8 @@
 static step_t ref[ST_PATTERNS][ST_TRACKS][ST_MAXSTEPS];
 static uint8_t refl[ST_PATTERNS][ST_TRACKS];
 static int fails, checks;
+static int last_copy_src = -1, last_copy_dst = -1;
+static uint32_t last_copy_ssz, last_copy_dsz;
 #define CHECK(c, msg) do { checks++; if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 static int mel(int t) { return st_mel(t); }
@@ -191,7 +193,7 @@ int main(void)
             if (steps_set_byte(p, t, s, v.b)) { step_t r = ref[p][t][s]; if (!(r.b & 3)) memset(&r, 0, sizeof r); r.b = v.b; ref[p][t][s] = norm(t, r); }
         } else if (op < 90) { step_t z = {0}; if (steps_write(p, t, s, &z)) ref[p][t][s] = norm(t, z); }
         else if (op < 93) { uint8_t l = (uint8_t)(rand() % 129); steps_len[p][t] = l; refl[p][t] = l; }
-        else if (op < 95) { int q = rand() % ST_PATTERNS; if (steps_copy_pattern(p, q) && p != q) ref_copy(p, q); }
+        else if (op < 95) { int q = rand() % ST_PATTERNS; last_copy_src = p; last_copy_dst = q; last_copy_ssz = steps_pattern_size(p); last_copy_dsz = steps_pattern_size(q); if (steps_copy_pattern(p, q) && p != q) ref_copy(p, q); }
         else if (op < 96) { steps_clear_pattern(p); memset(ref[p], 0, sizeof ref[p]); }
         else {
             int q = rand() % ST_PATTERNS;
