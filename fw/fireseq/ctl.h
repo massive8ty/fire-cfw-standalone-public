@@ -213,18 +213,4 @@ typedef struct { uint32_t t[CTL_TAP_MAX]; int n; int probation; } ctl_tap_t;   /
 /* A tap at now_ms. Returns the new tempo (40-300 BPM), or 0 when this tap sets none (the first of a count, a bounce, a restart). */
 int ctl_tap(ctl_tap_t *s, uint32_t now_ms);
 
-/* ---- the ROLLER / LOOPER (v0.29, like the BeatStep Pro's) ----
- * While a roller pad is held, a track plays a short loop that starts at the step that was about to sound when it began
- * (the anchor), instead of its real position. The sequencer's own step counter keeps running underneath, so on release
- * the track simply plays the real step again = exactly where it would have been. Codes 0-4 loop 16 / 8 / 4 / 2 / 1 steps;
- * 5-7 repeat the anchor step 2 / 3 / 4 times per step (1/32, 1/48 = sixteenth triplets, 1/64). */
-#define CTL_ROLL_CODES 8
-extern const char *const CTL_ROLL_NAME[CTL_ROLL_CODES];     /* "1 bar", "1/2", "1/4", "1/8", "1/16", "1/32", "1/48", "1/64" */
-uint32_t ctl_roll_g(uint32_t g, uint32_t anchor, int code);  /* the step to play instead of g (code < 0 = no roll: g) */
-int ctl_roll_hits(int code);                    /* hits per step forced by the roll, 0 = the step's own ratchet */
-/* Which code a track rolls with, from the held roller pads: `n` pads, pad i = {code, track (-1 = all tracks), press order}.
-   The newest pad naming this track wins, else the newest all-tracks pad, else -1 (no roll). */
-typedef struct { int8_t code, track; uint32_t seq; } ctl_roll_pad_t;
-int ctl_roll_code(const ctl_roll_pad_t *pads, int n, int track);
-
 #endif
