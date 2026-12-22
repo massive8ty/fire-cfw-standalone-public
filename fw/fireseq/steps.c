@@ -303,6 +303,26 @@ bool steps_track_used(int p, int t)
     return (mapw(k, 0) | mapw(k, 1) | mapw(k, 2) | mapw(k, 3)) != 0;
 }
 
+bool steps_copy_track_between(int srcp, int srct, int dstp, int dstt)
+{
+    if (srcp < 0 || srcp >= ST_PATTERNS || dstp < 0 || dstp >= ST_PATTERNS ||
+        srct < 0 || srct >= ST_TRACKS || dstt < 0 || dstt >= ST_TRACKS) return false;
+    if (srcp == dstp) return steps_copy_track(srcp, srct, dstt);
+    step_t snapshot[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
+    uint32_t sk = blk(srcp, srct), dk = blk(dstp, dstt);
+    uint32_t ss = used_blk(sk) ? off[sk + 1] - off[sk] : 0;
+    uint32_t ds = used_blk(dk) ? off[dk + 1] - off[dk] : 0;
+    uint32_t target = live_size(dstp) - ds + ss;
+    if (off[NBLK] - ds + ss > ST_POOL || !fits(dstp, target)) return false;
+    for (int i = 0; i < ST_MAXSTEPS; i++) have[i] = steps_read(srcp, srct, i, &snapshot[i]);
+    step_t empty = {0};
+    for (int i = 0; i < ST_MAXSTEPS; i++) if (!steps_write(dstp, dstt, i, &empty)) return false;
+    for (int i = 0; i < ST_MAXSTEPS; i++) if (have[i] && !steps_write(dstp, dstt, i, &snapshot[i])) return false;
+    steps_len[dstp][dstt] = steps_len[srcp][srct];
+    return true;
+}
+
 bool steps_track_empty(int t)
 {
     if (t < 0 || t >= ST_TRACKS) return true;
