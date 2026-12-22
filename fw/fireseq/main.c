@@ -4321,9 +4321,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         uint8_t ch = (uint8_t)(kb_chan(kc, b, k) - 1);
         if (kc == KC_PATTERN) {
-            int t = armed_track >= 0 && armed_track < TRACKS ? armed_track :
-                    mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
-            if (t >= 0) ch = (uint8_t)(tchan(t) - 1);
+            int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track : -1;
+            int legacy = rt < 0 && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+            if (rt >= 0) ch = (uint8_t)(rt_channel(rt) - 1);
+            else if (legacy >= 0) ch = (uint8_t)(tchan(legacy) - 1);
         }
         char *o;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
