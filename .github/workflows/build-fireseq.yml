@@ -71,7 +71,7 @@ jobs:
           /tmp/fireseq-hostm-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
           /tmp/fireseq-store2-test
-          python3 -B fw/fireseq/wiring_test.py
+          python3 -B fw/fireseq/integration_test.py
           python3 -B fw/fireseq/menu_render.py /tmp/fireseq-menu-render
           python3 -B fw/fireseq/host_vu_test.py
 
