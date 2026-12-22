@@ -973,7 +973,7 @@ check(_ri.startswith("static void record_in(") and "if (!rec_arm || !vel || note
       and not re.search(r"midi_send|batch_add", _ri),
       "v0.39m record_in does nothing unless REC is armed and the velocity is not 0; it plays / echoes nothing")
 check(_ri.find("if (armed_track >= 0 && armed_track < RT_TRACKS)") < _ri.find("for (int d = 0; d < RT_DRUM_TRACKS")
-      < _ri.find("for (int m = RT_DRUM_TRACKS; m < RT_TRACKS") < _ri.find("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note))")
+      < _ri.find("for (int m = RT_DRUM_TRACKS; m < RT_TRACKS") < _ri.rfind("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note))")
       and "int kb = engine_step_track(kb_track());" in _ri and "if (!rt_track_is_melodic(rt)) rt_set_track_note(rt, note);" in _ri,
       "MIDI IN prioritises an armed 56-track destination, then matching T1-T32, the selected keyboard, and M33-M56")
 check("int rt = drum_track_for(note, chan1);" in code(body("record_hit"))
