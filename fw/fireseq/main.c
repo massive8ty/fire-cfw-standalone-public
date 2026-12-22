@@ -837,6 +837,7 @@ static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
 static int mute_copy_track_src = -1, mute_copy_pat_src = -1, mute_pat_pending = -1; /* MUTE copy source / deferred pattern tap */
+static int mute_copy_track_src_pat = -1, mute_copy_track_dst_pat = -1;
 static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
@@ -3711,6 +3712,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
             if (p >= 0) {
+                if (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) && !held_mute_used) {
+                    mute_copy_track_src = held_mute_track;
+                    mute_copy_track_src_pat = CURPAT;
+                    mute_copy_track_dst_pat = p;
+                    held_mute_used = true;
+                    mute_pat_pending = -1;
+                    dirty = true;
+                    continue;
+                }
                 if (mute_pat_pending >= 0 && mute_pat_pending != p && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
                     mute_copy_pat_src = mute_pat_pending; mute_pat_pending = -1;
                 }
@@ -3747,6 +3757,17 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (display < 0) continue;
             int t = mute56_track_id(display);
+            if (mute_copy_track_src >= 0 && mute_copy_track_dst_pat >= 0) {
+                int src = mute_copy_track_src, dstp = mute_copy_track_dst_pat;
+                undo_begin(dstp, false);
+                cancel_save_of(KIND_PAT(dstp));
+                if (steps_copy_track_between(mute_copy_track_src_pat, src, dstp, t)) {
+                    edited_pattern(dstp); status_brief("track copied to pattern");
+                } else pool_full();
+                mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
+                held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+                dirty = true; continue;
+            }
             if (held_mute_track >= 0 && held_mute_track != t && ctl_held_long(held_mute_ms, ms_ticks)) mute_copy_track_src = held_mute_track;
             if (mute_copy_track_src >= 0 && mute_copy_track_src != t) {
                 int src = mute_copy_track_src;
