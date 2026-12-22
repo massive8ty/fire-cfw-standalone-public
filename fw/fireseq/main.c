@@ -528,6 +528,15 @@ static int level_shown(int p, int t, int s)
     if (!v.vel) return v.b & 3;
     return v.vel < 80 ? LV_SOFT : v.vel < 114 ? LV_NORMAL : LV_ACCENT;
 }
+/* Forward declarations: legacy-engine accessors below delegate to the
+   56-track settings helpers defined immediately after them. */
+static inline uint8_t rt_track_note(int t);
+static inline void rt_set_track_note(int t, uint8_t n);
+static inline uint8_t rt_track_channel(int t);
+static inline void rt_set_track_channel(int t, uint8_t ch);
+static inline uint8_t *rt_track_lock_cc_p(int t);
+static inline uint8_t *rt_track_level_p(int t);
+
 static inline uint8_t tnote(int t)                  /* drum tracks only; t is a legacy engine index */
 {
     int rt = engine_step_track(t);
