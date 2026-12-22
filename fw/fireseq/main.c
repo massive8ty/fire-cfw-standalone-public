@@ -662,7 +662,8 @@ static inline void toggle_mute(int t)
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
 /* STEP view uses storage-native order; vtrack() remains the legacy engine adapter. */
-static inline int step_view_track(int i) { return i >= 0 && i < RT_TRACKS ? i : -1; }
+/* STEP rows mirror MUTE: the first track in a four-track block is at the bottom. */
+static inline int step_view_track(int row) { int rt = view_top + (VIEW_ROWS - 1 - row); return row >= 0 && row < VIEW_ROWS && rt < RT_TRACKS ? rt : -1; }
 static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }
 static inline int step_view_pos(int rt, uint32_t g) { int n = step_view_len(CURPAT, rt); return n ? (int)(g % (uint32_t)n) : 0; }
 static inline bool step_view_muted(int rt) { return rt_muted_at(rt, CURPAT, 0, false); }
@@ -1977,7 +1978,7 @@ static void paint_faders(void)
 static void paint_trkvol(void)
 {
     for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = step_view_track(view_top + r);
+        int t = step_view_track(r);
         const uint8_t *rgb = rt_track_rgb(t);
         int tl = rt_track_level(t);
         for (int c = 0; c < PAGE; c++) {
@@ -2032,7 +2033,7 @@ static void __attribute__((noinline)) paint(void)
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
     for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = step_view_track(view_top + r);
+        int t = step_view_track(r);
         int len = step_view_len(CURPAT, t), head = step_view_pos(t, last);
         const uint8_t *rgb = rt_track_rgb(t);
         for (int c = 0; c < PAGE; c++) {
@@ -2890,7 +2891,7 @@ static void __attribute__((noinline)) render(void)
         bool run = playing || ext_playing;
         uint32_t last = gstep ? gstep - 1 : 0;
         for (int r = 0; r < VIEW_ROWS; r++) {
-            int t = step_view_track(view_top + r), len = step_view_len(CURPAT, t);
+            int t = step_view_track(r), len = step_view_len(CURPAT, t);
             strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
             mu[r] = step_view_muted(t);
             for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st < len && steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 255; }
@@ -3739,7 +3740,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (pad >= 0 && mode == MODE_STEP && trkvol) {   /* tap a column: that track's volume (0 left .. full right) */
-            if (down) rt_trk_level_set(step_view_track(view_top + pad / 16), ctl_trk_pad_level(pad % 16));
+            if (down) rt_trk_level_set(step_view_track(pad / 16), ctl_trk_pad_level(pad % 16));
             continue;
         }
         /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
@@ -3749,7 +3750,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int rt = mute56_track_id(display);
                 mode = MODE_STEP;
                 trkvol = false;
-                view_top = rt < RT_TRACKS - VIEW_ROWS ? rt : RT_TRACKS - VIEW_ROWS;
+                view_top = (rt / VIEW_ROWS) * VIEW_ROWS;
                 status_brief("STEP focus");
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
@@ -4020,7 +4021,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (pad >= 0) {
-            int r = pad / 16, c = pad % 16, t = step_view_track(view_top + r), s = page * PAGE + c;
+            int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
             if (!down) {                            /* release: a lit step tapped (not edited) turns off */
                 check_hold();
@@ -4086,7 +4087,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (row >= 0 && mode == MODE_STEP && (fire_held(IN_REC) || arm_row_gesture == row)) {
-            if (down) { rec_arm = rec_arm_before_key; int rt = step_view_track(view_top + row); armed_track = armed_track == rt ? -1 : rt; arm_row_gesture = row; held_row = row; held_row_t = rt; held_row_turned = true; }
+            if (down) { rec_arm = rec_arm_before_key; int rt = step_view_track(row); armed_track = armed_track == rt ? -1 : rt; arm_row_gesture = row; held_row = row; held_row_t = rt; held_row_turned = true; }
             else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
             dirty = true;
             continue;
@@ -4098,7 +4099,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 held_row_turned = turned; held_row_ms = ms_ticks;
                 if (m >= 0) { int rt = row_trk[m]; if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << rt)); else rt_mute_flip(rt); }   /* a row another one landed on: its tap counts now */
                 row_knob4 = ROW_IDLE; row_delta = 0;
-                held_row_t = mode == MODE_STEP ? step_view_track(view_top + row) : vtrack(view_top + row); row_trk[row] = held_row_t;
+                held_row_t = mode == MODE_STEP ? step_view_track(row) : vtrack(view_top + row); row_trk[row] = held_row_t;
             } else if (ctl_row_release(&held_row, &turned, &row_consumed, row)) {   /* a tap: mute; v0.40 SHIFT + tap = solo */
                 if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else if (mode == MODE_STEP) rt_mute_flip(row_trk[row]); else mute_flip(row_trk[row]);
             }
@@ -4336,7 +4337,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (mode == MODE_STEP && trkvol && held_row < 0) {   /* knob k = row k's track volume, fine */
-            rt_trk_level_set(step_view_track(view_top + k), rt_track_level(step_view_track(view_top + k)) + v);
+            rt_trk_level_set(step_view_track(k), rt_track_level(step_view_track(k)) + v);
             continue;
         }
         if (fader_mode()) {
