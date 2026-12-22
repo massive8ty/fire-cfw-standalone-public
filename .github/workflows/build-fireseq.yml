@@ -47,7 +47,7 @@ jobs:
           test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
           test -d "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include"
 
-      - name: Run host step-storage tests
+      - name: Run host regression suites
         run: |
           gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/fireseq-steps-test
           /tmp/fireseq-steps-test
@@ -73,6 +73,8 @@ jobs:
           /tmp/fireseq-daw-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
           /tmp/fireseq-store2-test
+          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/paint_test.c fw/fireseq/paint.c -lm -o /tmp/fireseq-paint-test
+          /tmp/fireseq-paint-test
           python3 -B fw/fireseq/wiring_test.py
           python3 -B fw/fireseq/menu_render.py /tmp/fireseq-menu-render
           python3 -B fw/fireseq/host_vu_test.py
