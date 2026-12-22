@@ -831,7 +831,8 @@ static bool rec_arm;
 static bool rec_arm_before_key;
 static int armed_track = -1; /* storage index: T1-T32 = 0-31, M33-M56 = 32-55 */
 static int arm_row_gesture = -1;
-static int held_mute_track = -1;
+static int held_mute_track = -1; /* storage-native track index (0-55) */
+static uint8_t mute_pat_page; /* visible MUTE launcher bank: 8 patterns per page */
 static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
@@ -1792,53 +1793,50 @@ static void track_length_step(int t, int dir)
     dirty = true;
 }
 
+static const uint8_t MUTE56_COLUMN_RGB[14][3] = {
+    {7,0,0}, {7,3,0}, {7,7,0}, {7,7,7}, {3,7,0}, {0,7,0}, {0,7,4},
+    {0,7,7}, {4,0,7}, {7,0,4}, {2,0,7}, {7,0,7}, {0,4,7}, {0,0,7}
+};
 static void paint_mute(void)
 {
     bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
-            int R = 0, Gn = 0, B = 0, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
-            if (i >= 0 && alt) {                    /* ALT: global STACK membership */
-                int rt = engine_step_track(vtrack(i));
-                bool stacked = rt >= 0 && stack56_get(G.mgrp, rt);
-                if (stacked) {
-                    const uint8_t *g = MUTE_TRACK_RGB[vtrack(i) % 32];
-                    int k = blink ? 7 : 3;
-                    R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7;
-                } else if (engine_steps_track_used(CURPAT, vtrack(i))) R = Gn = B = 1;
-            } else if (i >= 0) {
-                int t = vtrack(i);
-                const uint8_t *rgb = MUTE_TRACK_RGB[t % 32];
-                bool used = engine_steps_track_used(CURPAT, t);
-                int rt = engine_step_track(t);
-                bool pend = (rt >= 0 && (pend_flip[CURPAT] >> rt & 1)) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
-                int k = !used ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
-                /* Empty tracks must be truly dark: do not clamp zero brightness to LED level 1. */
-                if (used && !muted(t) && flash_ms[engine_state_track(t)] && ms_ticks - flash_ms[engine_state_track(t)] < 90) { R = Gn = B = 7; }
-                else if (used) {
-                    if (pend && blink) k = k > 1 ? 1 : 4;
-                    /* Keep the track's hue when muted, but lower its brightness instead of extinguishing it. */
+            int R = 0, Gn = 0, B = 0;
+            int display = mute56_track_pad(r, c);
+            int p = mute56_pattern_slot(r, c);
+            if (display >= 0) {
+                int rt = mute56_track_id(display);
+                const uint8_t *rgb = MUTE56_COLUMN_RGB[display / 4];
+                bool used = steps_track_used(CURPAT, rt);
+                bool stacked = stack56_get(G.mgrp, rt);
+                bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
+                if (alt) {
+                    int k = stacked ? (blink ? 7 : 3) : used ? 1 : 0;
+                    R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
+                } else if (used) {
+                    int k = muted_now ? 2 : 4;
+                    if ((pend_flip[CURPAT] >> rt & 1u) && blink) k = 1;
                     R = rgb[0] ? ((rgb[0] * k + 6) / 7 < 1 ? 1 : (rgb[0] * k + 6) / 7) : 0;
                     Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
                     B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
-                if (used && mute_bit(t) && !k) R = 1;
-                if (armed_track == engine_step_track(t)) { R = Gn = B = 7; }
-            } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
-                if (pat_empty(p)) R = Gn = B = 0;             /* Empty patterns are always unlit, including current/queued. */
-                else if (p == CURPAT) R = Gn = B = 7;    /* current pattern: white */
-                else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;   /* next: blinks white */
-                else pat_rgb(p, in_chain(p) ? 4 : 1, &R, &Gn, &B);   /* chained = middle, the rest dim */
+                if (armed_track == rt) R = Gn = B = 7;
+            } else if (p >= 0) {
+                p += mute_pat_page * 8;
+                if (pat_empty(p)) R = Gn = B = 0;
+                else if (p == CURPAT) R = Gn = B = 7;
+                else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;
+                else pat_rgb(p, in_chain(p) ? 4 : 1, &R, &Gn, &B);
             }
             led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
         }
     int tm = G.mute_timing % MT_N;
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], r != 2 ? 2 : 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-    led_set(LED_ROWSIDE_G[0], 7);                   /* v0.43 CLEAR (green) */
-    led_set(LED_ROWSIDE_R[1], 7);                   /* MUTE ALL (red) */
-    led_set(LED_ROWSIDE_G[3], tm == MT_BEAT ? 7 : 0); led_set(LED_ROWSIDE_R[3], tm == MT_BAR ? 7 : 0);   /* timing: beat green, bar red */
+    led_set(LED_ROWSIDE_G[0], 7);
+    led_set(LED_ROWSIDE_R[1], 7);
+    led_set(LED_ROWSIDE_G[3], tm == MT_BEAT ? 7 : 0); led_set(LED_ROWSIDE_R[3], tm == MT_BAR ? 7 : 0);
 }
-
 static const uint8_t MR_GREY[3] = {3, 3, 3};       /* UNIVERSAL's grey (was the MPC remote's, removed in v0.40) */
 
 /* UNIVERSAL: each assigned pad dim in its colour (its base assignment's), bright while held or while a latch / toggle is
@@ -3657,13 +3655,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
         if (pad >= 0 && down && mode == MODE_MUTE && fire_held(IN_ROW3)) {
-            int i = mute_pad_index(pad / 16, pad % 16);
-            if (i >= 0) {
-                /* i is the MUTE display index (T1-T16, T17-T24, M1-M8).
-                   view_top uses that same display order; t is the storage index and differs for M1-M8. */
+            int display = mute56_track_pad(pad / 16, pad % 16);
+            if (display >= 0) {
+                int rt = mute56_track_id(display);
+                int legacy = rt_legacy_engine_track(rt);
                 mode = MODE_STEP;
                 trkvol = false;
-                view_top = i < TRACKS - VIEW_ROWS ? i : TRACKS - VIEW_ROWS;
+                if (legacy >= 0) view_top = legacy < TRACKS - VIEW_ROWS ? legacy : TRACKS - VIEW_ROWS;
+                else { status_brief("track is outside legacy STEP lanes"); }
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 dirty = true;
@@ -3671,7 +3670,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
         }
         if (pad >= 0 && mode == MODE_MUTE) {
-            int r = pad / 16, c = pad % 16, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
+            int r = pad / 16, c = pad % 16, display = mute56_track_pad(r, c), p = mute56_pattern_slot(r, c);
+            if (p >= 0) p += mute_pat_page * 8;
             if (!down) {
                 if (p >= 0 && mute_pat_pending == p) {
                     if (!mute_pat_recolour_used) {
@@ -3679,14 +3679,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     }
                     mute_pat_pending = -1; mute_copy_pat_ms = 0; mute_pat_recolour_used = false; dirty = true; continue;
                 }
-                if (i >= 0 && held_mute_track == vtrack(i)) {
-                    if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
-                    if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_trigger(held_mute_track);
+                if (display >= 0 && held_mute_track == mute56_track_id(display)) {
+                    int legacy = rt_legacy_engine_track(held_mute_track);
+                    if (!held_mute_used && legacy >= 0 && (mom_v >> legacy & 1)) { mom_v &= ~(UINT64_C(1) << legacy); dirty = true; }
+                    if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) {
+                        uint64_t stack = 0; for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u)) stack |= UINT64_C(1) << u;
+                        uint64_t cur = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
+                        uint64_t target = mute56_trigger_mask(held_mute_track, cur, stack), change = cur ^ target;
+                        if (change) { if (mutes_wait()) pend_flip[CURPAT] ^= change; else { G.pat_mute[CURPAT] = target; touched_global(); } dirty = true; }
+                    }
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
                 }
                 /* a track held during a solo: back out when let go */
-                if (i >= 0 && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
+                if (display >= 0) { int legacy = rt_legacy_engine_track(mute56_track_id(display)); if (legacy >= 0 && (mom_v >> legacy & 1)) { mom_v &= ~(UINT64_C(1) << legacy); dirty = true; } }
                 continue;
             }
             if (p >= 0) {
@@ -3724,13 +3730,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 mute_pat_action = (uint8_t)(ch ? 1 : fire_held(IN_ALT) ? 2 : 0);
                 continue;
             }
-            if (i < 0) continue;
-            int t = vtrack(i);
+            if (display < 0) continue;
+            int t = mute56_track_id(display);
             if (held_mute_track >= 0 && held_mute_track != t && ctl_held_long(held_mute_ms, ms_ticks)) mute_copy_track_src = held_mute_track;
             if (mute_copy_track_src >= 0 && mute_copy_track_src != t) {
                 int src = mute_copy_track_src;
                 undo_begin(CURPAT, false);
-                if (engine_steps_copy_track(CURPAT, src, t)) {
+                int src_legacy = rt_legacy_engine_track(src), dst_legacy = rt_legacy_engine_track(t);
+                if (src_legacy >= 0 && dst_legacy >= 0 && engine_steps_copy_track(CURPAT, src_legacy, dst_legacy)) {
                     edited_pattern(CURPAT); status_brief("track copied");
                 } else pool_full();
                 mute_copy_track_src = -1; held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
@@ -3738,16 +3745,17 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
                 held_mute_track = t; held_mute_used = true; held_mute_pending = false;
-                row_clear(CURPAT, t); dirty = true; continue;
+                steps_clear_track(CURPAT, t); steps_len[CURPAT][t] = 0; edited_pattern(CURPAT); dirty = true; continue;
             }
-            if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; { int rt = engine_step_track(t); armed_track = armed_track == rt ? -1 : rt; } held_mute_track = t; held_mute_used = true; dirty = true; continue; }
+            if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             pat_live_cc = -1;
-            uint64_t sv = solo_next(), b = UINT64_C(1) << t;
-            if (fire_held(IN_ALT)) { int rt = engine_step_track(t); stack56_set(G.mgrp, rt, !stack56_get(G.mgrp, rt)); edited_global(); status_brief(stack56_get(G.mgrp, rt) ? "STACK on" : "STACK off"); }
-            else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
-            else if (sv & b) solo_to(sv & ~b);      /* a soloed track tapped: it leaves the solo */
-            else if (sv) mom_v |= b;                /* a solo on: heard while held (at once, whatever the timing) */
+            int legacy = rt_legacy_engine_track(t);
+            uint64_t sv = solo_next(), b = legacy >= 0 ? UINT64_C(1) << legacy : 0;
+            if (fire_held(IN_ALT)) { stack56_set(G.mgrp, t, !stack56_get(G.mgrp, t)); edited_global(); status_brief(stack56_get(G.mgrp, t) ? "STACK on" : "STACK off"); }
+            else if (fire_held(IN_SHIFT) && legacy >= 0) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);
+            else if (legacy >= 0 && (sv & b)) solo_to(sv & ~b);
+            else if (sv && legacy >= 0) mom_v |= b;
             else { held_mute_pending = true; }       /* defer plain mute until release so hold + GRID can claim the gesture */
             dirty = true;
             continue;
@@ -4067,16 +4075,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
             } else if (mode == MODE_MUTE) {
                 int maxlen = 16;
-                for (int t = 0; t < TRACKS; t++) if (tlen(CURPAT, t) > maxlen) maxlen = tlen(CURPAT, t);
+                for (int rt = 0; rt < RT_TRACKS; rt++) if (rt_tlen(CURPAT, rt) > maxlen) maxlen = rt_tlen(CURPAT, rt);
                 int maxpage = (maxlen - 1) / PAGE;
-                int next = (int)play_start_page + (idx == IN_GRID_R ? 1 : -1);
+                int next = (int)mute_pat_page + (idx == IN_GRID_R ? 1 : -1);
                 if (next < 0) next = 0;
-                if (next > maxpage) next = maxpage;
-                play_start_page = (uint8_t)next;
-                char msg[16] = "Bar ";
-                char *q = msg + 4;
-                if (next + 1 >= 10) *q++ = (char)('0' + (next + 1) / 10);
-                *q++ = (char)('0' + (next + 1) % 10); *q = 0;
+                if (next > 3) next = 3;
+                mute_pat_page = (uint8_t)next;
+                char msg[16] = "Patterns ";
+                char *q = msg + 9; *q++ = (char)('1' + next * 8); *q++ = '-'; *q++ = (char)('8' + next * 8); *q = 0;
                 status_brief(msg);
             } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
                 int s1 = idx == IN_GRID_R ? 1 : -1;
