@@ -509,6 +509,8 @@ static bool global_dirty;
 #define BPM     G.bpm
 #define CURPAT  G.cur_pat
 static inline bool is_mel(int t) { return t >= DTRACKS && t < DTRACKS + MTRACKS; }
+/* Current-note state is indexed by the new melodic storage order, not the legacy engine slot. */
+static inline int mel_cur_index(int t) { return engine_step_track(t) - RT_DRUM_TRACKS; }
 static inline bool is_x(int t) { return t >= DTRACKS + MTRACKS; }   /* T17-T24 */
 static inline int x_of(int t) { return t - DTRACKS - MTRACKS; }
 /* A drum track can be a CC track (v0.29). CC flags use the new storage
@@ -790,7 +792,7 @@ static struct { uint8_t note, chan; bool keys, on, cc; uint8_t off, n2, n3, n4; 
 static uint8_t notes_held[128];                     /* NOTE mode: pads holding each note (a note can sit on 2 pads) */
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
-static uint8_t m_cur[MTRACKS] = {60, 60, 60, 60, 60, 60, 60, 60};   /* the note a newly lit melodic step gets */
+static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
 static bool rec_arm_before_key;
@@ -2833,7 +2835,7 @@ static void __attribute__((noinline)) render(void)
         if (row_knob4 == ROW_SHIFT) cat_int(cat(o, " sh "), row_delta);
         else if (!is_mel(t) && !is_cc(t)) cat(o, " note");
         draw_text(0, 28, buf, 1);
-        uint8_t n = is_mel(t) ? m_cur[t - DTRACKS] : tnote(t);
+        uint8_t n = is_mel(t) ? m_cur[mel_cur_index(t)] : tnote(t);
         o = cat(buf, "1A ch "); o = cat_int(o, tchan(t)); o = cat(o, "  len "); cat_int(o, tlen(CURPAT, t));
         draw_text(0, 37, buf, 1);
         if (is_cc(t)) { o = cat(buf, "1B sends CC "); cat_int(o, n); }
@@ -3865,7 +3867,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (kn < 0) continue;                /* v0.40: a scale layout past note 127 */
                 note = (uint8_t)kn; ch = (uint8_t)(tchan(kb_track()) - 1);
                 notes_held[note]++;
-                m_cur[kb_track() - DTRACKS] = note;     /* steps lit by hand on this track get this note */
+                m_cur[mel_cur_index(kb_track())] = note;     /* steps lit by hand on this track get this note */
                 if (rec_arm) record_step(kb_track(), note, vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, 0, now, (uint16_t)(pad + 1));
             } else continue;
             midi_send3((uint8_t)(0x90 | ch), note, vel);
@@ -4832,6 +4834,7 @@ static void set_defaults(void)
     memset(&G, 0, sizeof G);
     steps_clear_all();
     G.bpm = 120; G.swing = 50;
+    for (int i = 0; i < RT_MEL_TRACKS; i++) m_cur[i] = 60;
     G.fader_cc7_cleaned = 1;
     G.pat_mute_init = 1;
     G.project_magic = 0x56353650u;
