@@ -3132,15 +3132,38 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
         dirty = true;
         return;
     }
-    uint8_t c = (uint8_t)(ch0 + 1);
-    int t = drum_track_for(note, c);
-    if (t < 0 && tchan(kb_track()) == c) t = kb_track();
-    for (int i = DTRACKS; i < DTRACKS + MTRACKS && t < 0; i++) if (tchan(i) == c) t = i;
-    if (t >= 0) { record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note)); dirty = true; return; }   /* v0.40: the step keeps the exact velocity */
-    record_hit(note, c, lv, vel, now);
+
+    uint8_t channel = (uint8_t)(ch0 + 1);
+    int rt = -1;
+    /* Match configured drum tracks across the complete T1-T32 range. CC tracks
+       are not note destinations. Empty T25-T32 tracks only match if explicitly
+       configured, mirroring the established T17-T24 behaviour. */
+    for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++) {
+        bool configured = rt_track_note(d) != 0;
+        if (!rt_is_cc(d) && rt_note(d) == note && rt_channel(d) == channel &&
+            (d < DTRACKS || !steps_track_empty(d) || configured)) rt = d;
+    }
+    /* The selected NOTE keyboard track is preferred, then all 24 melodic tracks. */
+    if (rt < 0) {
+        int kb = engine_step_track(kb_track());
+        if (kb >= RT_DRUM_TRACKS && rt_channel(kb) == channel) rt = kb;
+    }
+    for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)
+        if (rt_channel(m) == channel) rt = m;
+
+    if (rt < 0) {
+        for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++)
+            if (!rt_is_cc(d) && steps_track_empty(d)) rt = d;
+        if (rt < 0) { cat(status_line, "no track"); return; }
+        rt_set_track_note(rt, note);
+        rt_set_track_channel(rt, channel);
+        G.pat_mute[CURPAT] &= ~(UINT64_C(1) << rt);
+        edited_global();
+        char *o = cat(status_line, "rec>"); cat(o, track_name_rt(rt));
+    }
+    record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
-
 /* SHIFT + REC: back to the undo point (the state there now becomes the redo). */
 static void undo_do(void)
 {
