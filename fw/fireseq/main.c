@@ -524,7 +524,23 @@ static inline bool is_cc(int t)
     int rt = engine_step_track(t);
     return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u);
 }
-static inline int tlen(int p, int t) { int l = steps_len[p][engine_step_track(t)]; return l ? l : 16; }
+static inline bool rt_is_cc(int rt) { return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u); }
+static inline int rt_tlen(int p, int rt) { int l = (rt >= 0 && rt < RT_TRACKS) ? steps_len[p][rt] : 0; return l ? l : 16; }
+static inline uint8_t rt_note(int rt)
+{
+    uint8_t n = rt_track_note(rt);
+    if (n) return n;
+    if (rt < DTRACKS) return DEF_NOTE[rt];
+    if (rt < RT_DRUM_TRACKS) return (uint8_t)(72 + rt - DTRACKS);
+    return 0;
+}
+static inline uint8_t rt_channel(int rt)
+{
+    uint8_t c = rt_track_channel(rt);
+    return c >= 1 && c <= 16 ? c : (rt_track_is_melodic(rt) ? (uint8_t)(rt - RT_DRUM_TRACKS + 1) : 10);
+}
+static inline int rt_track_level(int rt) { return ctl_trk_level(*rt_track_level_p(rt)); }
+static inline uint32_t rt_roll_g(int rt, uint32_t g) { return ctl_roll_g(g, roll_at[rt], roll_c1[rt] - 1); }
 static inline int level(int p, int t, int s) { return engine_steps_get(p, t, s) & 3; }
 /* v0.40: the screen's step size: a step's own velocity drawn as the level nearest it (the 16-level pads' bands) */
 static int level_shown(int p, int t, int s)
@@ -629,6 +645,16 @@ static inline bool mute_bit(int t)                   /* saved mute bits use T1-T
     return rt >= 0 && rt < RT_TRACKS && ((G.pat_mute[CURPAT] >> rt) & 1u);
 }
 static inline bool muted(int t) { return solo_v ? !((solo_v | mom_v) >> t & 1) : mute_bit(t); }   /* what plays: a solo wins */
+static inline int rt_legacy_engine_track(int rt) { return steps_legacy_track_source(3, rt); }
+static inline bool rt_muted_at(int rt, int pattern, uint32_t g, bool use_pending)
+{
+    uint64_t solo = use_pending && pend_solo_set ? pend_solo : solo_v;
+    int legacy = rt_legacy_engine_track(rt);
+    if (solo) return legacy < 0 || !((solo | mom_v) & (UINT64_C(1) << legacy));
+    bool m = ((G.pat_mute[pattern] >> rt) & 1u) != 0;
+    return use_pending && mute_due(G.mute_timing % MT_N, g)
+        ? m ^ (((pend_flip[pattern] >> rt) & 1u) != 0) : m;
+}
 static inline void toggle_mute(int t)
 {
     int rt = engine_step_track(t);
@@ -1431,48 +1457,65 @@ static int chain_n, chain_i, chain_left;            /* entries, the one playing,
 static int pat_bars(int p)
 {
     int m = PAGE;
-    for (int t = 0; t < TRACKS; t++) if (tlen(p, t) > m && engine_steps_track_used(p, t)) m = tlen(p, t);
+    for (int rt = 0; rt < RT_TRACKS; rt++)
+        if (rt_tlen(p, rt) > m && steps_track_used(p, rt)) m = rt_tlen(p, rt);
     return (m + PAGE - 1) / PAGE;
 }
 static void mute_apply(uint32_t g);
 static int pattern_for_step(uint32_t g);
 
+/* Runtime playback takes a storage-order track index (T1-T32, M33-M56).
+   UI and recording paths still use legacy indexes and cross that boundary explicitly. */
+static void choke_rt(int rt)
+{
+    int legacy = rt_legacy_engine_track(rt);
+    if (legacy < 0) return;                     /* new tracks have no legacy choke-group UI assignment yet */
+    int gi = mgrp_get(G.mgrp, trk_disp(legacy));
+    if (!gi) return;
+    for (int u = 0; u < RT_TRACKS; u++) {
+        int old_u = rt_legacy_engine_track(u);
+        if (u == rt || old_u < 0 || mgrp_get(G.mgrp, trk_disp(old_u)) != gi) continue;
+        if (held_notes[u].n) play_release(&held_notes[u], &OUT);
+        for (int i = 0; i < NOFFS; i++)
+            if (offs[i].live && offs[i].tk1 == u + 1) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
+        for (int i = 0; i < NRATQ; i++) if (ratq[i].tk1 == u + 1) ratq[i].tk1 = 0;
+    }
+}
 /* Run the whole event at its sounding time, including locks, choke and gate handover. */
-static void play_track(int t, int pattern, uint32_t g, uint32_t gp, uint32_t now, step_t v)
+static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t now, step_t v)
 {
     uint32_t span = cur_step_us() - ((g & 1) ? cur_swing_us() : 0);
     int lv = v.b & 3;
-    if (rec_skip[engine_state_track(t)] == (int32_t)g + 1) { rec_skip[engine_state_track(t)] = 0; return; }   /* hit live a moment ago */
-    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)tlen(pattern, t), fire_held(IN_PERFORM))) return;   /* condition said no */
-    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;   /* chance said no */
-    uint8_t ch = (uint8_t)(tchan(t) - 1), notes[4];
-    int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);   /* v0.40: the step's own velocity (SELECT), else its level's */
-    if (is_cc(t)) {                             /* a CC track: CC <its note> = the step's lock value, else its velocity */
-        out_cc(ch, tnote(t), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
-        flash_ms[engine_state_track(t)] = ms_ticks ? ms_ticks : 1;
+    if (rec_skip[rt] == (int32_t)g + 1) { rec_skip[rt] = 0; return; }
+    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM))) return;
+    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;
+    uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
+    int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
+    if (rt_is_cc(rt)) {
+        out_cc(ch, rt_note(rt), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
+        flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
-    uint8_t tvel = (uint8_t)ctl_trk_vel(svel, trk_level(t));   /* the track's volume fader scales its velocity */
-    int nr = ctl_roll_hits(roll_c1[engine_state_track(t)] - 1);     /* a 1/32 - 1/64 roll: that many hits per step, else the step's ratchet */
+    bool melodic = rt_track_is_melodic(rt);
+    uint8_t tvel = (uint8_t)ctl_trk_vel(svel, rt_track_level(rt));
+    int nr = ctl_roll_hits(roll_c1[rt] - 1);
     if (!nr) nr = step_ratchet(v.b);
     uint32_t sub = span / (uint32_t)nr, gate = sub * (uint32_t)step_gate(v.b) / 100;
-    /* v0.49 a recorded note plays as long as it was held (not with ratchets or a roll: every hit would hold that long)
-       and, recorded with quantize off, starts where it was played */
-    if (v.held && nr == 1 && !roll_c1[engine_state_track(t)]) gate = units_us(v.held, cur_step_us());
-    if (v.cond & STEP_TIMING) v.off = 0;   /* already dispatched at its shifted time */
+    if (v.held && nr == 1 && !roll_c1[rt]) gate = units_us(v.held, cur_step_us());
+    if (v.cond & STEP_TIMING) v.off = 0;
     uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
-    later_at = now + dly; later_gate = gate; later_tk1 = (uint8_t)(t + 1);
-    int nn = play_step_notes(&v, is_mel(t), is_mel(t) ? 0 : tnote(t), ch, *lock_cc_p(t), tvel, &held_notes[engine_state_track(t)], dly ? &OUT_LATER : &OUT, notes);
-    flash_ms[engine_state_track(t)] = ms_ticks ? ms_ticks : 1;
-    if (!nn) { held_since[engine_state_track(t)] = g; return; }   /* TIE / SLIDE: held until this track's next note */
-    choke(t);                                   /* v0.41: a new note ends its choke group's other notes */
+    later_at = now + dly; later_gate = gate; later_tk1 = (uint8_t)(rt + 1);
+    int nn = play_step_notes(&v, melodic, melodic ? 0 : rt_note(rt), ch, *rt_track_lock_cc_p(rt), tvel, &held_notes[rt], dly ? &OUT_LATER : &OUT, notes);
+    flash_ms[rt] = ms_ticks ? ms_ticks : 1;
+    if (!nn) { held_since[rt] = g; return; }
+    choke_rt(rt);
     for (int i = 0; i < nn; i++) {
-        if (!dly) add_off(notes[i], ch, now + gate, (uint8_t)(t + 1));   /* (a later start: later_on queued it with its end) */
-        for (int k = 1; k < nr; k++)            /* ratchets: the remaining hits, evenly spaced in the step */
+        if (!dly) add_off(notes[i], ch, now + gate, (uint8_t)(rt + 1));
+        for (int k = 1; k < nr; k++)
             for (int q = 0; q < NRATQ; q++)
                 if (!ratq[q].tk1) {
                     ratq[q].note = notes[i]; ratq[q].chan = ch; ratq[q].vel = tvel;
-                    ratq[q].at_us = now + dly + (uint32_t)k * sub; ratq[q].gate_us = gate; ratq[q].tk1 = (uint8_t)(t + 1);
+                    ratq[q].at_us = now + dly + (uint32_t)k * sub; ratq[q].gate_us = gate; ratq[q].tk1 = (uint8_t)(rt + 1);
                     break;
                 }
     }
@@ -1484,7 +1527,7 @@ typedef struct {
     uint32_t at, gp;
     step_t step;
 } timed_hit_t;
-static timed_hit_t timed[2][TRACKS];
+static timed_hit_t timed[2][RT_TRACKS];
 static uint64_t waiting[2], early_done; static uint32_t timing_grid;
 static int early_pattern;
 
@@ -1494,29 +1537,27 @@ static void timing_add(int early, int t, uint32_t gp, uint32_t at, step_t v)
     waiting[early] |= UINT64_C(1) << t;
 }
 
+static bool rec_held_rt(int rt, int pattern, int pos, uint32_t now);
 static void timing_poll(uint32_t now, bool boundary)
 {
     for (int early = 0; early <= 1; early++) {
         uint32_t g = timing_grid + early;
         for (uint64_t bits = waiting[early]; bits; bits &= bits - 1) {
-            int t = __builtin_ctzll(bits);
-            timed_hit_t *hit = &timed[early][t];
+            int rt = __builtin_ctzll(bits);
+            timed_hit_t *hit = &timed[early][rt];
             if (!boundary && (int32_t)(now - hit->at) < 0) continue;
-            uint64_t bit = UINT64_C(1) << t;
+            uint64_t bit = UINT64_C(1) << rt;
             waiting[early] &= ~bit;
             if (early) {
-                /* A faster clock or a new pattern may beat the preview. Fall back to the boundary. */
-                if (boundary || pattern_for_step(g) != early_pattern || roll_g(t, g) != hit->gp) continue;
-                bool due = mute_due(G.mute_timing % MT_N, g);
-                uint64_t solo = due && pend_solo_set ? pend_solo : solo_v;
-                if (solo ? !((solo | mom_v) & bit) : ((G.pat_mute[early_pattern] >> t) & 1u) ^ (due && (pend_flip[early_pattern] & bit))) continue;
-                int pos = hit->gp % tlen(early_pattern, t);
-                if (rec_held(t, early_pattern, pos, now)) continue;
-                if (!engine_steps_read(early_pattern, t, pos, &hit->step) || !(hit->step.cond & STEP_EARLY)) continue;
-                if (early_pattern != CURPAT && held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT);
+                if (boundary || pattern_for_step(g) != early_pattern || rt_roll_g(rt, g) != hit->gp) continue;
+                if (rt_muted_at(rt, early_pattern, g, true)) continue;
+                int pos = hit->gp % rt_tlen(early_pattern, rt);
+                if (rec_held_rt(rt, early_pattern, pos, now)) continue;
+                if (!steps_read(early_pattern, rt, pos, &hit->step) || !(hit->step.cond & STEP_EARLY)) continue;
+                if (early_pattern != CURPAT && held_notes[rt].n) play_release(&held_notes[rt], &OUT);
                 early_done |= bit;
             }
-            play_track(t, early ? early_pattern : CURPAT, g, hit->gp, now, hit->step);
+            play_track(rt, early ? early_pattern : CURPAT, g, hit->gp, now, hit->step);
         }
     }
 }
@@ -1524,45 +1565,48 @@ static void timing_poll(uint32_t now, bool boundary)
 static void play_step(uint32_t g, uint32_t now)
 {
     timing_poll(now, true);
-    mute_apply(g);                                  /* v0.40: mutes queued for this beat / bar */
+    mute_apply(g);
     int was_pat = CURPAT;
     if (g % PAGE == 0 && g > 0 && skip_first_bar_transition) skip_first_bar_transition = false;
     else if (g % PAGE == 0 && g > 0 && song_active()) song_bar_end();
     else if (g % PAGE == 0 && queued_pat >= 0) { CURPAT = (uint8_t)queued_pat; queued_pat = -1; touched_global(); }
-    else if (g % PAGE == 0 && chain_n) {            /* v0.41 a chain: the next entry when this one's bars are up */
+    else if (g % PAGE == 0 && chain_n) {
         if (chain_left <= 0) { chain_i = (chain_i + 1) % chain_n; CURPAT = chain[chain_i]; chain_left = pat_bars(CURPAT); touched_global(); }
         chain_left--;
     }
-    if (CURPAT != was_pat)                          /* a new pattern: nothing carries over from a TIE / SLIDE */
-        for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n && held_since[engine_state_track(t)] != g) play_release(&held_notes[engine_state_track(t)], &OUT);
+    if (CURPAT != was_pat)
+        for (int rt = 0; rt < RT_TRACKS; rt++)
+            if (held_notes[rt].n && held_since[rt] != g) play_release(&held_notes[rt], &OUT);
     uint64_t skip = early_pattern == CURPAT ? early_done : 0;
     early_done = 0;
-    for (int t = 0; t < TRACKS; t++) {
-        if (muted(t)) { if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT); continue; }   /* (v0.49: a long note plays to its end, like any note) */
-        if (skip & (UINT64_C(1) << t)) continue;
-        if (held_notes[engine_state_track(t)].n && g - held_since[engine_state_track(t)] > (uint32_t)tlen(CURPAT, t))
-            play_release(&held_notes[engine_state_track(t)], &OUT);     /* a hold that found no next note within a loop ends */
-        uint32_t gp = roll_g(t, g);                 /* the roller: the step this track plays instead (= g when it isn't rolling) */
+    for (int rt = 0; rt < RT_TRACKS; rt++) {
+        if (rt_muted_at(rt, CURPAT, g, false)) { if (held_notes[rt].n) play_release(&held_notes[rt], &OUT); continue; }
+        if (skip & (UINT64_C(1) << rt)) continue;
+        int len = rt_tlen(CURPAT, rt);
+        if (held_notes[rt].n && g - held_since[rt] > (uint32_t)len) play_release(&held_notes[rt], &OUT);
+        uint32_t gp = rt_roll_g(rt, g);
+        int pos = (int)(gp % (uint32_t)len);
         step_t v;
-        if (rec_held(t, CURPAT, track_pos(t, gp), now)) continue;   /* v0.49: its recorded note is still held: not twice */
-        if (!engine_steps_read(CURPAT, t, track_pos(t, gp), &v)) continue;
-        if (v.cond & STEP_LATE) timing_add(0, t, gp, now + units_us(v.off, cur_step_us()), v);
-        else play_track(t, CURPAT, g, gp, now, v);
+        if (rec_held_rt(rt, CURPAT, pos, now)) continue;
+        if (!steps_read(CURPAT, rt, pos, &v)) continue;
+        if (v.cond & STEP_LATE) timing_add(0, rt, gp, now + units_us(v.off, cur_step_us()), v);
+        else play_track(rt, CURPAT, g, gp, now, v);
     }
     timing_grid = g;
     early_pattern = pattern_for_step(g + 1);
     uint32_t next = playing ? grid_us : ext_even_at + ((g & 1) ? 2u : 1u) * ext_step_len;
     if (!(g & 1)) next += cur_swing_us();
     if (playing || ext_step_len) {
-        for (int t = 0; t < TRACKS; t++) {
-            uint32_t gp = roll_g(t, g + 1);
+        for (int rt = 0; rt < RT_TRACKS; rt++) {
+            uint32_t gp = rt_roll_g(rt, g + 1);
+            int len = rt_tlen(early_pattern, rt);
             step_t v;
-            if (engine_steps_read(early_pattern, t, gp % tlen(early_pattern, t), &v) && (v.cond & STEP_EARLY))
-                timing_add(1, t, gp, next - units_us(v.off, cur_step_us()), v);
+            if (steps_read(early_pattern, rt, (int)(gp % (uint32_t)len), &v) && (v.cond & STEP_EARLY))
+                timing_add(1, rt, gp, next - units_us(v.off, cur_step_us()), v);
         }
     }
     batch_flush();
-    if (bar_msgs && tud_midi_mounted()) {           /* v0.30: tell the host a bar starts (after the notes: they go first) */
+    if (bar_msgs && tud_midi_mounted()) {
         uint8_t bm[CTL_BAR_LEN];
         if (ctl_bar_msg(bm, g, PAGE, CURPAT, song_active() ? song_slot : CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
     }
@@ -1577,8 +1621,8 @@ static void all_notes_off(void)
     for (int i = 0; i < NOFFS; i++)
         if (offs[i].live) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
     for (int i = 0; i < NRATQ; i++) ratq[i].tk1 = 0;
-    for (int t = 0; t < TRACKS; t++) if (held_notes[engine_state_track(t)].n) play_release(&held_notes[engine_state_track(t)], &OUT);
-    for (int t = 0; t < TRACKS; t++) rec_skip[engine_state_track(t)] = 0;
+    for (int rt = 0; rt < RT_TRACKS; rt++) if (held_notes[rt].n) play_release(&held_notes[rt], &OUT);
+    for (int rt = 0; rt < RT_TRACKS; rt++) rec_skip[rt] = 0;
     batch_flush();
 }
 
