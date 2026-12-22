@@ -5,7 +5,7 @@
 #include "keys.h"
 
 static int fails, checks;
-#define EXPECTED 41
+#define EXPECTED 44
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 int main(void)
@@ -120,6 +120,25 @@ int main(void)
     CHECK(mute56_track_id(0) == 0 && mute56_track_id(31) == 31
           && mute56_track_id(32) == 32 && mute56_track_id(55) == 55 && mute56_track_id(56) == -1,
           "v0.56 logical track IDs are contiguous T1-T32 then M33-M56");
+    ok = 1;
+    int seen56[56] = {0}, seen_slots[8] = {0};
+    for (int r = 0; r < 4; r++) for (int c = 0; c < 16; c++) {
+        int t = mute56_track_pad(r, c), p = mute56_pattern_slot(r, c);
+        if (t >= 0) { if (t >= 56) ok = 0; else seen56[t]++; }
+        if (p >= 0) { if (p >= 8) ok = 0; else seen_slots[p]++; }
+        if (c < 14 && p != -1) ok = 0;
+        if (c >= 14 && t != -1) ok = 0;
+    }
+    for (int i = 0; i < 56; i++) if (seen56[i] != 1) ok = 0;
+    for (int i = 0; i < 8; i++) if (seen_slots[i] != 1) ok = 0;
+    CHECK(ok, "v0.56 every physical MUTE pad maps to exactly one of 56 tracks or 8 pattern slots");
+    CHECK(mute56_track_pad(-1, 0) == -1 && mute56_track_pad(4, 0) == -1
+          && mute56_track_pad(0, 14) == -1 && mute56_track_pad(3, 13) == 52
+          && mute56_track_pad(0, 13) == 55,
+          "v0.56 MUTE track hit-testing rejects out-of-grid and pattern columns");
+    CHECK(mute56_pattern_slot(-1, 14) == -1 && mute56_pattern_slot(4, 15) == -1
+          && mute56_pattern_slot(3, 13) == -1 && mute56_pattern_slot(0, 15) == 7,
+          "v0.56 pattern hit-testing rejects out-of-grid and track columns");
     uint8_t g[28];
     memset(g, 0, sizeof g);
     mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 55, 7); mgrp_set(g, 2, 9);
