@@ -5,7 +5,7 @@ import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, "main.c"), encoding="utf-8").read().replace("\r\n", "\n")
-EXPECTED = 318
+EXPECTED = 319
 p = f = 0
 
 
@@ -1317,6 +1317,11 @@ check("undo_track_note_before_copy(dst);" in code(body("copy_track_runtime"))
       "M-to-T copy undo and redo restore the destination drum note as part of the same operation")
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", SRC) and "KNOB MODE: next bank" in SRC,
       "obsolete roller state and controls are removed from the standalone firmware")
+makefile = open(os.path.join(HERE, "Makefile"), encoding="utf-8").read()
+src_line = makefile[makefile.find("SRC :="):makefile.find("ASM :=")]
+check("daw.c" not in src_line and "paint.c" not in src_line
+      and not os.path.exists(os.path.join(HERE, "daw.c")) and not os.path.exists(os.path.join(HERE, "paint.c")),
+      "removed DAW and paint modules are absent from the firmware source list and build tree")
 check("led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);" in code(body("paint"))
       and "led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);" in code(body("paint")),
       "MUTE GRID page lights follow the four actual pattern pages, not the obsolete playback-page counter")
