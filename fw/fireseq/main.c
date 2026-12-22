@@ -2817,7 +2817,7 @@ static void __attribute__((noinline)) render(void)
         for (int r = 0; r < VIEW_ROWS; r++) {
             int t = step_view_track(view_top + r), len = step_view_len(CURPAT, t);
             strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
-            mu[r] = step_view_step_view_muted(t);
+            mu[r] = step_view_muted(t);
             for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st < len && steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 255; }
             int hs = step_view_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
