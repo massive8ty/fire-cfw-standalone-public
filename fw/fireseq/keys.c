@@ -190,9 +190,8 @@ uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask)
     return column & ~stack_mask & ~selected;
 }
 
-/* STACK membership uses the existing persistent 4-bit-per-track field. A legacy
- * nonzero choke-group assignment migrates to STACK membership; group identity
- * is intentionally discarded because STACK is a binary global property. */
+/* STACK membership uses reserved nibble value 9 in the persistent 4-bit-per-track field.
+ * Legacy choke-group values 1-8 remain stored but are not reinterpreted as STACK. */
 int stack56_get(const uint8_t *a, int track)
 {
     return mgrp_get(a, track) == 9;
