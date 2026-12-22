@@ -564,6 +564,7 @@ static inline void rt_set_track_note(int t, uint8_t n)
 }
 
 static void edited_global(void);
+static void undo_track_note_before_copy(int rt);
 
 /* Copy step data across track types and translate the track-level note where needed.
    T -> M expands the drum's configured note onto every active melodic step.
@@ -589,6 +590,7 @@ static bool copy_track_runtime(int srcp, int src, int dstp, int dst)
             }
         }
     } else if (src_mel && !dst_mel && first_note) {
+        undo_track_note_before_copy(dst);
         rt_set_track_note(dst, first_note);
         edited_global();
     }
@@ -885,12 +887,11 @@ static void rec_finish(int i, uint32_t now);
 static bool ext_odd_due;                            /* external clock: the swung (odd) step of this pair hasn't played */
 static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
 
-/* UNDO (v0.29): SHIFT + REC puts a pattern's steps + lengths back to before its last edit; again = redo. An edit is one
-   GESTURE: a step pad from press to release (with everything the knobs did to it), one tap, a pattern copy (the pattern
-   copied INTO), or a whole REC take (from the first recorded hit until REC is off or playing stops). The snapshot is
-   the pattern's own save record (steps.c), so it holds exactly what a save would. Settings (channels, notes, mutes,
-   tempo, CC tracks ...) are not undone. A gesture's snapshot goes into the spare buffer and only becomes the undo point
-   once the gesture really changes the pattern (holding a step to look at it keeps the undo there was). */
+/* UNDO (v0.29): SHIFT + REC restores a pattern's steps + lengths; again = redo. An edit is one
+   GESTURE: a step pad from press to release, one tap, a pattern copy (the pattern copied INTO), or a whole REC take.
+   The pattern record is the main snapshot. The destination drum-note assignment is also snapshotted when an M -> T
+   cross-type copy changes it, so undo/redo treats that conversion as one operation. Other settings (channels, mutes,
+   tempo, CC tracks ...) remain outside pattern undo. */
 #define UNDO_MAX 1536                               /* one pattern's record: 548 head + ~330 drum / ~160 melodic steps (RAM: 2 of these) */
 static uint8_t undo_buf[2][UNDO_MAX];
 static uint16_t undo_len[2];
@@ -903,6 +904,16 @@ static int undo_gpat;                               /* the gesture's pattern */
 static bool undo_gok;                               /* its snapshot fitted the spare buffer */
 static bool undo_rec;                               /* the gesture is a REC take (record_step opened it): it lasts while REC records */
 static bool undo_big;                               /* the last edit had no undo: its pattern was too big for the buffer */
+static bool undo_note_valid[2];                      /* an M -> T copy changed a track-level note in this undo snapshot */
+static uint8_t undo_note_track[2], undo_note_value[2];
+static void undo_track_note_before_copy(int rt)
+{
+    int b = undo_cur ^ 1;
+    if (!undo_open || !undo_gok || rt < 0 || rt >= RT_DRUM_TRACKS) return;
+    undo_note_valid[b] = true;
+    undo_note_track[b] = (uint8_t)rt;
+    undo_note_value[b] = rt_track_note(rt);
+}
 /* pattern p's record into buffer b */
 static bool undo_take(int p, int b)
 {
@@ -920,6 +931,7 @@ static void undo_begin(int p, bool rec)
     int spare = undo_cur ^ 1;
     undo_gok = undo_take(p, spare);
     undo_col[spare] = G.pat_col[p];
+    undo_note_valid[spare] = false;
 }
 /* the pattern really changed (edited_pattern / touched_pattern) */
 static void undo_edited(int p)
@@ -3210,9 +3222,15 @@ static void undo_do(void)
     int p = undo_pat, spare = undo_cur ^ 1;
     bool keep = undo_take(p, spare);                /* what is there now: the redo */
     undo_col[spare] = G.pat_col[p];
+    undo_note_valid[spare] = undo_note_valid[undo_cur];
+    if (undo_note_valid[spare]) {
+        undo_note_track[spare] = undo_note_track[undo_cur];
+        undo_note_value[spare] = rt_track_note(undo_note_track[undo_cur]);
+    }
     cancel_save_of(KIND_PAT(p));                    /* a save of p reads the live steps: it must not see them change */
     if (!steps_record_load(p, undo_buf[undo_cur], undo_len[undo_cur])) { pool_full(); return; }   /* (refused = nothing changed) */
     G.pat_col[p] = undo_col[undo_cur];               /* pattern copies also undo / redo their copied colour */
+    if (undo_note_valid[undo_cur]) rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);
     edited_pattern(p);                              /* saved like any edit (undo_open is off: not an undo point of its own) */
     edited_global();
     char *o = cat(undo_msg, undo_redo ? "redo P" : "undo P"); cat_int(o, p + 1);
