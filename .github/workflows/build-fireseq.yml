@@ -57,6 +57,20 @@ jobs:
           /tmp/fireseq-play-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/screens_test.c fw/fireseq/screens.c fw/fireseq/draw.c -lm -o /tmp/fireseq-screens-test
           /tmp/fireseq-screens-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/ctl_test.c fw/fireseq/ctl.c -lm -o /tmp/fireseq-ctl-test
+          /tmp/fireseq-ctl-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq -DUNI_TEST -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/uni_test.c fw/fireseq/uni.c -lm -o /tmp/fireseq-uni-test
+          /tmp/fireseq-uni-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/crash_test.c fw/fireseq/crash.c -lm -o /tmp/fireseq-crash-test
+          /tmp/fireseq-crash-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error fw/fireseq/remote_test.c fw/fireseq/remote.c -lm -o /tmp/fireseq-remote-test
+          /tmp/fireseq-remote-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/ledpat_test.c -lm -o /tmp/fireseq-ledpat-test
+          /tmp/fireseq-ledpat-test
+          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/hostm_test.c fw/fireseq/hostm.c -lm -o /tmp/fireseq-hostm-test
+          /tmp/fireseq-hostm-test
+          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/daw_test.c fw/fireseq/daw.c -lm -o /tmp/fireseq-daw-test
+          /tmp/fireseq-daw-test
 
       - name: Build firmware
         run: |
