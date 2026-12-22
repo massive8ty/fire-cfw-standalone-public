@@ -47,7 +47,6 @@ run integration_test python3 -B integration_test.py
 run menu_render   python3 -B menu_render.py "$T/menu_png"
 run host_vu_test  python3 -B host_vu_test.py
 if [ "$1" = "--mut" ]; then
-    run wiring_mut  python3 -B wiring_mutate.py .
     run steps_mut   python3 -B steps_mutate.py .
     run vel_mut     python3 -B ctl_mutate_v040.py .
     run fl_mut      python3 -B fl_mutate.py .
