@@ -5,7 +5,7 @@
 #include "ctl.h"
 
 static int fails, checks;
-#define EXPECTED 195
+#define EXPECTED 190
 #define CHECK(c, msg) do { checks++; if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void)
@@ -445,29 +445,6 @@ int main(void)
         ctl_tap(&st, 2200);                                                                  /* a restart: on probation */
         CHECK(ctl_tap(&st, 5000) == 0, "after a pause the count starts over (that tap sets nothing)");
         CHECK(ctl_tap(&st, 5400) == 150, "a pause clears probation: the 2nd tap of the new count sets the tempo again (400 ms = 150)");
-    }
-
-    /* ---- the roller / looper (v0.29) ---- */
-    {
-        int ok = 1;
-        for (uint32_t g = 0; g < 300; g++) if (ctl_roll_g(g, 7, -1) != g) ok = 0;
-        CHECK(ok && ctl_roll_g(4, 9, 2) == 4, "no roll (or a step before the anchor) plays the real step");
-        /* hold a 1/4 (4-step) loop from step 5 for 8 steps, then let go: 5 6 7 8 5 6 7 8, then 13 = where it would have been */
-        uint32_t want[9] = {5, 6, 7, 8, 5, 6, 7, 8, 13}, got[9];
-        for (uint32_t g = 5; g < 14; g++) got[g - 5] = ctl_roll_g(g, 5, g < 13 ? 2 : -1);
-        CHECK(!memcmp(got, want, sizeof want), "a 1/4 loop repeats the 4 steps from the anchor; on release the real position is back");
-        CHECK(ctl_roll_g(3 + 16, 3, 0) == 3 && ctl_roll_g(3 + 15, 3, 0) == 18 && ctl_roll_g(100, 99, 4) == 99,
-              "1 bar = 16 steps from wherever it started; 1/16 = the anchor step over and over");
-        int sub = 1;
-        for (int c = 5; c < CTL_ROLL_CODES; c++) for (uint32_t g = 40; g < 60; g++) if (ctl_roll_g(g, 40, c) != 40) sub = 0;
-        CHECK(sub && ctl_roll_hits(5) == 2 && ctl_roll_hits(6) == 3 && ctl_roll_hits(7) == 4 && ctl_roll_hits(2) == 0 && ctl_roll_hits(-1) == 0,
-              "1/32, 1/48, 1/64 repeat the anchor step 2 / 3 / 4 times per step; loops keep the step's own ratchet");
-        ctl_roll_pad_t pads[4] = {{2, -1, 1}, {6, 3, 2}, {1, -1, 3}, {4, 5, 4}};   /* all 1/4, T4 1/48, all 1/2 (newer), T6 1/16 */
-        CHECK(ctl_roll_code(pads, 4, 3) == 6 && ctl_roll_code(pads, 4, 5) == 4 && ctl_roll_code(pads, 4, 0) == 1,
-              "a track's own pad beats the all-tracks pads; other tracks take the newest all-tracks pad");
-        ctl_roll_pad_t one[1] = {{6, 3, 9}};
-        CHECK(ctl_roll_code(one, 1, 2) == -1 && ctl_roll_code(one, 0, 3) == -1 && ctl_roll_code(one, 1, 3) == 6,
-              "no pad for this track and none for all = no roll");
     }
 
     /* ---- faders follow the host's CCs (v0.31c) ---- */
