@@ -116,7 +116,6 @@ static inline int legacy_track_from_rt(int t)
    T17-T24). Step storage uses the new order (T1-T32, M33-M56). Keep this
    boundary explicit until each engine subsystem is migrated to logical IDs. */
 static inline int engine_step_track(int t) { return rt_track_from_legacy(t); }
-static inline int engine_tlen(int p, int t) { return steps_len[p][engine_step_track(engine_step_track(t))]; }
 static inline bool engine_steps_read(int p, int t, int s, step_t *v) { return steps_read(p, engine_step_track(t), s, v); }
 static inline bool engine_steps_write(int p, int t, int s, const step_t *v) { return steps_write(p, engine_step_track(t), s, v); }
 static inline uint8_t engine_steps_get(int p, int t, int s) { return steps_get(p, engine_step_track(t), s); }
