@@ -168,14 +168,14 @@ int mute_due(int timing, uint32_t g)
 
 int mgrp_get(const uint8_t *a, int i)
 {
-    if (i < 0 || i > 31) return 0;
+    if (i < 0 || i >= 56) return 0;
     int v = (a[i >> 1] >> ((i & 1) * 4)) & 15;
     return v <= 8 ? v : 0;
 }
 
 void mgrp_set(uint8_t *a, int i, int grp)
 {
-    if (i < 0 || i > 31 || grp < 0 || grp > 8) return;
+    if (i < 0 || i >= 56 || grp < 0 || grp > 8) return;
     int sh = (i & 1) * 4;
     a[i >> 1] = (uint8_t)((a[i >> 1] & ~(15 << sh)) | (grp << sh));
 }
