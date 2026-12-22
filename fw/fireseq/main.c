@@ -1437,23 +1437,7 @@ static int pat_bars(int p)
 static void mute_apply(uint32_t g);
 static int pattern_for_step(uint32_t g);
 
-/* Runtime playback takes a storage-order track index (T1-T32, M33-M56).
-   UI and recording paths still use legacy indexes and cross that boundary explicitly. */
-static void choke_rt(int rt)
-{
-    int legacy = rt_legacy_engine_track(rt);
-    if (legacy < 0) return;                     /* new tracks have no legacy choke-group UI assignment yet */
-    int gi = mgrp_get(G.mgrp, trk_disp(legacy));
-    if (!gi) return;
-    for (int u = 0; u < RT_TRACKS; u++) {
-        int old_u = rt_legacy_engine_track(u);
-        if (u == rt || old_u < 0 || mgrp_get(G.mgrp, trk_disp(old_u)) != gi) continue;
-        if (held_notes[u].n) play_release(&held_notes[u], &OUT);
-        for (int i = 0; i < NOFFS; i++)
-            if (offs[i].live && offs[i].tk1 == u + 1) { batch_add((uint8_t)(0x80 | offs[i].chan), offs[i].note, 0); offs[i].live = false; }
-        for (int i = 0; i < NRATQ; i++) if (ratq[i].tk1 == u + 1) ratq[i].tk1 = 0;
-    }
-}
+/* STACK tracks layer with other tracks; they are not choked on note-on. */
 /* Run the whole event at its sounding time, including locks, choke and gate handover. */
 static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t now, step_t v)
 {
@@ -1480,7 +1464,6 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     int nn = play_step_notes(&v, melodic, melodic ? 0 : rt_note(rt), ch, *rt_track_lock_cc_p(rt), tvel, &held_notes[rt], dly ? &OUT_LATER : &OUT, notes);
     flash_ms[rt] = ms_ticks ? ms_ticks : 1;
     if (!nn) { held_since[rt] = g; return; }
-    choke_rt(rt);
     for (int i = 0; i < nn; i++) {
         if (!dly) add_off(notes[i], ch, now + gate, (uint8_t)(rt + 1));
         for (int k = 1; k < nr; k++)
@@ -1793,14 +1776,7 @@ static void paint_chord(void)
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }   /* v0.48: the mute buttons do nothing here */
 }
 
-/* ---- v0.41 MUTE mode (DRUM pressed again; the owner's design 2026-12-01). LEFT half = the 32 tracks (rows of 8 from the
-   bottom: T1-T8, T9-T16, T17-T24, M1-M8): tap = mute; SHIFT + tap = solo it / add it to the solo; while a solo is on, tap
-   a soloed track = it leaves the solo, HOLD another = heard while held, SHIFT + a soloed one = the solo ends; ALT + tap =
-   in / out of the current CHOKE group (ALT + SELECT = which group, 8, each its colour). RIGHT half = the 32 patterns
-   (1-8 bottom row .. 25-32 top): tap = next at the bar, SHIFT + tap = add to the chain, ALT + tap = at once (same step
-   position). Row button 1 = mute all (again = back), SHIFT + row 1 = unmute all (again = back); row 4 = timing. ---- */
-static int cg_cur = 1;                              /* the choke group ALT + pads edit (1-8), RAM */
-static const uint8_t CG_RGB[8][3] = {{7, 3, 0}, {0, 7, 3}, {3, 3, 7}, {7, 0, 5}, {6, 7, 0}, {0, 5, 7}, {7, 2, 2}, {4, 2, 7}};
+/* MUTE ALT + track pad toggles global STACK membership; STACK tracks layer with their column peers. */
 static bool in_chain(int p) { for (int k = 0; k < chain_n; k++) if (chain[k] == p) return true; return false; }
 static void track_length_step(int t, int dir)
 {
@@ -1823,10 +1799,14 @@ static void paint_mute(void)
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0, i = mute_pad_index(r, c), p = mute_pat_pad(r, c);
-            if (i >= 0 && alt) {                    /* ALT: the choke groups (the current one blinks) */
-                int gi = mgrp_get(G.mgrp, i);
-                if (gi) { const uint8_t *g = CG_RGB[gi - 1]; int k = gi == cg_cur ? (blink ? 7 : 3) : 2; R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7; }
-                else if (engine_steps_track_used(CURPAT, vtrack(i))) R = Gn = B = 1;
+            if (i >= 0 && alt) {                    /* ALT: global STACK membership */
+                int rt = engine_step_track(vtrack(i));
+                bool stacked = rt >= 0 && stack56_get(G.mgrp, rt);
+                if (stacked) {
+                    const uint8_t *g = MUTE_TRACK_RGB[vtrack(i) % 32];
+                    int k = blink ? 7 : 3;
+                    R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7;
+                } else if (engine_steps_track_used(CURPAT, vtrack(i))) R = Gn = B = 1;
             } else if (i >= 0) {
                 int t = vtrack(i);
                 const uint8_t *rgb = MUTE_TRACK_RGB[t % 32];
@@ -2674,9 +2654,11 @@ static void __attribute__((noinline)) render(void)
         if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
         else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
         const char *L[4] = {"1 clear (+ back)", "2 mute all (+ back)", cl, tl};   /* v0.43 */
-        if (fire_held(IN_ALT)) {                    /* ALT: the choke groups */
-            o = cat(buf, "choke group "); cat_int(o, cg_cur);
-            L[0] = buf; L[1] = "ALT+track: in/out"; L[2] = "ALT+SELECT: group"; L[3] = "a hit ends the rest";
+        if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
+            L[0] = "STACK mode";
+            L[1] = "ALT+track: stack on/off";
+            L[2] = "lit = STACK enabled";
+            L[3] = "STACK tracks layer";
         }
         scr_lines(L);
     } else if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) {   /* setting up a fader */
@@ -3747,7 +3729,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             pat_live_cc = -1;
             uint64_t sv = solo_next(), b = UINT64_C(1) << t;
-            if (fire_held(IN_ALT)) { mgrp_set(G.mgrp, i, mgrp_get(G.mgrp, i) == cg_cur ? 0 : cg_cur); edited_global(); }   /* choke group in / out */
+            if (fire_held(IN_ALT)) { int rt = engine_step_track(t); stack56_set(G.mgrp, rt, !stack56_get(G.mgrp, rt)); edited_global(); status_brief(stack56_get(G.mgrp, rt) ? "STACK on" : "STACK off"); }
             else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
             else if (sv & b) solo_to(sv & ~b);      /* a soloed track tapped: it leaves the solo */
             else if (sv) mom_v |= b;                /* a solo on: heard while held (at once, whatever the timing) */
@@ -4165,8 +4147,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
         } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
             if (fire_held(IN_ALT) || pick_on) { mchan_step(cpick ? crow_track(cpick - 1) : kb_track(), d); edited_global(); }
-        } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* v0.41: ALT + SELECT = which choke group ALT + pads edit */
-            cg_cur = (cg_cur - 1 + (d > 0 ? 1 : 7)) % 8 + 1;
+        } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* STACK is a binary per-track setting; no group selector */
+            (void)d;
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             int t = held_mute_track, c = tchan(t) + d;
             set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
