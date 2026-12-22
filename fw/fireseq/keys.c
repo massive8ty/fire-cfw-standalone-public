@@ -189,3 +189,16 @@ uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask)
     uint64_t column = UINT64_C(15) << first;
     return column & ~stack_mask & ~selected;
 }
+
+/* STACK membership uses the existing persistent 4-bit-per-track field. A legacy
+ * nonzero choke-group assignment migrates to STACK membership; group identity
+ * is intentionally discarded because STACK is a binary global property. */
+int stack56_get(const uint8_t *a, int track)
+{
+    return mgrp_get(a, track) != 0;
+}
+
+void stack56_set(uint8_t *a, int track, int enabled)
+{
+    mgrp_set(a, track, enabled ? 1 : 0);
+}
