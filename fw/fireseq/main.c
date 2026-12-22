@@ -608,14 +608,16 @@ static uint64_t solo_v;                              /* bit t = track t soloed; 
 static uint64_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
 static uint64_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
 static uint64_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
-static inline bool mute_bit(int t)                   /* the track's own (saved) mute */
+static inline bool mute_bit(int t)                   /* saved mute bits use T1-T32, then M33-M56 */
 {
-    return (G.pat_mute[CURPAT] >> t) & 1u;
+    int rt = engine_step_track(t);
+    return rt >= 0 && rt < RT_TRACKS && ((G.pat_mute[CURPAT] >> rt) & 1u);
 }
 static inline bool muted(int t) { return solo_v ? !((solo_v | mom_v) >> t & 1) : mute_bit(t); }   /* what plays: a solo wins */
 static inline void toggle_mute(int t)
 {
-    G.pat_mute[CURPAT] ^= UINT64_C(1) << t;
+    int rt = engine_step_track(t);
+    if (rt >= 0 && rt < RT_TRACKS) G.pat_mute[CURPAT] ^= UINT64_C(1) << rt;
 }
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
