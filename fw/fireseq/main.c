@@ -1830,7 +1830,8 @@ static void paint_mute(void)
                 int t = vtrack(i);
                 const uint8_t *rgb = MUTE_TRACK_RGB[t % 32];
                 bool used = engine_steps_track_used(CURPAT, t);
-                bool pend = (pend_flip[CURPAT] >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
+                int rt = engine_step_track(t);
+                bool pend = (rt >= 0 && (pend_flip[CURPAT] >> rt & 1)) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
                 int k = !used ? 0 : muted(t) ? 2 : (solo_v >> t & 1) ? 7 : 4;
                 /* Empty tracks must be truly dark: do not clamp zero brightness to LED level 1. */
                 if (used && !muted(t) && flash_ms[engine_state_track(t)] && ms_ticks - flash_ms[engine_state_track(t)] < 90) { R = Gn = B = 7; }
@@ -3159,10 +3160,26 @@ static void undo_do(void)
 static bool mutes_wait(void) { return (playing || ext_playing) && G.mute_timing % MT_N != MT_NOW; }
 static void mute_flip(int t)
 {
-    if (mutes_wait()) { pend_flip[CURPAT] ^= UINT64_C(1) << t; dirty = true; return; }
+    int rt = engine_step_track(t);
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    if (mutes_wait()) { pend_flip[CURPAT] ^= UINT64_C(1) << rt; dirty = true; return; }
     toggle_mute(t); touched_global(); dirty = true;
 }
-static void mute_set(int t, bool on) { if ((mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) != on) mute_flip(t); }   /* (as it will be) */
+static void mute_set(int t, bool on)
+{
+    int rt = engine_step_track(t);
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    if ((((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u)) != (uint64_t)on) mute_flip(t);
+}   /* (as it will be) */
+static void rt_mute_set(int rt, bool on)
+{
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    bool pending = ((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u);
+    if (pending != on) {
+        if (mutes_wait()) { pend_flip[CURPAT] ^= UINT64_C(1) << rt; dirty = true; }
+        else { G.pat_mute[CURPAT] ^= UINT64_C(1) << rt; touched_global(); dirty = true; }
+    }
+}
 static uint64_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
 static void solo_to(uint64_t v)
 {
@@ -3196,19 +3213,25 @@ static void launch(int p, int how)
 /* v0.41 row 1 = mute all, SHIFT + row 1 = unmute all; the same press again puts back the mutes there were, if nothing
    changed in between (the owner); if something did, it just does its job again. */
 static uint64_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
-static uint64_t mutes_next(void) { uint64_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) m |= UINT64_C(1) << t; return m; }
+static uint64_t mutes_next(void)
+{
+    uint64_t m = 0;
+    for (int rt = 0; rt < RT_TRACKS; rt++)
+        if (((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u)) m |= UINT64_C(1) << rt;
+    return m;
+}
 /* v0.43 (the owner): row 1 = CLEAR (every mute off and the solo ended), row 2 = MUTE ALL (the solo ended too, else it
    would still play); no SHIFT. The same button again puts back the mutes AND the solo there were, if nothing changed. */
 static void mute_all(bool on)
 {
     uint64_t now = mutes_next(), sv = solo_next();
-    if (snap_kind == (on ? 1 : 2) && now == (on ? ((UINT64_C(1) << TRACKS) - 1u) : 0u) && !sv) {
-        for (int t = 0; t < TRACKS; t++) mute_set(t, mute_snap >> t & 1);
+    if (snap_kind == (on ? 1 : 2) && now == (on ? ((UINT64_C(1) << RT_TRACKS) - 1u) : 0u) && !sv) {
+        for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, (mute_snap >> rt) & 1u);
         solo_to(solo_snap);
         snap_kind = 0; status_brief("mutes back"); return;
     }
     mute_snap = now; solo_snap = sv; snap_kind = on ? 1 : 2;
-    for (int t = 0; t < TRACKS; t++) mute_set(t, on);
+    for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, on);
     solo_to(0);
     status_brief(on ? "all muted" : "all clear");
 }
