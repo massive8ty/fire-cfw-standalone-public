@@ -55,6 +55,8 @@ jobs:
           /tmp/fireseq-keys-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/play_test.c fw/fireseq/play.c -lm -o /tmp/fireseq-play-test
           /tmp/fireseq-play-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/screens_test.c fw/fireseq/screens.c fw/fireseq/draw.c -lm -o /tmp/fireseq-screens-test
+          /tmp/fireseq-screens-test
 
       - name: Build firmware
         run: |
