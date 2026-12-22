@@ -330,43 +330,6 @@ static const uint8_t XDEF_NOTE[XTRACKS] = {60, 61, 62, 64, 65, 66, 67, 68};   /*
 static const uint8_t TRACK_RGB[8][3] = {
     {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
 };
-/* MUTE mode: interleaved 32-colour palette; RGB channels quantised to Fire's 0-7 levels. */
-/* MUTE mode: 8 high-contrast hue families arranged as a 8x4 grid.
-   Every horizontal and vertical neighbour uses a different hue family. Values are Fire RGB 0-7. */
-static const uint8_t MUTE_TRACK_RGB[32][3] = {
-    {7,0,0}, /* T01 red */
-    {6,6,0}, /* T02 yellow */
-    {0,6,5}, /* T03 teal */
-    {3,0,7}, /* T04 indigo */
-    {7,2,0}, /* T05 orange */
-    {0,7,0}, /* T06 green */
-    {0,3,7}, /* T07 sky */
-    {7,0,6}, /* T08 magenta */
-    {7,4,0}, /* T09 amber */
-    {0,7,3}, /* T10 mint */
-    {0,0,7}, /* T11 blue */
-    {7,2,4}, /* T12 pink */
-    {6,6,0}, /* T13 yellow */
-    {0,5,7}, /* T14 cyan */
-    {5,0,7}, /* T15 purple */
-    {7,2,0}, /* T16 orange */
-    {6,6,0}, /* T17 yellow */
-    {0,5,7}, /* T18 cyan */
-    {3,0,7}, /* T19 indigo */
-    {7,4,0}, /* T20 amber */
-    {3,7,0}, /* T21 lime */
-    {0,3,7}, /* T22 sky */
-    {7,0,0}, /* T23 red */
-    {6,6,0}, /* T24 yellow */
-    {0,7,3}, /* T25 mint */
-    {0,0,7}, /* T26 blue */
-    {7,0,6}, /* T27 magenta */
-    {6,6,0}, /* T28 yellow */
-    {0,6,5}, /* T29 teal */
-    {5,0,7}, /* T30 purple */
-    {7,2,0}, /* T31 orange */
-    {0,7,0}, /* T32 green */
-};
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
 static const uint8_t LEVEL_BRIGHT[4] = {0, 2, 4, 7};
@@ -1988,7 +1951,7 @@ static void __attribute__((noinline)) paint(void)
     for (int r = 0; r < VIEW_ROWS; r++) {
         int t = vtrack(view_top + r);
         int len = tlen(CURPAT, t), head = track_pos(t, last);
-        const uint8_t *rgb = MUTE_TRACK_RGB[t];
+        const uint8_t *rgb = rt_track_rgb(engine_step_track(t));
         for (int c = 0; c < PAGE; c++) {
             int s = page * PAGE + c, R = 0, Gn = 0, B = 0;
             if (s < len) {
