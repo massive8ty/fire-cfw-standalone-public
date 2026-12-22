@@ -1797,6 +1797,21 @@ static const uint8_t MUTE56_COLUMN_RGB[14][3] = {
     {7,0,0}, {7,3,0}, {7,7,0}, {7,7,7}, {3,7,0}, {0,7,0}, {0,7,4},
     {0,7,7}, {4,0,7}, {7,0,4}, {2,0,7}, {7,0,7}, {0,4,7}, {0,0,7}
 };
+static void rt_track_length_step(int rt, int dir)
+{
+    if (rt < 0 || rt >= RT_TRACKS || !dir) return;
+    int old = rt_tlen(CURPAT, rt), next;
+    if (old % 16) next = dir > 0 ? ((old / 16) + 1) * 16 : (old / 16) * 16;
+    else next = old + (dir > 0 ? 16 : -16);
+    if (next < 16) next = 16;
+    if (next > MAXSTEPS) next = MAXSTEPS;
+    if (next == old) return;
+    undo_begin(CURPAT, false);
+    steps_len[CURPAT][rt] = (uint8_t)next;
+    edited_pattern(CURPAT);
+    dirty = true;
+}
+
 static void paint_mute(void)
 {
     bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
@@ -2054,8 +2069,8 @@ static void __attribute__((noinline)) paint(void)
             led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
             led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-            led_set(LED_GRID_L, tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
-            led_set(LED_GRID_R, tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
+            led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
+            led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else if (mode == MODE_MUTE) {
             int maxlen = 16;
             for (int t = 0; t < TRACKS; t++) if (tlen(CURPAT, t) > maxlen) maxlen = tlen(CURPAT, t);
@@ -2591,7 +2606,7 @@ static void __attribute__((noinline)) render(void)
     int inspect_track = armed_track;
     bool inspect_peek = false;
     if (inspect_track < 0 && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-        inspect_track = engine_step_track(held_mute_track);
+        inspect_track = held_mute_track;
         inspect_peek = true;
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
@@ -3745,7 +3760,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
                 held_mute_track = t; held_mute_used = true; held_mute_pending = false;
-                steps_clear_track(CURPAT, t); steps_len[CURPAT][t] = 0; edited_pattern(CURPAT); dirty = true; continue;
+                undo_begin(CURPAT, false);
+                for (int s = 0; s < ST_MAXSTEPS; s++) steps_set_byte(CURPAT, t, s, 0);
+                steps_len[CURPAT][t] = 0; edited_pattern(CURPAT); dirty = true; continue;
             }
             if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
@@ -4072,7 +4089,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 held_row_turned = true;
             } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
-                track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
+                rt_track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
             } else if (mode == MODE_MUTE) {
                 int maxlen = 16;
                 for (int rt = 0; rt < RT_TRACKS; rt++) if (rt_tlen(CURPAT, rt) > maxlen) maxlen = rt_tlen(CURPAT, rt);
@@ -4110,13 +4127,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (n != tnote(held_row_t)) { set_tnote(held_row_t, (uint8_t)n); edited_global(); }
                 held_row_turned = true; dirty = true; break;
             }
-            if (mode == MODE_MUTE && held_mute_track >= 0 && !is_mel(held_mute_track) &&
-                held_mute_track < TRACKS && ctl_held_long(held_mute_ms, ms_ticks)) {
-                int t = held_mute_track;
-                int n = (int)tnote(t) + (idx == IN_PAT_UP ? 1 : -1);
+            if (mode == MODE_MUTE && held_mute_track >= 0 && !rt_track_is_melodic(held_mute_track) &&
+                ctl_held_long(held_mute_ms, ms_ticks)) {
+                int rt = held_mute_track;
+                int n = (int)rt_note(rt) + (idx == IN_PAT_UP ? 1 : -1);
                 if (n < 1) n = 1;
                 if (n > 127) n = 127;
-                if (n != tnote(t)) { set_tnote(t, (uint8_t)n); edited_global(); }
+                if (n != rt_note(rt)) { rt_set_track_note(rt, (uint8_t)n); edited_global(); }
                 held_mute_used = true; dirty = true; break;
             }
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN: scroll tracks a page */
@@ -4171,11 +4188,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* STACK is a binary per-track setting; no group selector */
             (void)d;
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
-            int t = held_mute_track, c = tchan(t) + d;
-            set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
+            int rt = held_mute_track, c = rt_channel(rt) + d;
+            rt_set_track_channel(rt, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
             held_mute_used = true;
             edited_global();
-            char *o = cat(status_line, track_name(t)); o = cat(o, " ch "); cat_int(o, tchan(t));
+            char *o = cat(status_line, track_name_rt(rt)); o = cat(o, " ch "); cat_int(o, rt_channel(rt));
         } else if (mode == MODE_NOTE && fire_held(IN_ALT)) {   /* v0.49b NOTE: ALT + SELECT = the channel NOTE's track goes out on (as DRUM / CHORD) */
             int t = kb_track(), c = tchan(t) + d;
             set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
