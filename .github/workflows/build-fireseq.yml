@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# Avoid spending runners on stale commits when several pushes land in quick succession.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-24.04
