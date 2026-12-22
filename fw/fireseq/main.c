@@ -3592,12 +3592,13 @@ static void kb_fn_step(int c, int b, int k, int d, int big)
 
 /* Clamp the whole gesture to the least available travel. A step at the
    boundary must not flatten the timing differences between the other hits. */
-static void row_nudge(int p, int t, int d)
+static void row_nudge_rt(int p, int rt, int d)
 {
+    if (rt < 0 || rt >= RT_TRACKS) return;
     step_t v;
     bool any = false;
     for (int s = 0; s < ST_MAXSTEPS; s++) {
-        if (!engine_steps_read(p, t, s, &v)) continue;
+        if (!steps_read(p, rt, s, &v)) continue;
         any = true;
         int old = step_offset(&v);
         if (!step_nudge(&v, d)) return;
@@ -3606,20 +3607,21 @@ static void row_nudge(int p, int t, int d)
     if (!any) return;
     undo_begin(p, false);
     for (int s = 0; s < ST_MAXSTEPS; s++)
-        if (engine_steps_read(p, t, s, &v) && step_nudge(&v, d)) engine_steps_write(p, t, s, &v);
+        if (steps_read(p, rt, s, &v) && step_nudge(&v, d)) steps_write(p, rt, s, &v);
     row_delta += d;
     edited_pattern(p);
 }
 
-/* v0.40f (public issue 4): every step of track t in pattern p goes, its length stays; SHIFT + REC undoes it */
-static void row_clear(int p, int t)
+/* Clear every step on one storage-native track without changing its length. */
+static void row_clear_rt(int p, int rt)
 {
     static char msg[16];
+    if (rt < 0 || rt >= RT_TRACKS) return;
     undo_begin(p, false);
-    if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }   /* a tied note must not hang */
-    for (int s = 0; s < ST_MAXSTEPS; s++) if (engine_steps_get(p, t, s) & 3) engine_steps_set(p, t, s, 0, 0);
+    if (held_notes[rt].n) { play_release(&held_notes[rt], &OUT); batch_flush(); }
+    for (int s = 0; s < ST_MAXSTEPS; s++) if (steps_get(p, rt, s) & 3) steps_set(p, rt, s, 0, 0);
     edited_pattern(p);
-    char *o = cat(msg, track_name(t)); cat(o, " cleared");
+    char *o = cat(msg, track_name_rt(rt)); cat(o, " cleared");
     status_brief(msg);
 }
 
@@ -4119,7 +4121,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         case IN_GRID_L:
         case IN_GRID_R:
             if (mode == MODE_STEP && held_row >= 0 && row_clear_ok()) {
-                track_length_step(held_row_t, idx == IN_GRID_R ? 1 : -1);
+                rt_track_length_step(held_row_t, idx == IN_GRID_R ? 1 : -1);
                 held_row_turned = true;
             } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
@@ -4154,11 +4156,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_PAT_UP:
         case IN_PAT_DN:
-            if (mode == MODE_STEP && row_clear_ok() && held_row_t >= 0 && !is_mel(held_row_t) && held_row_t < TRACKS) {
-                int n = (int)tnote(held_row_t) + (idx == IN_PAT_UP ? 1 : -1);
+            if (mode == MODE_STEP && row_clear_ok() && held_row_t >= 0 && !rt_track_is_melodic(held_row_t)) {
+                int n = (int)rt_note(held_row_t) + (idx == IN_PAT_UP ? 1 : -1);
                 if (n < 1) n = 1;
                 if (n > 127) n = 127;
-                if (n != tnote(held_row_t)) { set_tnote(held_row_t, (uint8_t)n); edited_global(); }
+                if (n != rt_note(held_row_t)) { rt_set_track_note(held_row_t, (uint8_t)n); edited_global(); }
                 held_row_turned = true; dirty = true; break;
             }
             if (mode == MODE_MUTE && held_mute_track >= 0 && !rt_track_is_melodic(held_mute_track) &&
@@ -4189,7 +4191,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             break;
         case IN_ALT:                                /* v0.40f: a row button held (ALT blinking): clear that row's track */
-            if (row_clear_ok()) { row_clear(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
+            if (row_clear_ok()) { row_clear_rt(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
             dirty = true; break;
         case IN_SHIFT: dirty = true; break;
         case IN_KNOBMODE:                           /* a step held: knob page 1 / 2; otherwise tap to change bank on release */
@@ -4339,8 +4341,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (!row_clear_ok()) continue;
                 if (row_knob4 == ROW_IDLE) row_knob4 = fire_held(IN_SHIFT) ? ROW_TYPE : ROW_SHIFT;
                 if (row_knob4 == ROW_SHIFT) {
-                    if (mode == MODE_STEP) row_nudge(CURPAT, rt_legacy_engine_track(t), v);
-                    else row_nudge(CURPAT, t, v);
+                    if (mode == MODE_STEP) row_nudge_rt(CURPAT, t, v);
+                    else row_nudge_rt(CURPAT, engine_step_track(t), v);
                     dirty = true;
                     continue;
                 }
