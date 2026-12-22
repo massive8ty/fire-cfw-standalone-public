@@ -19,6 +19,7 @@ int steps_legacy_track_target(int format, int source_track)
         if (source_track < 24) return source_track + 16;
         return source_track - 8;
     }
+    if (format == 4) return source_track < ST_TRACKS ? source_track : -1;
     return -1;
 }
 
@@ -313,7 +314,7 @@ void steps_record_read(int p, uint32_t o, uint8_t *dst, uint32_t n)
     for (uint32_t i = 0; i < n; i++, o++) {
         uint8_t v;
         if (o >= len) v = 0xFF;
-        else if (o == 0) v = 3;                     /* format */
+        else if (o == 0) v = 4;                     /* format: unified 56-track layout */
         else if (o == 1) v = ST_DRUM_SIZE;
         else if (o == 2) v = ST_MEL_SIZE;
         else if (o == 3) v = ST_TRACKS;
@@ -349,23 +350,38 @@ uint32_t steps_record_copy(int p, uint8_t *dst)
 /* Load lengths + maps + entries of size dsz (drum) / msz (melodic) for the record's first nt tracks (the rest
    start empty): each entry's first min(stored, current) bytes are kept and the rest zeroed (fields are only
    ever appended). */
-static bool load_body(int p, int nt, const uint8_t *lens, const uint8_t *maps, const uint8_t *d, uint32_t dlen, uint32_t dsz, uint32_t msz)
+static bool load_body(int p, int format, int nt, const uint8_t *lens, const uint8_t *maps, const uint8_t *d, uint32_t dlen, uint32_t dsz, uint32_t msz)
 {
-    if (!dsz || !msz || nt < 1 || nt > ST_TRACKS) return false;
-    uint32_t m[ST_TRACKS][4], have = 0, need = 0;
-    memset(m, 0, sizeof m);
+    if (!dsz || !msz || nt < 1 || nt > (format == 4 ? ST_TRACKS : ST_TRACKS_V2 + (format == 3 ? 8 : 0))) return false;
+    uint32_t m[ST_TRACKS][4] = {{0}}, src_off[ST_TRACKS] = {0};
+    uint8_t src_len[ST_TRACKS] = {0};
+    uint32_t have = 0, need = 0;
     for (int t = 0; t < nt; t++) {
+        int dst = steps_legacy_track_target(format, t);
+        if (dst < 0 || dst >= ST_TRACKS) return false;
+        src_off[t] = have;
+        uint32_t bits[4];
         for (int w = 0; w < 4; w++) {
             const uint8_t *q = maps + t * 16 + w * 4;
-            m[t][w] = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+            bits[w] = (uint32_t)q[0] | (uint32_t)q[1] << 8 | (uint32_t)q[2] << 16 | (uint32_t)q[3] << 24;
+            m[dst][w] = bits[w];
         }
-        have += count4(m[t]) * (mel(t) ? msz : dsz);
-        if (count4(m[t])) need += ST_MAPB + count4(m[t]) * esize(t);   /* v0.39s: a used block carries its map */
+        uint32_t count = count4(bits);
+        bool source_mel = format == 4 ? mel(dst) : (t >= 16 && t < 24);
+        uint32_t sz = source_mel ? msz : dsz;
+        have += count * sz;
+        if (count) need += ST_MAPB + count * esize(dst);
+        src_len[dst] = lens[t] <= ST_MAXSTEPS ? lens[t] : 0;
     }
-    if (have != dlen) return false;                 /* maps and data disagree */
-    for (uint32_t i = 0, t = 0; t < (uint32_t)nt; t++) {   /* every stored step must be lit (level != 0) */
-        uint32_t sz = mel((int)t) ? msz : dsz, c = count4(m[t]);
-        for (uint32_t j = 0; j < c; j++, i += sz) if (!(d[i] & 3)) return false;
+    if (have != dlen) return false;
+    for (int t = 0; t < nt; t++) {
+        int dst = steps_legacy_track_target(format, t);
+        bool source_mel = format == 4 ? mel(dst) : (t >= 16 && t < 24);
+        uint32_t sz = source_mel ? msz : dsz, count = count4(m[dst]);
+        for (uint32_t j = 0; j < count; j++) {
+            uint32_t pos = src_off[t] + j * sz;
+            if (!(d[pos] & 3)) return false;
+        }
     }
     uint32_t cur = off[blk(p, ST_TRACKS)] - off[blk(p, 0)];
     if (off[NBLK] - cur + need > ST_POOL || !fits(p, need)) return false;
@@ -373,36 +389,46 @@ static bool load_body(int p, int nt, const uint8_t *lens, const uint8_t *maps, c
     uint32_t at = off[blk(p, 0)];
     open_gap(at, need, blk(p, ST_TRACKS) - 1);
     memset(pool + at, 0, need);
-    uint32_t src = 0, dstp = at;
-    for (int t = 0; t < ST_TRACKS; t++) {
-        off[blk(p, t)] = (uint16_t)dstp;
-        uint32_t sz = mel(t) ? msz : dsz, e = esize(t), c = count4(m[t]), k = sz < e ? sz : e;
-        if (!c) continue;                           /* an empty track: an empty block */
-        for (int w = 0; w < 4; w++) { uint8_t *q = pool + dstp + 4 * w; q[0] = (uint8_t)m[t][w]; q[1] = (uint8_t)(m[t][w] >> 8); q[2] = (uint8_t)(m[t][w] >> 16); q[3] = (uint8_t)(m[t][w] >> 24); }
+    uint32_t dstp = at;
+    for (int dst = 0; dst < ST_TRACKS; dst++) {
+        off[blk(p, dst)] = (uint16_t)dstp;
+        if (!count4(m[dst])) continue;
+        for (int w = 0; w < 4; w++) {
+            uint8_t *q = pool + dstp + 4 * w;
+            q[0] = (uint8_t)m[dst][w]; q[1] = (uint8_t)(m[dst][w] >> 8);
+            q[2] = (uint8_t)(m[dst][w] >> 16); q[3] = (uint8_t)(m[dst][w] >> 24);
+        }
         dstp += ST_MAPB;
-        for (uint32_t j = 0; j < c; j++, src += sz, dstp += e) memcpy(pool + dstp, d + src, k);
+        int source = -1;
+        for (int t = 0; t < nt; t++) if (steps_legacy_track_target(format, t) == dst) { source = t; break; }
+        if (source < 0) return false;
+        bool source_mel = format == 4 ? mel(dst) : (source >= 16 && source < 24);
+        uint32_t sz = source_mel ? msz : dsz, e = esize(dst), count = count4(m[dst]), keep = sz < e ? sz : e;
+        uint32_t pos = src_off[source];
+        for (uint32_t j = 0; j < count; j++, pos += sz, dstp += e) memcpy(pool + dstp, d + pos, keep);
     }
-    for (int t = 0; t < ST_TRACKS; t++) steps_len[p][t] = t < nt && lens[t] <= ST_MAXSTEPS ? lens[t] : 0;
+    for (int t = 0; t < ST_TRACKS; t++) steps_len[p][t] = src_len[t];
     return true;
 }
-
 bool steps_record_load(int p, const uint8_t *rec, uint32_t len)
 {
     if (p < 0 || p >= ST_PATTERNS || len < 4) return false;
     int nt;
-    if (rec[0] == 3) nt = rec[3];                   /* v3: the record says how many tracks it holds */
-    else if (rec[0] == 2 && rec[3] == 0) nt = ST_TRACKS_V2;
-    else return false;
-    if (nt < 1 || nt > ST_TRACKS) return false;     /* (more tracks than this firmware has: refused, never cut) */
+    int format = rec[0];
+    if (format == 2 && rec[3] == 0) format = 2;
+    else if (format != 3 && format != 4) return false;
+    nt = rec[3];
+    if (format == 2) nt = ST_TRACKS_V2;
+    if (nt < 1 || nt > (format == 4 ? ST_TRACKS : format == 3 ? 32 : ST_TRACKS_V2)) return false;
     uint32_t hdr = 4u + (uint32_t)nt * 17u;
     if (len < hdr) return false;
-    return load_body(p, nt, rec + 4, rec + 4 + nt, rec + hdr, len - hdr, rec[1], rec[2]);
+    return load_body(p, format, nt, rec + 4, rec + 4 + nt, rec + hdr, len - hdr, rec[1], rec[2]);
 }
 
 bool steps_record_load_v1(int p, const uint8_t *rec, uint32_t len)
 {
     if (p < 0 || p >= ST_PATTERNS || len < ST_REC_HDR_V1) return false;
-    return load_body(p, ST_TRACKS_V2, rec, rec + ST_TRACKS_V2, rec + ST_REC_HDR_V1, len - ST_REC_HDR_V1, 1, 2);
+    return load_body(p, 1, ST_TRACKS_V2, rec, rec + ST_TRACKS_V2, rec + ST_REC_HDR_V1, len - ST_REC_HDR_V1, 1, 2);
 }
 
 /* ---------- old full-size saves ---------- */
