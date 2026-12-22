@@ -27,7 +27,7 @@ bool store_hw_program(uint32_t off, const uint32_t *w, uint32_t n)
 
 static uint8_t pat_a[2064], pat_b[2064], got[2064];
 
-static void fill(uint8_t *p, int seed) { srand((unsigned)seed); for (int i = 0; i < 2064; i++) p[i] = (uint8_t)rand(); }
+static void fill(uint8_t *p, size_t n, int seed) { srand((unsigned)seed); for (size_t i = 0; i < n; i++) p[i] = (uint8_t)rand(); }
 
 int main(void)
 {
@@ -37,14 +37,14 @@ int main(void)
     CHECK(store2_free_bytes() == S2_AREA_SIZE, "blank: all free");
 
     uint8_t g1[64]; memset(g1, 0x11, sizeof g1);
-    fill(pat_a, 1);
+    fill(pat_a, sizeof pat_a, 1);
     CHECK(store2_append(S2_KIND_GLOBAL, g1, sizeof g1), "append global");
     CHECK(store2_append(1, pat_a, sizeof pat_a), "append pattern 1");
     CHECK(store2_read(1, got, sizeof got) && !memcmp(got, pat_a, sizeof pat_a), "pattern 1 reads back");
     uint8_t g2[64];
     CHECK(store2_read(S2_KIND_GLOBAL, g2, sizeof g2) && !memcmp(g1, g2, sizeof g1), "global reads back");
 
-    fill(pat_b, 2);
+    fill(pat_b, sizeof pat_b, 2);
     store2_append(1, pat_b, sizeof pat_b);
     CHECK(store2_read(1, got, sizeof got) && !memcmp(got, pat_b, sizeof pat_b), "newest pattern 1 wins");
     CHECK(store2_read(S2_KIND_GLOBAL, g2, sizeof g2) && !memcmp(g1, g2, sizeof g1), "global untouched by pattern save");
@@ -57,7 +57,7 @@ int main(void)
     int cut_ok = 1;
     for (int cut = 0; cut < (int)(32 + sizeof pat_a) / 4 + 2; cut++) {
         uint8_t before[2064]; store2_read(1, before, sizeof before);
-        uint8_t next[2064]; fill(next, 1000 + cut);
+        uint8_t next[2064]; fill(next, sizeof next, 1000 + cut);
         cut_after = cut;
         bool r = store2_append(1, next, sizeof next);
         cut_after = -1;
@@ -74,7 +74,7 @@ int main(void)
     CHECK(cut_ok, "power cut at every word: the previous version loads, or the new one if it completed");
 
     /* after a cut-off save, the next save still works */
-    fill(pat_a, 77);
+    fill(pat_a, sizeof pat_a, 77);
     CHECK(store2_append(1, pat_a, sizeof pat_a) && store2_read(1, got, sizeof got) && !memcmp(got, pat_a, sizeof pat_a), "save after cuts works");
 
     /* a header cut after its first word: the scan skips the stub and later saves still land */
@@ -90,7 +90,7 @@ int main(void)
     /* v0.10: a save cancelled half-way (its data changed underneath) never counts */
     {
         uint8_t before[2064]; store2_read(1, before, sizeof before);
-        uint8_t live[2064]; fill(live, 4242);
+        uint8_t live[2064]; fill(live, sizeof live, 4242);
         CHECK(store2_begin(1, live, sizeof live), "begin from live data");
         store2_step(100);                           /* header + part of the payload */
         live[1000] ^= 0xFF;                         /* edited mid-save -> the caller cancels */
@@ -109,14 +109,14 @@ int main(void)
         CHECK(store2_begin(4, live, sizeof live), "begin");
         store2_cancel();                            /* nothing written yet */
         CHECK(S2_AREA_SIZE - store2_free_bytes() == used0, "cancel before the first word: the space is given back");
-        uint8_t later[200]; fill(later, 78);
+        uint8_t later[200]; fill(later, sizeof later, 78);
         CHECK(store2_append(4, later, sizeof later), "the next save");
         store2_scan();
         CHECK(store2_read(4, got, sizeof later) && !memcmp(got, later, sizeof later), "and it loads after a reboot");
     }
     /* a blank hole in the middle (e.g. left by older firmware) does not hide the records after it */
     {
-        uint8_t r1[100], r2[100]; fill(r1, 81); fill(r2, 82);
+        uint8_t r1[100], r2[100]; fill(r1, sizeof r1, 81); fill(r2, sizeof r2, 82);
         CHECK(store2_append(6, r1, sizeof r1), "record before the hole");
         store2_scan();
         uint32_t hole = S2_AREA_SIZE - store2_free_bytes();
@@ -141,7 +141,7 @@ int main(void)
         store_hw_program(at, &magic, 1);
         store2_scan();
         CHECK(S2_AREA_SIZE - store2_free_bytes() == at + 256, "a magic-only header costs one block");
-        uint8_t r3[64]; fill(r3, 83);
+        uint8_t r3[64]; fill(r3, sizeof r3, 83);
         CHECK(store2_append(8, r3, sizeof r3), "save after it");
         store2_scan();
         CHECK(store2_read(8, got, sizeof r3) && !memcmp(got, r3, sizeof r3), "and it loads");
@@ -149,7 +149,7 @@ int main(void)
 
     /* the writer reads the payload live: a reader callback, odd length */
     {
-        static uint8_t src[777]; fill(src, 9);
+        static uint8_t src[777]; fill(src, sizeof src, 9);
         CHECK(store2_append(5, src, sizeof src), "odd-length record");
         store2_scan();
         uint32_t len = 0; const uint8_t *q = store2_ptr(5, &len);
