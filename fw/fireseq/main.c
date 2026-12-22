@@ -2548,7 +2548,7 @@ static void __attribute__((noinline)) render(void)
         if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
         if (G.song_on) cat(o, " nosong");
     }
-    bool step_held = held_t >= 0 && held_row < 0 && (engine_steps_get(CURPAT, held_t, held_s) & 3);
+    bool step_held = held_t >= 0 && held_row < 0 && (steps_get(CURPAT, held_t, held_s) & 3);
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
@@ -2594,18 +2594,18 @@ static void __attribute__((noinline)) render(void)
         int lo = 127, hi = 1;
         for (int i = 0; i < hold.n; i++) {
             step_t hv;
-            if (!engine_steps_read(CURPAT, hold.e[i].t, hold.e[i].s, &hv)) continue;
+            if (!steps_read(CURPAT, hold.e[i].t, hold.e[i].s, &hv)) continue;
             int vv = ctl_step_vel(LEVEL_VEL[hv.b & 3], hv.vel);
             if (vv < lo) lo = vv;
             if (vv > hi) hi = vv;
         }
         if (hold.n > 1) { o = cat_int(ctx, hold.n); cat(o, " sel"); }
-        else { o = cat(ctx, track_name(held_t)); o = cat(o, " #"); cat_int(o, held_s + 1); }
+        else { o = cat(ctx, track_name_rt(held_t)); o = cat(o, " #"); cat_int(o, held_s + 1); }
         o = cat(stat, "v"); o = cat_int(o, lo);
         if (hi > lo) { o = cat(o, "-"); o = cat_int(o, hi); }
         cat(o, knob_page ? " pg2" : " pg1");
     }
-    else if (held_row >= 0) { cat(ctx, "Track "); cat(ctx, track_name(held_row_t)); stat[0] = 0; }
+    else if (held_row >= 0) { cat(ctx, "Track "); cat(ctx, mode == MODE_STEP ? track_name_rt(held_row_t) : track_name(held_row_t)); stat[0] = 0; }
     else if (trkvol) {                              /* v0.23: the track volume faders; which tracks are on the rows */
         cat(ctx, "Volume");
         o = cat(stat, track_name(vtrack(view_top))); o = cat(o, "-"); cat(o, track_name(vtrack(view_top + VIEW_ROWS - 1)));
