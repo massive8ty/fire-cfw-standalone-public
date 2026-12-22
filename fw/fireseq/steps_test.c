@@ -370,8 +370,10 @@ int main(void)
     {
         int src = 0, dst = 1;
         uint32_t ssz = steps_pattern_size(src), dsz = steps_pattern_size(dst);   /* (pool bytes, maps included) */
+        uint32_t used_before = steps_used();
+        bool expected = used_before - dsz + ssz <= ST_POOL;
         bool r = steps_copy_pattern(src, dst);
-        CHECK(ssz <= dsz ? r : !r, "copy into a full pool: allowed only if it fits");
+        CHECK(r == expected, "copy under full-pool pressure: allowed exactly when replacement fits");
         if (r) ref_copy(src, dst);
         CHECK(agree(), "after the copy attempt");
     }
