@@ -47,6 +47,11 @@ jobs:
           test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
           test -d "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include"
 
+      - name: Run host step-storage tests
+        run: |
+          gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/fireseq-steps-test
+          /tmp/fireseq-steps-test
+
       - name: Build firmware
         run: |
           mkdir -p "$HOME/fire_fw"
