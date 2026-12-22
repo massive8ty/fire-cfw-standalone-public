@@ -3077,7 +3077,7 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
     if (rt_track_is_melodic(rt)) {
         step_t v; steps_read(P, rt, s, &v);
         int iv = (int)note - (int)v.note;
-        if (rec_chord_t == t && rec_chord_g == g && (v.b & 3) && iv && iv >= -48 && iv <= 48) {
+        if (rec_chord_t == rt && rec_chord_g == g && (v.b & 3) && iv && iv >= -48 && iv <= 48) {
             /* another note on the same step while recording: add it to the chord (up to 4 notes, v0.43) */
             if (iv != v.ch2 && iv != v.ch3 && iv != v.ch4) {
                 if (!v.ch2) v.ch2 = (int8_t)iv; else if (!v.ch3) v.ch3 = (int8_t)iv; else if (!v.ch4) v.ch4 = (int8_t)iv;
@@ -3086,20 +3086,20 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
         } else {                                    /* the first note: replaces the step's note and chord */
             v.b = (uint8_t)((v.b & ~3) | lv); v.note = note; v.ch2 = v.ch3 = v.ch4 = 0; v.vel = vel;
             v.off = off; v.held = 0; v.cond &= 0x0F;   /* v0.49: where it was played; how long when let go; no TIE / SLIDE */
-            ok = engine_steps_write(P, t, s, &v);
+            ok = steps_write(P, rt, s, &v);
         }
         rec_chord_t = rt; rec_chord_g = g;
         if (ok && key) rec_pend_add(key, rt, P, s, note, now);
     }
     else {                                          /* drums: never lowers a louder step (v0.40: by the velocity it sends) */
-        step_t v; engine_steps_read(P, t, s, &v);
+        step_t v; steps_read(P, rt, s, &v);
         bool accepted = !(old & 3) || ctl_step_vel(LEVEL_VEL[lv], vel) > ctl_step_vel(LEVEL_VEL[old & 3], v.vel);
         if (accepted) {
             v.b = (uint8_t)((old & ~3) | lv); v.vel = vel; v.off = off; v.cond &= ~STEP_TIMING;   /* v0.49: where it was played */
             v.held = 0;                         /* v0.51: a new drum hit starts a fresh recorded gate */
-            ok = engine_steps_write(P, t, s, &v);
+            ok = steps_write(P, rt, s, &v);
         }
-        if (ok && accepted && key) rec_pend_add(key, t, P, s, note, now);
+        if (ok && accepted && key) rec_pend_add(key, rt, P, s, note, now);
     }
     if (!ok) { pool_full(); return; }
     touched_pattern(P);                             /* a live hit: saved with the next save / at STOP */
