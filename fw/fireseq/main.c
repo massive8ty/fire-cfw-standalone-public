@@ -540,7 +540,6 @@ static inline uint8_t rt_channel(int rt)
     return c >= 1 && c <= 16 ? c : (rt_track_is_melodic(rt) ? (uint8_t)(rt - RT_DRUM_TRACKS + 1) : 10);
 }
 static inline int rt_track_level(int rt) { return ctl_trk_level(*rt_track_level_p(rt)); }
-static inline uint32_t rt_roll_g(int rt, uint32_t g) { return ctl_roll_g(g, roll_at[rt], roll_c1[rt] - 1); }
 static inline int level(int p, int t, int s) { return engine_steps_get(p, t, s) & 3; }
 /* v0.40: the screen's step size: a step's own velocity drawn as the level nearest it (the 16-level pads' bands) */
 static int level_shown(int p, int t, int s)
@@ -937,7 +936,8 @@ static uint32_t roll_at[RT_TRACKS];                    /* where its roll started
 static bool roll_key;                               /* KNOB MODE is down as the roller key (not flipping a held step's page) */
 static bool roll_key_used;                          /* ... and a roller pad was pressed: its release does not step the knob bank */
 static uint32_t roll_key_ms;                        /* when it went down: the roller shows on the pads after 150 ms (a tap is a bank step) */
-static inline uint32_t roll_g(int t, uint32_t g) { return ctl_roll_g(g, roll_at[engine_state_track(t)], roll_c1[engine_state_track(t)] - 1); }   /* the step track t plays for step g */
+static inline uint32_t roll_g(int t, uint32_t g) { return ctl_roll_g(g, roll_at[engine_state_track(t)], roll_c1[engine_state_track(t)] - 1); }
+static inline uint32_t rt_roll_g(int rt, uint32_t g) { return ctl_roll_g(g, roll_at[rt], roll_c1[rt] - 1); }   /* the step track t plays for step g */
 static bool roll_shown(void);                       /* (below, with the pad handling) */
 static int kctx(void);                              /* (below, with the knob banks) */
 static uint8_t *kc_bank(int c);
