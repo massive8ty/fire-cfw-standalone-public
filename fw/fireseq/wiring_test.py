@@ -972,12 +972,14 @@ _ri = code(body("record_in"))
 check(_ri.startswith("static void record_in(") and "if (!rec_arm || !vel || note > 127 || ch0 > 15) return;" in _ri
       and not re.search(r"midi_send|batch_add", _ri),
       "v0.39m record_in does nothing unless REC is armed and the velocity is not 0; it plays / echoes nothing")
-check(_ri.find("drum_track_for(note, c)") < _ri.find("tchan(kb_track()) == c") < _ri.find("for (int i = DTRACKS; i < DTRACKS + MTRACKS")
-      < _ri.find("record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note))") < _ri.find("record_hit(note, c, lv, vel, now);")
-      and "int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;" in _ri,
-      "v0.39m order: a drum track on that note + channel, the NOTE keyboard's track, any melodic track on the channel, else record_hit claims an unused drum track")
-check("int t = drum_track_for(note, chan1);" in code(body("record_hit")),
-      "v0.39m record_hit (the pads) and record_in share one drum-track match (drum_track_for)")
+check(_ri.find("if (armed_track >= 0 && armed_track < RT_TRACKS)") < _ri.find("for (int d = 0; d < RT_DRUM_TRACKS")
+      < _ri.find("for (int m = RT_DRUM_TRACKS; m < RT_TRACKS") < _ri.find("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note))")
+      and "int kb = engine_step_track(kb_track());" in _ri and "if (!rt_track_is_melodic(rt)) rt_set_track_note(rt, note);" in _ri,
+      "MIDI IN prioritises an armed 56-track destination, then matching T1-T32, the selected keyboard, and M33-M56")
+check("int rt = drum_track_for(note, chan1);" in code(body("record_hit"))
+      and "rt < RT_DRUM_TRACKS" in code(body("drum_track_for"))
+      and "record_step_rt(rt, note, lv, vel, now" in code(body("record_hit")),
+      "DRUM pad recording uses the storage-native 32-drum matcher and recorder")
 # ── v0.39s: memory slimming (the 2026-11-30 memory audit) ──
 check("static global_t G_saved;" not in SRC and "if (global_dirty && g_sum(&G) == G_saved_sum) global_dirty = false;" in SRC
       and code(SRC).count("G_saved_sum = g_sum(&") == 3 and "for (uint32_t i = 0; i < sizeof *g; i++) { h ^= b[i]; h *= 16777619u; }" in code(body("g_sum")),
@@ -1242,9 +1244,9 @@ check("if (rec_held(t, CURPAT, track_pos(t, gp), now)) continue;" in _ps49
       and "if (now - recp[i].on_us < 2u * (uint32_t)tlen(P, t) * cur_step_us()) h = true;" in _rh49 and "else rec_finish(i, now);" in _rh49,
       "v0.49 a step whose recorded note is still held doesn't play over it (two loops at most)")
 check("rec_release((uint16_t)(pad + 1), us_now());" in code(body("live_release"))
-      and code(SRC).count("0, now, (uint16_t)(pad + 1));") == 2 and "record_step(t, note, lv, vel, now, 0);" in code(body("record_hit")),
+      and code(SRC).count("0, now, (uint16_t)(pad + 1));") == 2 and "record_step_rt(rt, note, lv, vel, now" in code(body("record_hit")),
       "v0.49 NOTE + CHORD pads record with their pad as the key and their release sets the length; drum hits have none")
-check("record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note));" in code(body("record_in"))
+check("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));" in code(body("record_in"))
       and "#define REC_KEY_MIDI(c, n) ((uint16_t)(0x800u | (uint16_t)(c) << 7 | (n)))" in SRC
       and "if ((pkt[0] & 0xF) == 0x8 || ((pkt[0] & 0xF) == 0x9 && !pkt[3]))" in code(SRC)
       and "rec_release(REC_KEY_MIDI(pkt[1] & 0xF, pkt[2] & 0x7F), now);" in code(SRC),
