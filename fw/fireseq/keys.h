@@ -65,5 +65,8 @@ int mute_due(int timing, uint32_t g);       /* does step g (counted from the sta
 /* Choke groups (v0.41; were v0.40's mute groups, same bytes): one number per track (0 = none, 1-8), two tracks to a byte; 56 tracks = 28 bytes. */
 int mgrp_get(const uint8_t *a, int i);
 void mgrp_set(uint8_t *a, int i, int grp);
+/* Fixed four-track MUTE column. For a non-STACK trigger, return the other non-STACK
+ * tracks in its column that must be switched off; STACK triggers return zero. */
+uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask);
 
 #endif
