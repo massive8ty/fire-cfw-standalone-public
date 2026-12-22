@@ -68,5 +68,9 @@ void mgrp_set(uint8_t *a, int i, int grp);
 /* Fixed four-track MUTE column. For a non-STACK trigger, return the other non-STACK
  * tracks in its column that must be switched off; STACK triggers return zero. */
 uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask);
+/* Global STACK membership, persisted in the legacy 4-bit-per-track field.
+ * Existing nonzero choke assignments read as STACK on migration. */
+int stack56_get(const uint8_t *a, int track);
+void stack56_set(uint8_t *a, int track, int enabled);
 
 #endif
