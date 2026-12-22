@@ -87,7 +87,7 @@ src_line = MAKEFILE[MAKEFILE.find("SRC :="):MAKEFILE.find("ASM :=")]
 check("daw.c" not in src_line and "paint.c" not in src_line
       and not (HERE / "daw.c").exists() and not (HERE / "paint.c").exists(),
       "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
-check(not re.search(r"\\broll_[A-Za-z0-9_]*\\b", MAIN) and "KNOB MODE: next bank" in MAIN,
+check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB MODE: next bank" in MAIN,
       "obsolete roller state and controls are absent")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
