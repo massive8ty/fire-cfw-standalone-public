@@ -3,6 +3,25 @@
 
 #define NBLK (ST_PATTERNS * ST_TRACKS)
 
+/* Preserve logical identities when upgrading the original 32-track layout to 56 tracks.
+   Old storage: T1-T16 [0..15], M1-M8 [16..23], T17-T24 [24..31].
+   New storage: T1-T32 [0..31], M33-M56 [32..55]. */
+int steps_legacy_track_target(int format, int source_track)
+{
+    if (source_track < 0) return -1;
+    if (format == 1 || format == 2) {
+        if (source_track >= 24) return -1;
+        return source_track < 16 ? source_track : source_track + 16;
+    }
+    if (format == 3) {
+        if (source_track >= 32) return -1;
+        if (source_track < 16) return source_track;
+        if (source_track < 24) return source_track + 16;
+        return source_track - 8;
+    }
+    return -1;
+}
+
 uint8_t steps_len[ST_PATTERNS][ST_TRACKS];
 static uint16_t off[NBLK + 1];                      /* pool offset of each (pattern, track) block; off[NBLK] = bytes used */
 static uint8_t pool[ST_POOL];
