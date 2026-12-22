@@ -53,6 +53,8 @@ jobs:
           /tmp/fireseq-steps-test
           gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/keys_test.c fw/fireseq/keys.c -o /tmp/fireseq-keys-test
           /tmp/fireseq-keys-test
+          gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/play_test.c fw/fireseq/play.c -lm -o /tmp/fireseq-play-test
+          /tmp/fireseq-play-test
 
       - name: Build firmware
         run: |
