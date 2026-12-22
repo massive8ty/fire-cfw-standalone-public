@@ -672,16 +672,17 @@ static inline int kb_base(void) { return (G.kb_base >= 1 && G.kb_base <= 96) ? G
 
 /* Tracks are named by number only (T1-T16): what a note sounds like depends on where it's sent,
    so the firmware never guesses a drum name. Notes are shown as musical names (60 = C4). */
-static const char *track_name(int t)
+static const char *track_name_rt(int rt)
 {
     static char nbuf[6];
-    if (is_mel(t)) { nbuf[0] = 'M'; nbuf[1] = (char)('1' + t - DTRACKS); nbuf[2] = 0; return nbuf; }
-    int n = is_x(t) ? DTRACKS + 1 + x_of(t) : t + 1;   /* T1-T16, T17-T24 */
-    nbuf[0] = 'T';
+    if (rt < 0 || rt >= RT_TRACKS) { nbuf[0] = '-'; nbuf[1] = 0; return nbuf; }
+    int n = rt < RT_DRUM_TRACKS ? rt + 1 : rt - RT_DRUM_TRACKS + 33;
+    nbuf[0] = rt < RT_DRUM_TRACKS ? 'T' : 'M';
     if (n >= 10) { nbuf[1] = (char)('0' + n / 10); nbuf[2] = (char)('0' + n % 10); nbuf[3] = 0; }
     else { nbuf[1] = (char)('0' + n); nbuf[2] = 0; }
     return nbuf;
 }
+static const char *track_name(int t) { return track_name_rt(engine_step_track(t)); }
 
 static const char *const ROOT_NAME[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};   /* (v0.40d: one copy, the key page uses it too) */
 static const char *note_name(uint8_t n)
@@ -828,7 +829,7 @@ static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M5
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
 static bool rec_arm_before_key;
-static int armed_track = -1;
+static int armed_track = -1; /* storage index: T1-T32 = 0-31, M33-M56 = 32-55 */
 static int arm_row_gesture = -1;
 static int held_mute_track = -1;
 static bool held_mute_used;
@@ -1843,7 +1844,7 @@ static void paint_mute(void)
                     B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
                 if (used && mute_bit(t) && !k) R = 1;
-                if (armed_track == t) { R = Gn = B = 7; }
+                if (armed_track == engine_step_track(t)) { R = Gn = B = 7; }
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (pat_empty(p)) R = Gn = B = 0;             /* Empty patterns are always unlit, including current/queued. */
                 else if (p == CURPAT) R = Gn = B = 7;    /* current pattern: white */
@@ -2030,9 +2031,9 @@ static void __attribute__((noinline)) paint(void)
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], armed_track == t ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
+        led_set(LED_ROW_G[r], armed_track == engine_step_track(t) ? (arm_blink ? 7 : 1) : held_row == r ? 7 : (muted(t) ? 0 : 3));
         led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
+        led_set(LED_ROWSIDE_G[r], armed_track == engine_step_track(t) ? (arm_blink ? 7 : 1) : 0);
     }
     }
     led_set(LED_PATSONG_G, G.song_on ? 7 : 0);       /* song mode */
@@ -2616,7 +2617,7 @@ static void __attribute__((noinline)) render(void)
         inspect_track = held_mute_track;
         inspect_peek = true;
     }
-    if (inspect_track >= 0 && inspect_track < TRACKS) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
         cat(ctx, inspect_peek ? "Track preview" : "Track armed");
         stat[0] = 0;
     }
@@ -2630,15 +2631,15 @@ static void __attribute__((noinline)) render(void)
             draw_text(80, 0, ccbuf, 1);
         }
     }
-    if (inspect_track >= 0 && inspect_track < TRACKS) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
         char L0[24], L1[24], L2[24], L3[24];
-        o = cat(L0, track_name(inspect_track));
+        o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
-        o = cat(L1, "MIDI ch "); cat_int(o, tchan(inspect_track));
+        o = cat(L1, "MIDI ch "); cat_int(o, rt_channel(inspect_track));
         o = cat(L2, "Note ");
-        if (is_mel(inspect_track)) cat(o, "PER-STEP");
-        else { o = cat(o, note_name((uint8_t)tnote(inspect_track))); o = cat(o, " #"); cat_int(o, tnote(inspect_track)); }
-        o = cat(L3, "Length "); o = cat_int(o, tlen(CURPAT, inspect_track)); cat(o, " steps");
+        if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
+        else { o = cat(o, note_name(rt_note(inspect_track))); o = cat(o, " #"); cat_int(o, rt_note(inspect_track)); }
+        o = cat(L3, "Length "); o = cat_int(o, rt_tlen(CURPAT, inspect_track)); cat(o, " steps");
         const char *lp[4] = {L0, L1, L2, L3};
         scr_lines(lp);
     } else if (picker_on()) {                       /* the pattern picker */
@@ -3119,15 +3120,15 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 {
     if (!rec_arm || !vel || note > 127 || ch0 > 15) return;
     int in_ch = G.midi_in_ch ? G.midi_in_ch : 16;
-    if (armed_track >= 0 && armed_track < TRACKS && ch0 != (uint8_t)(in_ch - 1)) return;
+    if (armed_track >= 0 && armed_track < RT_TRACKS && ch0 != (uint8_t)(in_ch - 1)) return;
     if (!playing && !ext_playing && !ext_clock) start(now);
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
-    if (armed_track >= 0 && armed_track < TRACKS) {
-        int t = armed_track;
-        if ((ch0 + 1) != (G.midi_in_ch ? G.midi_in_ch : 16)) set_tchan(t, (uint8_t)(ch0 + 1));
-        if (!is_mel(t)) set_tnote(t, note);
+    if (armed_track >= 0 && armed_track < RT_TRACKS) {
+        int rt = armed_track;
+        if ((ch0 + 1) != in_ch) rt_set_track_channel(rt, (uint8_t)(ch0 + 1));
+        if (!rt_track_is_melodic(rt)) rt_set_track_note(rt, note);
         edited_global();
-        record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
+        record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
         dirty = true;
         return;
     }
@@ -3719,7 +3720,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 held_mute_track = t; held_mute_used = true; held_mute_pending = false;
                 row_clear(CURPAT, t); dirty = true; continue;
             }
-            if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
+            if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; { int rt = engine_step_track(t); armed_track = armed_track == rt ? -1 : rt; } held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             pat_live_cc = -1;
             uint64_t sv = solo_next(), b = UINT64_C(1) << t;
@@ -3937,7 +3938,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (row >= 0 && mode == MODE_STEP && (fire_held(IN_REC) || arm_row_gesture == row)) {
-            if (down) { rec_arm = rec_arm_before_key; int t = vtrack(view_top + row); armed_track = armed_track == t ? -1 : t; arm_row_gesture = row; held_row = row; held_row_t = armed_track; held_row_turned = true; }
+            if (down) { rec_arm = rec_arm_before_key; int t = vtrack(view_top + row); { int rt = engine_step_track(t); armed_track = armed_track == rt ? -1 : rt; } arm_row_gesture = row; held_row = row; held_row_t = t; held_row_turned = true; }
             else if (arm_row_gesture == row) { held_row = -1; held_row_t = -1; arm_row_gesture = -1; }
             dirty = true;
             continue;
@@ -4661,9 +4662,9 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
         /* MIDI Auto In: channel voice messages on the selected input channel follow the armed track's output channel.
            This includes CC (MSB/LSB), Program Change and pitch bend; system messages and other channels pass untouched. */
         int in_ch = G.midi_in_ch ? G.midi_in_ch : 16;
-        if (armed_track >= 0 && armed_track < TRACKS && cin >= 0x8 && cin <= 0xE &&
+        if (armed_track >= 0 && armed_track < RT_TRACKS && cin >= 0x8 && cin <= 0xE &&
             (pkt[1] & 0x0F) == (uint8_t)(in_ch - 1)) {
-            uint8_t thru[3] = { (uint8_t)((pkt[1] & 0xF0) | (tchan(armed_track) - 1)), pkt[2], pkt[3] };
+            uint8_t thru[3] = { (uint8_t)((pkt[1] & 0xF0) | (rt_channel(armed_track) - 1)), pkt[2], pkt[3] };
             midi_sendn(thru, n);
         }
         for (uint8_t i = 0; i < n; i++) midi_in_byte(pkt[1 + i], now);
