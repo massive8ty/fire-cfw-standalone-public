@@ -43,7 +43,7 @@ else printf '%-14s FAIL  (does not build: %s)\n' convert_test "$(head -1 "$T/ct.
 if gcc -O2 -Wall -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error -I. compact_test.c compact.c store2.c steps.c uni.c -o "$T/compact_test" 2>"$T/cp.err"; then
     run compact_test "$T/compact_test" "$HOME/fire_fw/full_chip_before_v030_20261026.bin"
 else printf '%-14s FAIL  (does not build: %s)\n' compact_test "$(head -1 "$T/cp.err")"; fail=1; fi
-run wiring_test   python3 -B wiring_test.py
+run integration_test python3 -B integration_test.py
 run menu_render   python3 -B menu_render.py "$T/menu_png"
 run host_vu_test  python3 -B host_vu_test.py
 if [ "$1" = "--mut" ]; then
