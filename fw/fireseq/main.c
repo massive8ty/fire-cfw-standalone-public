@@ -1794,7 +1794,7 @@ static void track_length_step(int t, int dir)
 }
 
 static const uint8_t MUTE56_COLUMN_RGB[14][3] = {
-    {7,0,0}, {7,3,0}, {7,7,0}, {7,7,7}, {3,7,0}, {0,7,0}, {0,7,4},
+    {7,0,0}, {7,3,0}, {7,7,0}, {5,2,7}, {3,7,0}, {0,7,0}, {0,7,4},
     {0,7,7}, {4,0,7}, {7,0,4}, {2,0,7}, {7,0,7}, {0,4,7}, {0,0,7}
 };
 /* STEP and track-volume rows use the legacy engine order. Resolve each lane
