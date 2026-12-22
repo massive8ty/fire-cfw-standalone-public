@@ -5,7 +5,7 @@
 #include "keys.h"
 
 static int fails, checks;
-#define EXPECTED 48
+#define EXPECTED 52
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 int main(void)
@@ -140,6 +140,13 @@ int main(void)
     CHECK(stack56_get(g, 2), "legacy nonzero choke-group assignments migrate as STACK membership");
     stack56_set(g, -1, 1); stack56_set(g, 56, 1);
     CHECK(!stack56_get(g, -1) && !stack56_get(g, 56), "out-of-range STACK access is safe");
+
+    CHECK(mute56_trigger_mask(0, 0, 0) == 1, "tapping active non-STACK track mutes it without activating a peer");
+    CHECK(mute56_trigger_mask(1, 1, 0) == UINT64_C(0x0D), "tapping muted non-STACK track activates it and mutes its three peers");
+    CHECK(mute56_trigger_mask(1, UINT64_C(0x0D), UINT64_C(1) << 2) == UINT64_C(0x05),
+          "STACK peer remains active when a non-STACK track is selected");
+    CHECK(mute56_trigger_mask(2, UINT64_C(0x05), UINT64_C(1) << 2) == 1,
+          "STACK track toggles independently without muting its peers");
 
     printf("keys_test: %d passed, %d failed (expected %d)\n", checks - fails, fails, EXPECTED);
     return fails || checks != EXPECTED;
