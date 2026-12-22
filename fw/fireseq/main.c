@@ -662,6 +662,7 @@ static inline void toggle_mute(int t)
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
 /* STEP view uses storage-native order; vtrack() remains the legacy engine adapter. */
+static int view_top;                                /* first visible track */
 /* STEP rows mirror MUTE: the first track in a four-track block is at the bottom. */
 static inline int step_view_track(int row) { int rt = view_top + (VIEW_ROWS - 1 - row); return row >= 0 && row < VIEW_ROWS && rt < RT_TRACKS ? rt : -1; }
 static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }
@@ -732,7 +733,6 @@ static bool song_edit;                              /* song editor on the pads (
 static bool trkvol;                                 /* v0.23: STEP pressed again = one volume fader per track (4 rows) instead of the steps */
 static int song_sel;                                /* slot selected in the editor */
 static int song_slot, song_bar;                     /* playback position in the song */
-static int view_top;                                /* first visible track */
 static int page;                                    /* visible step page */
 static bool playing;
 static uint8_t play_start_page;
