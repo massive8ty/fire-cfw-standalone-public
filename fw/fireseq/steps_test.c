@@ -147,7 +147,8 @@ int main(void)
     CHECK(steps_legacy_track_target(3, 16) == 32 && steps_legacy_track_target(3, 23) == 39,
           "v3 migration moves legacy M1-M8 without renaming them as T tracks");
     CHECK(steps_legacy_track_target(3, 32) == -1 && steps_legacy_track_target(2, 24) == -1 &&
-          steps_legacy_track_target(4, 0) == -1 && steps_legacy_track_target(1, -1) == -1,
+          steps_legacy_track_target(5, 0) == -1 && steps_legacy_track_target(4, 0) == 0 &&
+          steps_legacy_track_target(4, 55) == 55 && steps_legacy_track_target(1, -1) == -1,
           "legacy migration rejects unsupported formats and out-of-range track indexes");
     srand(12345);
     steps_clear_all();
