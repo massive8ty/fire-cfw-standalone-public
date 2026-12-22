@@ -420,7 +420,7 @@ typedef struct {
     uint8_t crow_trk[4];                            /* CHORD's keyboards (v0.45: [0], [1]): 0 = default (v0.46: the next track(s) after NOTE's), 1-8 = M1-M8 */
     uint8_t crow_oct[4];                            /* their octave + 1 (the row's C = 12 x (octave + 1)), 0 = default */
     uint8_t cslot[CH_SLOTS][3];                     /* the chord row's 8 user slots (keys.h cslot_*) */
-    uint8_t mgrp[16];                               /* choke groups (v0.41; v0.40 mute groups), 4 bits a track (keys.h mgrp_*) */
+    uint8_t mgrp[28];                               /* choke groups (v0.41; v0.40 mute groups), 4 bits a track (keys.h mgrp_*) */
     uint8_t pad_vel;                                /* v0.42 live pads' velocity 1-127, 0 = 100 (BROWSER > Playing, a knob bank) */
     uint8_t cslot4[CH_SLOTS];                       /* v0.43 each chord slot's 4th note (the slot's cslot[] + this = keys.h's 4 bytes) */
     uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
@@ -436,7 +436,7 @@ typedef struct {
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
     uint8_t fader_cc7_cleaned;                    /* legacy CC7 faders removed once; later Pattern CC7 entries are retained */
     uint8_t midi_in_ch;                             /* v0.50: MIDI input filter channel, 0 = default channel 16 */
-    uint32_t pat_mute[32];                           /* v0.51: each pattern's 32 track mute states */
+    uint64_t pat_mute[32];                           /* v0.51: each pattern's 32 track mute states */
     uint8_t pat_mute_init;                           /* v0.51: migrate the former global mute state once */
 } global_t;
 
@@ -504,10 +504,10 @@ static inline uint8_t *lock_cc_p(int t) { return is_x(t) ? &G.x_lock_cc[x_of(t)]
 static inline uint8_t *trk_lvl_p(int t) { return is_x(t) ? &G.x_trk_lvl[x_of(t)] : &G.trk_lvl[t]; }
 /* v0.40: SOLO (SHIFT + a row button in STEP, SHIFT + a pad in MUTE mode) = only the soloed tracks play; the mutes stay as
    they were underneath and come back when the solo ends (the MPC1000's rule). Never saved. */
-static uint32_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
-static uint32_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
-static uint32_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
-static uint32_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
+static uint64_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
+static uint64_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
+static uint64_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
+static uint64_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* the track's own (saved) mute */
 {
     return (G.pat_mute[CURPAT] >> t) & 1u;
@@ -515,7 +515,7 @@ static inline bool mute_bit(int t)                   /* the track's own (saved) 
 static inline bool muted(int t) { return solo_v ? !((solo_v | mom_v) >> t & 1) : mute_bit(t); }   /* what plays: a solo wins */
 static inline void toggle_mute(int t)
 {
-    G.pat_mute[CURPAT] ^= (uint32_t)1u << t;
+    G.pat_mute[CURPAT] ^= UINT64_C(1) << t;
 }
 /* The track on display row i (0-31): T1-T16, T17-T24, then M1-M8 (storage keeps M1-M8 at 16-23, where older saves have them). */
 static inline int vtrack(int i) { return i < DTRACKS ? i : i < DTRACKS + XTRACKS ? i + MTRACKS : i - XTRACKS; }
@@ -1413,7 +1413,7 @@ static void timing_poll(uint32_t now, bool boundary)
                 /* A faster clock or a new pattern may beat the preview. Fall back to the boundary. */
                 if (boundary || pattern_for_step(g) != early_pattern || roll_g(t, g) != hit->gp) continue;
                 bool due = mute_due(G.mute_timing % MT_N, g);
-                uint32_t solo = due && pend_solo_set ? pend_solo : solo_v;
+                uint64_t solo = due && pend_solo_set ? pend_solo : solo_v;
                 if (solo ? !((solo | mom_v) & bit) : ((G.pat_mute[early_pattern] >> t) & 1u) ^ (due && (pend_flip[early_pattern] & bit))) continue;
                 int pos = hit->gp % tlen(early_pattern, t);
                 if (rec_held(t, early_pattern, pos, now)) continue;
@@ -3155,7 +3155,7 @@ static void mute_flip(int t)
     toggle_mute(t); touched_global(); dirty = true;
 }
 static void mute_set(int t, bool on) { if ((mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) != on) mute_flip(t); }   /* (as it will be) */
-static uint32_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
+static uint64_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
 static void solo_to(uint32_t v)
 {
     if (mutes_wait()) { pend_solo = v; pend_solo_set = v != solo_v; }
@@ -3188,7 +3188,7 @@ static void launch(int p, int how)
 /* v0.41 row 1 = mute all, SHIFT + row 1 = unmute all; the same press again puts back the mutes there were, if nothing
    changed in between (the owner); if something did, it just does its job again. */
 static uint32_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
-static uint32_t mutes_next(void) { uint32_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) m |= 1u << t; return m; }
+static uint64_t mutes_next(void) { uint64_t m = 0; for (int t = 0; t < TRACKS; t++) if (mute_bit(t) ^ (bool)(pend_flip[CURPAT] >> t & 1)) m |= UINT64_C(1) << t; return m; }
 /* v0.43 (the owner): row 1 = CLEAR (every mute off and the solo ended), row 2 = MUTE ALL (the solo ended too, else it
    would still play); no SHIFT. The same button again puts back the mutes AND the solo there were, if nothing changed. */
 static void mute_all(bool on)
@@ -3661,7 +3661,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     mute_pat_pending = -1; mute_copy_pat_ms = 0; mute_pat_recolour_used = false; dirty = true; continue;
                 }
                 if (i >= 0 && held_mute_track == vtrack(i)) {
-                    if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(1u << vtrack(i)); dirty = true; }
+                    if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
                     if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_flip(held_mute_track);
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
@@ -3724,7 +3724,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_REC)) { rec_arm = rec_arm_before_key; armed_track = armed_track == t ? -1 : t; held_mute_track = t; held_mute_used = true; dirty = true; continue; }
             held_mute_track = t; held_mute_used = false; held_mute_ms = ms_ticks;
             pat_live_cc = -1;
-            uint32_t sv = solo_next(), b = 1u << t;
+            uint64_t sv = solo_next(), b = UINT64_C(1) << t;
             if (fire_held(IN_ALT)) { mgrp_set(G.mgrp, i, mgrp_get(G.mgrp, i) == cg_cur ? 0 : cg_cur); edited_global(); }   /* choke group in / out */
             else if (fire_held(IN_SHIFT)) solo_to(!sv ? b : (sv & b) ? 0 : sv | b);   /* solo it / add it / a soloed one: the solo ends */
             else if (sv & b) solo_to(sv & ~b);      /* a soloed track tapped: it leaves the solo */
