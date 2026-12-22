@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Focused source-wiring regression tests for the current FLAME 56-track fork."""
+from pathlib import Path
+import re
+import sys
+
+HERE = Path(__file__).resolve().parent
+MAIN = (HERE / "main.c").read_text(encoding="utf-8")
+STEPS_H = (HERE / "steps.h").read_text(encoding="utf-8")
+STEPS_C = (HERE / "steps.c").read_text(encoding="utf-8")
+MAKEFILE = (HERE / "Makefile").read_text(encoding="utf-8")
+WORKFLOW = (HERE.parent.parent / ".github" / "workflows" / "build-fireseq.yml").read_text(encoding="utf-8")
+RUNNER = (HERE / "run_tests.sh").read_text(encoding="utf-8")
+
+passed = failed = 0
+
+def check(condition, label):
+    global passed, failed
+    if condition:
+        passed += 1
+    else:
+        failed += 1
+        print("FAIL:", label)
+
+# 56-track storage and runtime layout.
+check("#define ST_TRACKS 56" in STEPS_H and "#define ST_MEL_FIRST 32" in STEPS_H and "#define ST_MEL_END 56" in STEPS_H,
+      "storage layout is 32 drum tracks followed by 24 melodic tracks")
+check("#define RT_DRUM_TRACKS 32" in MAIN and "#define RT_MEL_TRACKS 24" in MAIN and "#define RT_TRACKS (RT_DRUM_TRACKS + RT_MEL_TRACKS)" in MAIN,
+      "runtime declares the full T1-T32 and M33-M56 range")
+check("_Static_assert(RT_TRACKS == ST_TRACKS" in MAIN and "RT_DRUM_TRACKS == ST_MEL_FIRST" in MAIN,
+      "runtime and sparse storage layouts are compile-time aligned")
+check("static inline int step_view_track(int i) { return i >= 0 && i < RT_TRACKS ? i : -1; }" in MAIN,
+      "STEP pad rows resolve directly to storage-native track indexes")
+check("static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }" in MAIN and "static inline int step_view_pos(int rt, uint32_t g)" in MAIN,
+      "STEP length and playhead calculations use the native 56-track index")
+check("static int step_knob(int t, int s, int k, int v, bool newest)" in MAIN
+      and "steps_read(CURPAT, t, s, &sv)" in MAIN and "steps_write(CURPAT, t, s, &sv)" in MAIN,
+      "held-step edits read and write the same native track identity")
+check("G.rt_t_note[t - DTRACKS - XTRACKS]" in MAIN and "G.rt_m_chan[t - RT_DRUM_TRACKS - MTRACKS]" in MAIN
+      and "G.rt_m_lvl[t - RT_DRUM_TRACKS - MTRACKS]" in MAIN,
+      "extended drum and melodic note, channel and level settings are addressable")
+
+# Playback, arming, recording and mapping.
+check("for (int rt = 0; rt < RT_TRACKS; rt++)" in MAIN and "static void play_track(int rt" in MAIN,
+      "sequencer playback iterates native runtime tracks")
+check("armed_track >= 0 && armed_track < RT_TRACKS" in MAIN,
+      "manual arming accepts any of the 56 tracks")
+check("rt_channel(armed_track) - 1" in MAIN and "G.midi_in_ch ? G.midi_in_ch : 16" in MAIN,
+      "MIDI Auto In routes the selected input channel to the armed track's output channel")
+check("for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++)" in MAIN
+      and "for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)" in MAIN
+      and "record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note))" in MAIN,
+      "MIDI IN matching and recording cover T1-T32 and M33-M56")
+check("static int drum_track_for(uint8_t note, uint8_t chan1)" in MAIN
+      and "rt < RT_DRUM_TRACKS" in MAIN and "steps_track_empty(rt)" in MAIN,
+      "DRUM pad recording matches across all 32 drum tracks")
+check("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note))" in MAIN
+      and "rt_set_track_channel(rt, chan1);" in MAIN,
+      "DRUM pad hits record and assign notes/channels using native track indexes")
+check("uint8_t notes[RT_DRUM_TRACKS] = {0};" in MAIN
+      and "rt_set_track_note(rt, notes[rt]);" in MAIN,
+      "BROWSER Note Map includes all 32 drum tracks")
+check("for (int rt = 0; rt < RT_TRACKS; rt++) steps_len[p][rt] = 0;" in MAIN,
+      "deleting a pattern clears lengths for all 56 tracks")
+check("led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);" in MAIN
+      and "led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);" in MAIN,
+      "MUTE GRID indicators follow the four actual pattern pages")
+check("for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u))" in MAIN
+      and "mute56_trigger_mask(rt, current, stack)" in MAIN,
+      "MUTE stack and trigger masks cover the complete 56-track range")
+
+# Cross-type copy, cross-pattern gesture and undo.
+check("steps_copy_track_between(srcp, src, dstp, dst)" in MAIN and "rt_track_is_melodic(src)" in MAIN,
+      "track copy uses the atomic cross-pattern sparse copy helper")
+check("drum_note = rt_note(src);" in MAIN and "v.note = drum_note;" in MAIN,
+      "T-to-M copy expands the source drum assignment onto each active melodic step")
+check("if (steps_read(srcp, src, s, &v) && v.note)" in MAIN and "rt_set_track_note(dst, first_note);" in MAIN,
+      "M-to-T copy chooses the first nonzero melodic note as the destination drum assignment")
+check("undo_track_note_before_copy(dst);" in MAIN and "rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);" in MAIN,
+      "M-to-T copy undo and redo restore the destination drum-note assignment")
+check("mute_copy_track_src_pat = CURPAT;" in MAIN and "mute_copy_track_dst_pat = p;" in MAIN
+      and "copy_track_runtime(mute_copy_track_src_pat, src, dstp, t)" in MAIN,
+      "cross-pattern copy latches source and destination patterns until the destination track is pressed")
+
+# Removed modules and obsolete roller surface.
+src_line = MAKEFILE[MAKEFILE.find("SRC :="):MAKEFILE.find("ASM :=")]
+check("daw.c" not in src_line and "paint.c" not in src_line
+      and not (HERE / "daw.c").exists() and not (HERE / "paint.c").exists(),
+      "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
+check(not re.search(r"\\broll_[A-Za-z0-9_]*\\b", MAIN) and "KNOB MODE: next bank" in MAIN,
+      "obsolete roller state and controls are absent")
+check("-Werror=implicit-function-declaration" in MAKEFILE,
+      "firmware build treats undeclared function calls as errors")
+
+# Build and test pipeline.
+check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
+      and "fireseq-play-test" in WORKFLOW and "fireseq-screens-test" in WORKFLOW,
+      "CI runs storage, playback and screen regression suites")
+check("fireseq-store2-test" in WORKFLOW and "integration_test.py" in WORKFLOW
+      and "menu_render.py" in WORKFLOW and "host_vu_test.py" in WORKFLOW,
+      "CI runs storage power-loss, integration, menu and host-VU checks")
+check("9beae8daa59b67bcf401eea3310c21827cf2105d" in WORKFLOW,
+      "CI pins the known-good TinyUSB revision")
+check("eq 98304" in MAKEFILE and "EndOfFlashToken" in MAKEFILE and "fireseq-firmware" in WORKFLOW,
+      "ARM image size, end token and firmware artifact are verified")
+check("store2_test" in RUNNER and "integration_test.py" in RUNNER and "daw_test" not in RUNNER and "paint_test" not in RUNNER,
+      "local host runner matches the modules that remain in this fork")
+
+print(f"integration_test: {passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)
