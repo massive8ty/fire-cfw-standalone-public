@@ -29,8 +29,8 @@ check("#define RT_DRUM_TRACKS 32" in MAIN and "#define RT_MEL_TRACKS 24" in MAIN
       "runtime declares the full T1-T32 and M33-M56 range")
 check("_Static_assert(RT_TRACKS == ST_TRACKS" in MAIN and "RT_DRUM_TRACKS == ST_MEL_FIRST" in MAIN,
       "runtime and sparse storage layouts are compile-time aligned")
-check("static inline int step_view_track(int i) { return i >= 0 && i < RT_TRACKS ? i : -1; }" in MAIN,
-      "STEP pad rows resolve directly to storage-native track indexes")
+check("static inline int step_view_track(int row) { int rt = view_top + (VIEW_ROWS - 1 - row); return row >= 0 && row < VIEW_ROWS && rt < RT_TRACKS ? rt : -1; }" in MAIN,
+      "STEP pad rows resolve bottom-to-top in storage-native track order")
 check("static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }" in MAIN and "static inline int step_view_pos(int rt, uint32_t g)" in MAIN,
       "STEP length and playhead calculations use the native 56-track index")
 check("static int step_knob(int t, int s, int k, int v, bool newest)" in MAIN
