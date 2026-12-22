@@ -526,6 +526,13 @@ static inline bool is_cc(int t)
 }
 static inline bool rt_is_cc(int rt) { return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u); }
 static inline int rt_tlen(int p, int rt) { int l = (rt >= 0 && rt < RT_TRACKS) ? steps_len[p][rt] : 0; return l ? l : 16; }
+/* Settings accessors are defined below; declare their exact types before the
+   storage-native playback helpers use them (avoid implicit-int C declarations). */
+static inline uint8_t rt_track_note(int t);
+static inline uint8_t rt_track_channel(int t);
+static inline uint8_t *rt_track_level_p(int t);
+/* Legacy engine callers still use the old track order at their boundary. */
+static inline int tlen(int p, int t) { return rt_tlen(p, engine_step_track(t)); }
 static inline uint8_t rt_note(int rt)
 {
     uint8_t n = rt_track_note(rt);
@@ -550,14 +557,10 @@ static int level_shown(int p, int t, int s)
     if (!v.vel) return v.b & 3;
     return v.vel < 80 ? LV_SOFT : v.vel < 114 ? LV_NORMAL : LV_ACCENT;
 }
-/* Forward declarations: legacy-engine accessors below delegate to the
-   56-track settings helpers defined immediately after them. */
-static inline uint8_t rt_track_note(int t);
+/* Forward declarations for the remaining 56-track settings accessors. */
 static inline void rt_set_track_note(int t, uint8_t n);
-static inline uint8_t rt_track_channel(int t);
 static inline void rt_set_track_channel(int t, uint8_t ch);
 static inline uint8_t *rt_track_lock_cc_p(int t);
-static inline uint8_t *rt_track_level_p(int t);
 
 static inline uint8_t tnote(int t)                  /* drum tracks only; t is a legacy engine index */
 {
