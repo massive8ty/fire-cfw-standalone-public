@@ -563,6 +563,8 @@ static inline void rt_set_track_note(int t, uint8_t n)
     else G.rt_t_note[t - DTRACKS - XTRACKS] = n;
 }
 
+static void edited_global(void);
+
 /* Copy step data across track types and translate the track-level note where needed.
    T -> M expands the drum's configured note onto every active melodic step.
    M -> T takes the first active melodic note as the destination drum's fixed note. */
