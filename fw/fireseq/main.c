@@ -3775,6 +3775,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     mute_copy_track_dst_pat = p;
                     held_mute_used = true;
                     mute_pat_pending = -1;
+                    /* Open the destination pattern immediately. The source identity is
+                       latched separately, so its pad can now be released before choosing
+                       the destination track. */
+                    CURPAT = (uint8_t)p;
+                    queued_pat = -1;
+                    touched_global();
                     dirty = true;
                     continue;
                 }
