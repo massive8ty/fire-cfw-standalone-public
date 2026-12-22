@@ -383,6 +383,36 @@ int main(void)
               "M56 copy leaves source and adjacent M55 destination data unchanged");
     }
 
+    /* Cross-type copies retain common step data and use destination entry sizing.
+       Runtime note translation (the drum track's assigned note) is covered in main.c. */
+    {
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+        steps_len[0][0] = 32; steps_len[0][32] = 32; steps_len[0][1] = 32;
+        step_t a = {2, 0, 3, 17, 0, 0, 91, 0, 7, 0};
+        step_t b = {3, 64, 5, 29, 7, -5, 113, 12, 11, 640};
+        CHECK(steps_write(0, 0, 3, &a) && steps_write(0, 0, 19, &a),
+              "prepare drum source for T -> M copy");
+        CHECK(steps_copy_track_between(0, 0, 0, 32),
+              "T -> M copy succeeds using melodic destination sizing");
+        step_t got;
+        CHECK(steps_read(0, 32, 3, &got) && got.b == a.b && got.cond == a.cond
+              && got.lock == a.lock && got.vel == a.vel && got.off == a.off,
+              "T -> M retains common step controls and timing");
+        CHECK(steps_read(0, 32, 3, &got) && got.note == 0,
+              "T -> M leaves melodic note assignment for runtime translation");
+        CHECK(steps_write(0, 32, 7, &b) && steps_write(0, 32, 23, &b),
+              "prepare melodic source for M -> T copy");
+        CHECK(steps_copy_track_between(0, 32, 0, 1),
+              "M -> T copy succeeds using drum destination sizing");
+        CHECK(steps_read(0, 1, 7, &got) && got.b == b.b && got.cond == b.cond
+              && got.lock == b.lock && got.vel == b.vel && got.off == b.off,
+              "M -> T retains common step controls and timing");
+        CHECK(steps_read(0, 1, 7, &got) && got.note == 0 && got.ch2 == 0
+              && got.ch3 == 0 && got.ch4 == 0 && got.held == 0,
+              "M -> T discards per-step notes, chord tones and melodic held length");
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+    }
+
     /* The full-pool copy test isolates live pool capacity. Earlier record round-trip
        tests deliberately leave saved reservations behind; those reservations are a
        separate boot-safety invariant and must not influence this physical-pool test. */
