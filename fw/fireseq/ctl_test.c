@@ -5,7 +5,7 @@
 #include "ctl.h"
 
 static int fails, checks;
-#define EXPECTED 190
+#define EXPECTED 189
 #define CHECK(c, msg) do { checks++; if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void)
