@@ -91,31 +91,18 @@ __attribute__((used)) static const char BUILD_TAG[] = "ORCBUILD=" BUILD_ID_STR;
 #define TRACKS (DTRACKS + MTRACKS + XTRACKS)
 #define TRACKS_V28 24                               /* the per-track arrays of the settings record up to v0.28 */
 
-/* New logical track model. Keep the legacy engine constants above unchanged while
-   each subsystem is migrated; these helpers define the stable 56-track identity.
-   New order: T1-T32 = 0-31, M33-M56 = 32-55.
-   Legacy order: T1-T16, M1-M8, T17-T24. */
+/* Runtime and persistent step storage share one logical order:
+   T1-T32 = 0-31, M33-M56 = 32-55. The UI/MIDI engine still has the
+   legacy order T1-T16, M1-M8, T17-T24 at its boundary. */
 #define RT_DRUM_TRACKS 32
 #define RT_MEL_TRACKS 24
 #define RT_TRACKS (RT_DRUM_TRACKS + RT_MEL_TRACKS)
-static inline int rt_track_from_legacy(int t)
+static inline int engine_step_track(int t)
 {
-    if (t < 0 || t >= TRACKS) return -1;
-    if (t < DTRACKS) return t;
-    if (t < DTRACKS + MTRACKS) return RT_DRUM_TRACKS + (t - DTRACKS);
-    return DTRACKS + MTRACKS + (t - DTRACKS - MTRACKS);
+    if ((unsigned)t >= TRACKS) return -1;
+    return t < DTRACKS ? t :
+           t < DTRACKS + MTRACKS ? t + XTRACKS : t - MTRACKS;
 }
-static inline int legacy_track_from_rt(int t)
-{
-    /* Only the original 32 tracks have legacy identities. New T25-T32 and
-       M41-M56 deliberately return -1 rather than aliasing old tracks. */
-    return steps_legacy_track_source(3, t);
-}
-
-/* The live engine still uses its historical index order (T1-T16, M1-M8,
-   T17-T24). Step storage uses the new order (T1-T32, M33-M56). Keep this
-   boundary explicit until each engine subsystem is migrated to logical IDs. */
-static inline int engine_step_track(int t) { return rt_track_from_legacy(t); }
 static inline bool engine_steps_read(int p, int t, int s, step_t *v) { return steps_read(p, engine_step_track(t), s, v); }
 static inline bool engine_steps_write(int p, int t, int s, const step_t *v) { return steps_write(p, engine_step_track(t), s, v); }
 static inline uint8_t engine_steps_get(int p, int t, int s) { return steps_get(p, engine_step_track(t), s); }
