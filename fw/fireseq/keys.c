@@ -166,16 +166,17 @@ int mute_due(int timing, uint32_t g)
     return 1;
 }
 
+/* The former choke-group nibble is now a binary STACK flag: 9 = STACK,
+ * 0 = not STACK. Old values 1-8 are deliberately ignored and cleared on write. */
 int mgrp_get(const uint8_t *a, int i)
 {
     if (i < 0 || i >= 56) return 0;
-    int v = (a[i >> 1] >> ((i & 1) * 4)) & 15;
-    return v <= 9 ? v : 0;
+    return ((a[i >> 1] >> ((i & 1) * 4)) & 15) == 9 ? 9 : 0;
 }
 
 void mgrp_set(uint8_t *a, int i, int grp)
 {
-    if (i < 0 || i >= 56 || grp < 0 || grp > 9) return;
+    if (i < 0 || i >= 56 || (grp != 0 && grp != 9)) return;
     int sh = (i & 1) * 4;
     a[i >> 1] = (uint8_t)((a[i >> 1] & ~(15 << sh)) | (grp << sh));
 }
@@ -190,8 +191,7 @@ uint64_t mute56_exclusive_off_mask(int track, uint64_t stack_mask)
     return column & ~stack_mask & ~selected;
 }
 
-/* STACK membership uses reserved nibble value 9 in the persistent 4-bit-per-track field.
- * Legacy choke-group values 1-8 remain stored but are not reinterpreted as STACK. */
+/* STACK is the only meaning of this field. Any former choke-group value reads as off. */
 int stack56_get(const uint8_t *a, int track)
 {
     return mgrp_get(a, track) == 9;
