@@ -2758,9 +2758,9 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 46, "1:slot 2-3:pat 4:bars", 1);
         draw_text(0, 55, "pads 9-16: songs 1-8", 1);
     } else if (step_held) {                         /* step settings (the header names the step and the page) */
-        step_t sv; engine_steps_read(CURPAT, held_t, held_s, &sv);
+        step_t sv; steps_read(CURPAT, held_t, held_s, &sv);
         uint8_t b = sv.b;
-        if (!is_mel(held_t)) {                    /* T1-T24 dedicated 1A-1D / 2A-2D editor */
+        if (!rt_track_is_melodic(held_t)) {       /* T1-T32 dedicated 1A-1D / 2A-2D editor */
             if (knob_page == 0) {
                 o = cat(buf, "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
                 draw_text(0, SCR_BODY_Y, buf, 1);
@@ -3361,7 +3361,7 @@ static int step_knob(int t, int s, int k, int v, bool newest)
     step_t sv;
     if (!steps_read(CURPAT, t, s, &sv)) return 0;
     uint8_t st = sv.b;
-    if (!is_mel(t)) {                              /* T1-T24: dedicated monophonic step-edit layout */
+    if (!rt_track_is_melodic(t)) {                  /* T1-T32: drum step-edit layout */
         if (knob_page == 0) {
             if (k == 0) {                           /* 1A: velocity */
                 int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
@@ -3396,7 +3396,7 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
         }
-    } else if (knob_page == 0) {                    /* M1-M8: preserve existing melodic layout */
+    } else if (knob_page == 0) {                    /* M33-M56: melodic step layout */
         if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
         else if (k == 1) { int pr = step_prob(st) - v; pr = pr < 0 ? 0 : pr > 3 ? 3 : pr; sv.b = (uint8_t)((st & ~0x0C) | (pr << 2)); }
         else if (k == 2) {
@@ -3404,12 +3404,12 @@ static int step_knob(int t, int s, int k, int v, bool newest)
             int n = old + v; n = n < 1 ? 1 : n > 127 ? 127 : n;
             if (n == old) return 1;
             sv.note = (uint8_t)n;
-            if (newest) { m_cur[mel_cur_index(t)] = sv.note; audition(t, sv.note, ctl_step_vel(LEVEL_VEL[st & 3], sv.vel)); }
+            if (newest) { m_cur[t - RT_DRUM_TRACKS] = sv.note; rt_audition(t, sv.note, ctl_step_vel(LEVEL_VEL[st & 3], sv.vel)); }
         } else if (!step_nudge(&sv, v)) return 1;
     } else {
         if (k == 0) { int c = cond_of(sv.cond) + v; c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c; sv.cond = (uint8_t)((sv.cond & 0xF0) | c); }
         else if (k == 1) {
-            if (!*lock_cc_p(t) && !is_cc(t)) return 1;
+            if (!*rt_track_lock_cc_p(t) && !rt_is_cc(t)) return 1;
             int l = sv.lock;
             if (!l && v > 0) l = 65 + (v - 1); else l += v;
             sv.lock = (uint8_t)(l < 0 ? 0 : l > 128 ? 128 : l);
@@ -3436,11 +3436,11 @@ static void step_vel_turn(int d)
 {
     for (int i = 0; i < hold.n; i++) {
         step_t sv;
-        if (!engine_steps_read(CURPAT, hold.e[i].t, hold.e[i].s, &sv)) continue;
+        if (!steps_read(CURPAT, hold.e[i].t, hold.e[i].s, &sv)) continue;
         int old = ctl_step_vel(LEVEL_VEL[sv.b & 3], sv.vel);
         sv.vel = (uint8_t)ctl_vel_turn(old, d);
-        if (i == hold.n - 1 && old != sv.vel) audition(hold.e[i].t, sv.note, sv.vel);
-        engine_steps_write(CURPAT, hold.e[i].t, hold.e[i].s, &sv);
+        if (i == hold.n - 1 && old != sv.vel) rt_audition(hold.e[i].t, sv.note, sv.vel);
+        steps_write(CURPAT, hold.e[i].t, hold.e[i].s, &sv);
     }
     ctl_hold_turned(&hold);
     edited_pattern(CURPAT);
@@ -3448,19 +3448,19 @@ static void step_vel_turn(int d)
 /* SELECT on a held T1-T24 step moves that step horizontally, one grid cell per detent. */
 static void step_move_held(int d)
 {
-    if (!d || !hold.n || is_mel(held_t)) return;
+    if (!d || !hold.n || rt_track_is_melodic(held_t)) return;
     int i = hold.n - 1, t = hold.e[i].t, from = hold.e[i].s;
-    int to = from + d, len = tlen(CURPAT, t);
+    int to = from + d, len = rt_tlen(CURPAT, t);
     if (to < 0 || to >= len) { status_brief("step edge"); return; }
     step_t sv, dst, empty = {0};
-    bool dst_lit = engine_steps_read(CURPAT, t, to, &dst);
-    if (!engine_steps_read(CURPAT, t, from, &sv)) return;
+    bool dst_lit = steps_read(CURPAT, t, to, &dst);
+    if (!steps_read(CURPAT, t, from, &sv)) return;
     undo_begin(CURPAT, false);
     /* Swap complete records so the held step can move through occupied cells. */
-    if (!engine_steps_write(CURPAT, t, from, dst_lit ? &dst : &empty)) { pool_full(); return; }
-    if (!engine_steps_write(CURPAT, t, to, &sv)) {
-        engine_steps_write(CURPAT, t, from, &sv);
-        if (dst_lit) engine_steps_write(CURPAT, t, to, &dst);
+    if (!steps_write(CURPAT, t, from, dst_lit ? &dst : &empty)) { pool_full(); return; }
+    if (!steps_write(CURPAT, t, to, &sv)) {
+        steps_write(CURPAT, t, from, &sv);
+        if (dst_lit) steps_write(CURPAT, t, to, &dst);
         pool_full(); return;
     }
     hold.e[i].s = (uint8_t)to;
@@ -4208,7 +4208,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             BPM = (uint16_t)(b < 40 ? 40 : b > 300 ? 300 : b);
             touched_global(); pop_kind = 1; pop_ms = ms_ticks;
         } else if (mode == MODE_STEP && hold.n && held_row < 0 && !picker_on()) {
-            if (is_mel(held_t)) step_vel_turn(d * (fire_held(IN_ALT) ? 10 : 1));  /* M1-M8 retain SELECT = velocity */
+            if (rt_track_is_melodic(held_t)) step_vel_turn(d * (fire_held(IN_ALT) ? 10 : 1));  /* M1-M8 retain SELECT = velocity */
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
         } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
             if (fire_held(IN_ALT) || pick_on) { mchan_step(cpick ? crow_track(cpick - 1) : kb_track(), d); edited_global(); }
@@ -4315,7 +4315,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (held_t >= 0 && held_row < 0) {          /* holding steps: T tracks and melodic tracks have separate layouts */
-            if (is_mel(held_t) && knob_page == 0 && k == 3 && fire_held(IN_SHIFT)) v *= 8;
+            if (rt_track_is_melodic(held_t) && knob_page == 0 && k == 3 && fire_held(IN_SHIFT)) v *= 8;
             int got = 0;
             for (int i = 0; i < hold.n; i++) {
                 int r = step_knob(hold.e[i].t, hold.e[i].s, k, v, i == hold.n - 1);
