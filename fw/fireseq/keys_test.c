@@ -120,11 +120,11 @@ int main(void)
     CHECK(mute56_track_id(0) == 0 && mute56_track_id(31) == 31
           && mute56_track_id(32) == 32 && mute56_track_id(55) == 55 && mute56_track_id(56) == -1,
           "v0.56 logical track IDs are contiguous T1-T32 then M33-M56");
-    uint8_t g[16];
+    uint8_t g[28];
     memset(g, 0, sizeof g);
-    mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 2, 9);
-    CHECK(mgrp_get(g, 0) == 3 && mgrp_get(g, 1) == 8 && mgrp_get(g, 31) == 5 && mgrp_get(g, 2) == 0 && mgrp_get(g, 30) == 0,
-          "mute groups: 4 bits a track, neighbours untouched, out-of-range group refused");
+    mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 55, 7); mgrp_set(g, 2, 9);
+    CHECK(mgrp_get(g, 0) == 3 && mgrp_get(g, 1) == 8 && mgrp_get(g, 31) == 5 && mgrp_get(g, 55) == 7 && mgrp_get(g, 2) == 0 && mgrp_get(g, 56) == 0,
+          "mute groups: all 56 tracks fit, neighbours untouched, out-of-range group refused");
 
     printf("keys_test: %d passed, %d failed (expected %d)\n", checks - fails, fails, EXPECTED);
     return fails || checks != EXPECTED;
