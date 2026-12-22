@@ -4684,7 +4684,7 @@ _Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0), "compac
 static bool pat_keep_cb(int p)                      /* an empty pattern with default lengths needs no record */
 {
     if (steps_pattern_size(p)) return true;
-    for (int t = 0; t < TRACKS; t++) if (steps_len[p][engine_step_track(t)]) return true;
+    for (int rt = 0; rt < RT_TRACKS; rt++) if (steps_len[p][rt]) return true;
     return false;
 }
 static uint32_t pat_len_cb(int p) { return steps_record_len(p); }
@@ -4835,7 +4835,7 @@ static void load_state(void)
         if (G.bpm < 40 || G.bpm > 300) G.bpm = 120;
         if (G.swing < 50 || G.swing > 75) G.swing = 50;
         G.cur_pat %= PATTERNS;
-        for (int t = 0; t < TRACKS; t++) if (*trk_lvl_p(t) > 127) *trk_lvl_p(t) = 0;
+        for (int rt = 0; rt < RT_TRACKS; rt++) if (*rt_track_level_p(rt) > 127) *rt_track_level_p(rt) = 0;
         if (!G.fad_init) faders_default();
         if (G.pat_knob_banks < 1 || G.pat_knob_banks > 4) G.pat_knob_banks = 2;
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
