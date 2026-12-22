@@ -1388,6 +1388,26 @@ static void audition(int t, uint8_t note, uint8_t vel)
     offs[PREVIEW].live = true;
     batch_flush();
 }
+static void rt_audition(int rt, uint8_t note, uint8_t vel)
+{
+    if (!audition_on || rt_is_cc(rt) || rt < 0 || rt >= RT_TRACKS) return;
+    note = rt_track_is_melodic(rt) ? melodic_note(note) : rt_note(rt);
+    uint8_t ch = rt_channel(rt) - 1;
+    for (int i = 0; i < PREVIEW; i++)
+        if (offs[i].live && offs[i].chan == ch && offs[i].note == note) return;
+    for (int i = 0; i < RT_TRACKS; i++) {
+        const held_notes_t *h = &held_notes[i];
+        if (h->chan == ch)
+            for (int j = 0; j < h->n; j++) if (h->note[j] == note) return;
+    }
+    if (offs[PREVIEW].live) batch_add(0x80 | offs[PREVIEW].chan, offs[PREVIEW].note, 0);
+    batch_add(0x90 | ch, note, ctl_trk_vel(vel, rt_track_level(rt)));
+    offs[PREVIEW].chan = ch;
+    offs[PREVIEW].note = note;
+    offs[PREVIEW].at_us = us_now() + 120000;
+    offs[PREVIEW].live = true;
+    batch_flush();
+}
 
 static void out_cc(uint8_t ch, uint8_t cc, uint8_t v) { batch_add((uint8_t)(0xB0 | ch), cc, v); }
 static void out_off(uint8_t ch, uint8_t n) { batch_add((uint8_t)(0x80 | ch), n, 0); }
@@ -1768,7 +1788,7 @@ static void track_length_step(int t, int dir)
     if (next > MAXSTEPS) next = MAXSTEPS;
     if (next == old) return;
     undo_begin(CURPAT, false);
-    steps_len[CURPAT][engine_step_track(t)] = (uint8_t)next;
+    steps_len[CURPAT][t] = (uint8_t)next;
     edited_pattern(CURPAT);
     dirty = true;
 }
@@ -3339,7 +3359,7 @@ static void check_hold(void)
 static int step_knob(int t, int s, int k, int v, bool newest)
 {
     step_t sv;
-    if (!engine_steps_read(CURPAT, t, s, &sv)) return 0;
+    if (!steps_read(CURPAT, t, s, &sv)) return 0;
     uint8_t st = sv.b;
     if (!is_mel(t)) {                              /* T1-T24: dedicated monophonic step-edit layout */
         if (knob_page == 0) {
@@ -3406,7 +3426,7 @@ static int step_knob(int t, int s, int k, int v, bool newest)
             else sv.cond = (uint8_t)((sv.cond & 0x3F) | ((pos == 4 ? H_TIE : H_SLIDE) << 6));
         }
     }
-    engine_steps_write(CURPAT, t, s, &sv);                 /* a lit step changes in place: never needs room */
+    steps_write(CURPAT, t, s, &sv);                 /* a lit step changes in place: never needs room */
     return 2;
 }
 
@@ -3924,12 +3944,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (pad >= 0) {
-            int r = pad / 16, c = pad % 16, t = vtrack(view_top + r), s = page * PAGE + c;
-            uint8_t st = engine_steps_get(CURPAT, t, s);
+            int r = pad / 16, c = pad % 16, t = step_view_track(view_top + r), s = page * PAGE + c;
+            uint8_t st = steps_get(CURPAT, t, s);
             if (!down) {                            /* release: a lit step tapped (not edited) turns off */
                 check_hold();
                 int rt, rs, tap = ctl_hold_release(&hold, pad, &rt, &rs);   /* v0.40: any held pad, not only the newest */
-                if (tap == 1) { engine_steps_set(CURPAT, rt, rs, 0, 0); edited_pattern(CURPAT); }
+                if (tap == 1) { steps_set(CURPAT, rt, rs, 0, 0); edited_pattern(CURPAT); }
                 if (tap >= 0) { hold_sync(); dirty = true; }
                 continue;
             }
@@ -3937,7 +3957,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_ALT)) {                /* ALT + pad: track length */
                 steps_len[CURPAT][engine_step_track(t)] = (uint8_t)(s + 1);
                 char *o = cat(status_line, "len "); cat_int(o, s + 1);
-            } else if (s >= tlen(CURPAT, t)) {
+            } else if (s >= step_view_len(CURPAT, t)) {
                 continue;                           /* past the track's end */
             } else if (fire_held(IN_SHIFT)) {       /* SHIFT + pad: velocity tier, lit steps only (v0.40: drops a SELECT velocity) */
                 int lv = st & 3;
@@ -3945,12 +3965,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 step_t sv; engine_steps_read(CURPAT, t, s, &sv);
                 sv.b = (uint8_t)((st & ~3) | (lv == LV_ACCENT ? LV_SOFT : lv == LV_SOFT ? LV_NORMAL : LV_ACCENT)); sv.vel = 0;
                 engine_steps_write(CURPAT, t, s, &sv);
-                audition(t, sv.note, LEVEL_VEL[sv.b & 3]);
+                rt_audition(t, sv.note, LEVEL_VEL[sv.b & 3]);
             } else {                                /* plain: unlit -> on now; lit -> off on release (unless edited) */
                 check_hold();                       /* a hold from another view / page is already dropped */
                 bool was_lit = (st & 3) != LV_OFF;
-                if (!was_lit && !engine_steps_set(CURPAT, t, s, accent_on ? LV_ACCENT : LV_NORMAL, is_mel(t) ? m_cur[mel_cur_index(t)] : 0)) { pool_full(); continue; }   /* v0.45: accent mode = an accent */
-                if (!was_lit) audition(t, is_mel(t) ? m_cur[mel_cur_index(t)] : 0, LEVEL_VEL[accent_on ? LV_ACCENT : LV_NORMAL]);
+                if (!was_lit && !steps_set(CURPAT, t, s, accent_on ? LV_ACCENT : LV_NORMAL, rt_track_is_melodic(t) ? m_cur[t - RT_DRUM_TRACKS] : 0)) { pool_full(); continue; }   /* v0.45: accent mode = an accent */
+                if (!was_lit) rt_audition(t, rt_track_is_melodic(t) ? m_cur[t - RT_DRUM_TRACKS] : 0, LEVEL_VEL[accent_on ? LV_ACCENT : LV_NORMAL]);
                 int hi = ctl_hold_add(&hold, pad, t, s, was_lit);
                 if (hi >= 0) {                      /* v0.40: joins the pads already held (all full: lit, not held) */
                     hold.e[hi].at = ms_ticks;       /* v0.49a: held CTL_TAP_MS = a look, its release keeps the step */
