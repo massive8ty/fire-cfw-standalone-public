@@ -99,11 +99,9 @@ __attribute__((used)) static const char BUILD_TAG[] = "ORCBUILD=" BUILD_ID_STR;
 #define RT_TRACKS (RT_DRUM_TRACKS + RT_MEL_TRACKS)
 static inline int engine_step_track(int t)
 {
-    if ((unsigned)t >= TRACKS) return -1;
-    /* Old engine order is T1-T16, M1-M8, T17-T24. Storage is T1-T32, M33-M56:
-       keep M1-M8 at storage slots 32-39, not 24-31 (those are T25-T32). */
-    return t < DTRACKS ? t :
-           t < DTRACKS + MTRACKS ? t + DTRACKS : t - MTRACKS;
+    /* The engine's legacy order is T1-T16, M1-M8, T17-T24. Reuse the
+       tested v3 mapping so M1-M8 land at storage 32-39, not T25-T32. */
+    return steps_legacy_track_target(3, t);
 }
 static inline bool engine_steps_read(int p, int t, int s, step_t *v) { return steps_read(p, engine_step_track(t), s, v); }
 static inline bool engine_steps_write(int p, int t, int s, const step_t *v) { return steps_write(p, engine_step_track(t), s, v); }
