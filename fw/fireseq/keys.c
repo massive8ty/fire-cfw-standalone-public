@@ -142,6 +142,23 @@ int mute_pat_pad(int r, int c)
     return (3 - r) * 8 + c - 8;
 }
 
+int mute56_track_pad(int r, int c)
+{
+    if (r < 0 || r > 3 || c < 0 || c > 13) return -1;
+    return c * 4 + (3 - r);
+}
+
+int mute56_pattern_slot(int r, int c)
+{
+    if (r < 0 || r > 3 || c < 14 || c > 15) return -1;
+    return (3 - r) * 2 + (c - 14);
+}
+
+int mute56_track_id(int display)
+{
+    return display >= 0 && display < 56 ? display : -1;
+}
+
 int mute_due(int timing, uint32_t g)
 {
     if (timing == MT_BEAT) return g % 4 == 0;
