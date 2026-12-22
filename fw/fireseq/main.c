@@ -3356,7 +3356,7 @@ static int step_knob(int t, int s, int k, int v, bool newest)
             int n = old + v; n = n < 1 ? 1 : n > 127 ? 127 : n;
             if (n == old) return 1;
             sv.note = (uint8_t)n;
-            if (newest) { m_cur[t - DTRACKS] = sv.note; audition(t, sv.note, ctl_step_vel(LEVEL_VEL[st & 3], sv.vel)); }
+            if (newest) { m_cur[mel_cur_index(t)] = sv.note; audition(t, sv.note, ctl_step_vel(LEVEL_VEL[st & 3], sv.vel)); }
         } else if (!step_nudge(&sv, v)) return 1;
     } else {
         if (k == 0) { int c = cond_of(sv.cond) + v; c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c; sv.cond = (uint8_t)((sv.cond & 0xF0) | c); }
@@ -3806,7 +3806,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (!n) continue;
             uint8_t ch = (uint8_t)(tchan(t) - 1);
             for (int i = 0; i < n; i++) midi_send3((uint8_t)(0x90 | ch), nt[i], vel);
-            m_cur[t - DTRACKS] = nt[0];             /* steps lit by hand on this track get the root */
+            m_cur[mel_cur_index(t)] = nt[0];             /* steps lit by hand on this track get the root */
             if (rec_arm) for (int i = 0; i < n; i++) record_step(t, nt[i], lv, 0, now, (uint16_t)(pad + 1));   /* one step: the chord (record_step merges) */
             live[pad].note = nt[0]; live[pad].chan = ch; live[pad].keys = false; live[pad].cc = false;
             live[pad].n2 = (uint8_t)(n > 1 ? nt[1] + 1 : 0); live[pad].n3 = (uint8_t)(n > 2 ? nt[2] + 1 : 0); live[pad].n4 = (uint8_t)(n > 3 ? nt[3] + 1 : 0); live[pad].on = true;
@@ -3927,8 +3927,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else {                                /* plain: unlit -> on now; lit -> off on release (unless edited) */
                 check_hold();                       /* a hold from another view / page is already dropped */
                 bool was_lit = (st & 3) != LV_OFF;
-                if (!was_lit && !engine_steps_set(CURPAT, t, s, accent_on ? LV_ACCENT : LV_NORMAL, is_mel(t) ? m_cur[t - DTRACKS] : 0)) { pool_full(); continue; }   /* v0.45: accent mode = an accent */
-                if (!was_lit) audition(t, is_mel(t) ? m_cur[t - DTRACKS] : 0, LEVEL_VEL[accent_on ? LV_ACCENT : LV_NORMAL]);
+                if (!was_lit && !engine_steps_set(CURPAT, t, s, accent_on ? LV_ACCENT : LV_NORMAL, is_mel(t) ? m_cur[mel_cur_index(t)] : 0)) { pool_full(); continue; }   /* v0.45: accent mode = an accent */
+                if (!was_lit) audition(t, is_mel(t) ? m_cur[mel_cur_index(t)] : 0, LEVEL_VEL[accent_on ? LV_ACCENT : LV_NORMAL]);
                 int hi = ctl_hold_add(&hold, pad, t, s, was_lit);
                 if (hi >= 0) {                      /* v0.40: joins the pads already held (all full: lit, not held) */
                     hold.e[hi].at = ms_ticks;       /* v0.49a: held CTL_TAP_MS = a look, its release keeps the step */
@@ -4316,11 +4316,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
             if (k == 1) {
-                int old = is_mel(t) ? m_cur[t - DTRACKS] : tnote(t);
+                int old = is_mel(t) ? m_cur[mel_cur_index(t)] : tnote(t);
                 int n = old + v;
                 n = n < 1 ? 1 : n > 127 ? 127 : n;
                 if (n == old) continue;
-                if (is_mel(t)) m_cur[t - DTRACKS] = n;
+                if (is_mel(t)) m_cur[mel_cur_index(t)] = n;
                 else set_tnote(t, n);
                 audition(t, n, LEVEL_VEL[LV_NORMAL]);
                 if (is_mel(t)) { dirty = true; continue; }
