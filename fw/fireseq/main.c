@@ -107,13 +107,13 @@ static inline int rt_track_from_legacy(int t)
 }
 static inline int legacy_track_from_rt(int t)
 {
-    if (t < 0 || t >= RT_TRACKS) return -1;
-    if (t < RT_DRUM_TRACKS) return t < DTRACKS ? t : DTRACKS + MTRACKS + (t - DTRACKS);
-    return DTRACKS + (t - RT_DRUM_TRACKS);
+    /* Only the original 32 tracks have legacy identities. New T25-T32 and
+       M41-M56 deliberately return -1 rather than aliasing old tracks. */
+    return steps_legacy_track_source(3, t);
 }
 static inline bool rt_track_is_melodic(int t) { return t >= RT_DRUM_TRACKS && t < RT_TRACKS; }
 _Static_assert(RT_TRACKS == ST_TRACKS && RT_DRUM_TRACKS == ST_MEL_FIRST
-               && RT_TRACKS == ST_MEL_END + (RT_MEL_TRACKS - (ST_MEL_END - ST_MEL_FIRST)),
+               && RT_DRUM_TRACKS + RT_MEL_TRACKS == ST_MEL_END,
                "runtime and step storage track counts");
                                /* the per-track arrays of the settings record up to v0.28 */
 #define MAXSTEPS 128
