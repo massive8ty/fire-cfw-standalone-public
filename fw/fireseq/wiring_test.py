@@ -5,7 +5,7 @@ import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = open(os.path.join(HERE, "main.c"), encoding="utf-8").read().replace("\r\n", "\n")
-EXPECTED = 313
+EXPECTED = 318
 p = f = 0
 
 
@@ -1317,6 +1317,24 @@ check("undo_track_note_before_copy(dst);" in code(body("copy_track_runtime"))
       "M-to-T copy undo and redo restore the destination drum note as part of the same operation")
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", SRC) and "KNOB MODE: next bank" in SRC,
       "obsolete roller state and controls are removed from the standalone firmware")
+check("led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);" in code(body("paint"))
+      and "led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);" in code(body("paint")),
+      "MUTE GRID page lights follow the four actual pattern pages, not the obsolete playback-page counter")
+check("for (int rt = 0; rt < RT_TRACKS; rt++) steps_len[p][rt] = 0;" in _ev
+      and "steps_clear_pattern(p);" in _ev,
+      "deleting a pattern clears step lengths for all 56 tracks as well as its step data")
+check("uint8_t notes[RT_DRUM_TRACKS] = {0};" in code(body("map_tracks"))
+      and "for (int rt = 0; rt < RT_DRUM_TRACKS; rt++)" in code(body("map_tracks"))
+      and "rt_set_track_note(rt, notes[rt]);" in code(body("map_tracks")),
+      "Note Map covers every non-CC drum track T1-T32 in native order")
+check("for (int rt = 0; rt < RT_DRUM_TRACKS; rt++)" in code(body("drum_track_for"))
+      and "rt_channel(rt) == chan1" in code(body("drum_track_for"))
+      and "steps_track_empty(rt)" in code(body("drum_track_for")),
+      "DRUM hit matching scans all 32 drum tracks and ignores unconfigured empty extended tracks")
+check("record_step_rt(rt, note, lv, vel, now" in code(body("record_hit"))
+      and "rt_set_track_note(rt, note);" in code(body("record_hit"))
+      and "rt_set_track_channel(rt, chan1);" in code(body("record_hit")),
+      "DRUM live recording writes into the selected storage-native T1-T32 track")
 print(f"wiring_test: {p} passed, {f} failed (expected {EXPECTED})")
 sys.exit(1 if f or p + f != EXPECTED else 0)
 
