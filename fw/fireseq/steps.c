@@ -29,6 +29,7 @@ int steps_legacy_track_source(int format, int runtime_track)
     /* Inverse of format-3 source mapping, without a runtime search loop. */
     if (runtime_track < 16) return runtime_track;
     if (runtime_track < 24) return runtime_track + 8;
+    if (runtime_track < 32) return -1;  /* T25-T32 have no legacy source */
     if (runtime_track < 40) return runtime_track - 16;
     return -1;
 }
