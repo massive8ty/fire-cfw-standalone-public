@@ -116,6 +116,7 @@ static inline bool engine_steps_track_used(int p, int t) { return steps_track_us
 static inline bool engine_steps_track_empty(int t) { return steps_track_empty(engine_step_track(t)); }
 static inline bool engine_steps_rotate_track(int p, int t, int d) { return steps_rotate_track(p, engine_step_track(t), d); }
 static inline bool engine_steps_copy_track(int p, int src, int dst) { return steps_copy_track(p, engine_step_track(src), engine_step_track(dst)); }
+static inline bool engine_steps_copy_track_between(int sp, int src, int dp, int dst) { return steps_copy_track_between(sp, engine_step_track(src), dp, engine_step_track(dst)); }
 static inline bool rt_track_is_melodic(int t) { return t >= RT_DRUM_TRACKS && t < RT_TRACKS; }
 _Static_assert(RT_TRACKS == ST_TRACKS && RT_DRUM_TRACKS == ST_MEL_FIRST
                && RT_DRUM_TRACKS + RT_MEL_TRACKS == ST_MEL_END,
@@ -835,7 +836,8 @@ static int held_mute_track = -1;
 static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
-static int mute_copy_track_src = -1, mute_copy_pat_src = -1, mute_pat_pending = -1; /* MUTE copy source / deferred pattern tap */
+static int mute_copy_track_src = -1, mute_copy_pat_src = -1, mute_pat_pending = -1; /* same-pattern / whole-pattern copy */
+static int mute_copy_track_pat_src = -1, mute_copy_track_pat_dst = -1; /* cross-pattern track-copy source / destination patterns */
 static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
@@ -3685,6 +3687,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (i >= 0 && held_mute_track == vtrack(i)) {
                     if (!held_mute_used && (mom_v >> vtrack(i) & 1)) { mom_v &= ~(UINT64_C(1) << vtrack(i)); dirty = true; }
                     if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) mute_flip(held_mute_track);
+                    if (mute_copy_track_pat_src >= 0) mute_copy_track_pat_src = mute_copy_track_pat_dst = -1;
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
                 }
@@ -3693,6 +3696,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
             if (p >= 0) {
+                /* Hold a source track and tap a pattern to choose the cross-copy destination. */
+                if (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+                    mute_copy_track_pat_src = CURPAT;
+                    mute_copy_track_pat_dst = p;
+                    held_mute_used = true;
+                    mute_pat_pending = -1;
+                    dirty = true;
+                    continue;
+                }
                 if (mute_pat_pending >= 0 && mute_pat_pending != p && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
                     mute_copy_pat_src = mute_pat_pending; mute_pat_pending = -1;
                 }
@@ -3729,6 +3741,18 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (i < 0) continue;
             int t = vtrack(i);
+            if (mute_copy_track_pat_src >= 0 && mute_copy_track_pat_dst >= 0 &&
+                ctl_held_long(held_mute_ms, ms_ticks) && held_mute_track >= 0 && held_mute_track != t) {
+                int src = held_mute_track, sp = mute_copy_track_pat_src, dp = mute_copy_track_pat_dst;
+                undo_begin(dp, false);
+                cancel_save_of(KIND_PAT(dp));
+                if (engine_steps_copy_track_between(sp, src, dp, t)) {
+                    edited_pattern(dp); status_brief("track copied");
+                } else pool_full();
+                mute_copy_track_pat_src = mute_copy_track_pat_dst = -1;
+                mute_copy_track_src = -1; held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+                dirty = true; continue;
+            }
             if (held_mute_track >= 0 && held_mute_track != t && ctl_held_long(held_mute_ms, ms_ticks)) mute_copy_track_src = held_mute_track;
             if (mute_copy_track_src >= 0 && mute_copy_track_src != t) {
                 int src = mute_copy_track_src;
