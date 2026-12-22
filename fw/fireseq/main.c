@@ -1907,13 +1907,13 @@ static void paint_trkvol(void)
             if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
             else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
             else { R = Gn = B = 0; }
-            if (muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
+            if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
             led_set(led_pad(r, c, 0), R);
             led_set(led_pad(r, c, 1), Gn);
             led_set(led_pad(r, c, 2), B);
         }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (muted(t) ? 0 : 3));
-        led_set(LED_ROWSIDE_R[r], muted(t) ? 7 : 0);
+        led_set(LED_ROW_G[r], held_row == r ? 7 : (step_view_muted(t) ? 0 : 3));
+        led_set(LED_ROWSIDE_R[r], step_view_muted(t) ? 7 : 0);
         led_set(LED_ROWSIDE_G[r], 0);
     }
 }
@@ -2817,7 +2817,7 @@ static void __attribute__((noinline)) render(void)
         for (int r = 0; r < VIEW_ROWS; r++) {
             int t = step_view_track(view_top + r), len = step_view_len(CURPAT, t);
             strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
-            mu[r] = step_view_muted(t);
+            mu[r] = step_view_step_view_muted(t);
             for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st < len && steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 255; }
             int hs = step_view_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
