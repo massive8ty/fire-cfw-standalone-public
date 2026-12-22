@@ -2103,9 +2103,9 @@ static bool save_aux_only;                      /* auxiliary crash-only save whe
 static void kb_fn_name(char *o, int f);
 static void kb_fn_step(int c, int b, int k, int d, int big);
 /* v0.29: each SECTION has its own 4 banks: STEP, NOTE, DRUM, the MPC remote (kctx: the one the pads are in now). */
-enum { KC_STEP, KC_NOTE, KC_DRUM, KC_PATTERN, KC_N };
-static const char *const NM_KCTX[KC_N] = {"step", "note", "drum", "Pattern"};
-/* (KC_MPC = the MPC remote's banks: unused since v0.40, kept so the save layout never moves) */
+enum { KC_STEP, KC_NOTE, KC_MPC, KC_PATTERN, KC_N };
+static const char *const NM_KCTX[KC_N] = {"step", "note", "remote", "Pattern"};
+/* KC_MPC retains the former remote bank's saved slot; it is not a live performance mode. */
 static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
