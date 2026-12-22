@@ -939,6 +939,17 @@ static void trk_level_set(int t, int lv)            /* a new track volume (v0.23
     touched_global();
     dirty = true;
 }
+/* STEP's 56-track faders address storage-native tracks directly. */
+static void rt_trk_level_set(int rt, int lv)
+{
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    lv = lv < 0 ? 0 : lv > 127 ? 127 : lv;
+    uint8_t *p = rt_track_level_p(rt);
+    if (!p || rt_track_level(rt) == lv) return;
+    *p = ctl_trk_store(lv);
+    touched_global();
+    dirty = true;
+}
 /* Same for a pattern: a save of it that is mid-write reads live data, so it is cancelled (it never
    counts); the pattern then waits for the next save instead of re-arming the timer. */
 static void touched_pattern(int p)
@@ -3642,7 +3653,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (pad >= 0 && mode == MODE_STEP && trkvol) {   /* tap a column: that track's volume (0 left .. full right) */
-            if (down) trk_level_set(vtrack(view_top + pad / 16), ctl_trk_pad_level(pad % 16));
+            if (down) rt_trk_level_set(step_view_track(view_top + pad / 16), ctl_trk_pad_level(pad % 16));
             continue;
         }
         /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
@@ -4229,7 +4240,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (mode == MODE_STEP && trkvol && held_row < 0) {   /* knob k = row k's track volume, fine */
-            trk_level_set(vtrack(view_top + k), trk_level(vtrack(view_top + k)) + v);
+            rt_trk_level_set(step_view_track(view_top + k), rt_track_level(step_view_track(view_top + k)) + v);
             continue;
         }
         if (fader_mode()) {
