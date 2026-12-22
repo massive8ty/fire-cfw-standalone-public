@@ -122,9 +122,10 @@ int main(void)
           "v0.56 logical track IDs are contiguous T1-T32 then M33-M56");
     uint8_t g[28];
     memset(g, 0, sizeof g);
-    mgrp_set(g, 0, 3); mgrp_set(g, 1, 8); mgrp_set(g, 31, 5); mgrp_set(g, 55, 7); mgrp_set(g, 2, 10);
-    CHECK(mgrp_get(g, 0) == 3 && mgrp_get(g, 1) == 8 && mgrp_get(g, 31) == 5 && mgrp_get(g, 55) == 7 && mgrp_get(g, 2) == 0 && mgrp_get(g, 56) == 0,
-          "mute groups: all 56 tracks fit, neighbours untouched, out-of-range group refused");
+    mgrp_set(g, 0, 9); mgrp_set(g, 1, 0); mgrp_set(g, 31, 9); mgrp_set(g, 55, 9);
+    mgrp_set(g, 2, 7); /* a former choke-group value is not a supported setting */
+    CHECK(mgrp_get(g, 0) == 9 && mgrp_get(g, 1) == 0 && mgrp_get(g, 31) == 9 && mgrp_get(g, 55) == 9 && mgrp_get(g, 2) == 0 && mgrp_get(g, 56) == 0,
+          "STACK-only field: 9 enables, 0 disables, former choke values are inactive and invalid tracks are safe");
 
     CHECK(mute56_exclusive_off_mask(0, 0) == UINT64_C(0x0E), "non-STACK T1 evicts only T2-T4 in its own column");
     CHECK(mute56_exclusive_off_mask(2, UINT64_C(1) << 1) == UINT64_C(0x09), "STACK peer is preserved while other non-STACK peers are evicted");
@@ -137,12 +138,12 @@ int main(void)
     CHECK(mgrp_get(g, 0) == 9 && mgrp_get(g, 1) == 0 && mgrp_get(g, 55) == 9,
           "STACK state persists in the existing compact per-track save field");
     mgrp_set(g, 2, 7);
-    CHECK(!stack56_get(g, 2), "legacy choke-group values remain distinct from STACK membership");
+    CHECK(!stack56_get(g, 2) && mgrp_get(g, 2) == 0, "former choke-group values are not retained as active settings");
     stack56_set(g, -1, 1); stack56_set(g, 56, 1);
     CHECK(!stack56_get(g, -1) && !stack56_get(g, 56), "out-of-range STACK access is safe");
 
     CHECK(mute56_trigger_mask(0, 0, 0) == 1, "tapping active non-STACK track mutes it without activating a peer");
-    CHECK(mute56_trigger_mask(1, 1, 0) == UINT64_C(0x0D), "tapping muted non-STACK track activates it and mutes its three peers");
+    CHECK(mute56_trigger_mask(1, UINT64_C(1) << 1, 0) == UINT64_C(0x0D), "tapping muted non-STACK track activates it and mutes its three peers");
     CHECK(mute56_trigger_mask(1, UINT64_C(0x0B), UINT64_C(1) << 2) == UINT64_C(0x09),
           "active STACK peer remains active when a muted non-STACK track is selected");
     CHECK(mute56_trigger_mask(2, UINT64_C(0x05), UINT64_C(1) << 2) == 1,
