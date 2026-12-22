@@ -5,7 +5,7 @@
 #include "keys.h"
 
 static int fails, checks;
-#define EXPECTED 41
+#define EXPECTED 44
 #define CHECK(c, ...) do { checks++; if (!(c)) { printf("FAIL: "); printf(__VA_ARGS__); printf("\n"); fails++; } } while (0)
 
 int main(void)
