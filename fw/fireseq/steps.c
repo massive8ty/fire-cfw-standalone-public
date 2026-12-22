@@ -25,12 +25,11 @@ int steps_legacy_track_target(int format, int source_track)
 
 int steps_legacy_track_source(int format, int runtime_track)
 {
-    if (runtime_track < 0 || runtime_track >= ST_TRACKS) return -1;
-    /* Legacy format 3 is the complete pre-56-track layout. Invert its
-       source->runtime mapping without assigning new tracks legacy aliases. */
-    if (format != 3) return -1;
-    for (int source = 0; source < 32; source++)
-        if (steps_legacy_track_target(format, source) == runtime_track) return source;
+    if (format != 3 || (unsigned)runtime_track >= ST_TRACKS) return -1;
+    /* Inverse of format-3 source mapping, without a runtime search loop. */
+    if (runtime_track < 16) return runtime_track;
+    if (runtime_track < 24) return runtime_track + 8;
+    if (runtime_track < 40) return runtime_track - 16;
     return -1;
 }
 
