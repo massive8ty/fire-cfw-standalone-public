@@ -384,10 +384,6 @@ typedef struct {
     /* v0.8: live keyboard (taken from the reserved bytes: older saves read zero = defaults) */
     uint8_t kb_track;                               /* NOTE mode plays melodic track M(1 + this), 0-7 */
     uint8_t kb_base;                                /* NOTE mode bottom-left note, 0 = 48 (C3) */
-    /* v0.8: DRUM mode = four 4x4 pad grids side by side, each with its own channel and notes */
-    uint8_t grid_chan[4];                           /* 1-16, 0 = default (10, 1, 2, 3) */
-    uint8_t grid_base[4];                           /* chromatic layout: pad 1's note 1-112, 0 = 36 */
-    uint8_t grid_layout[4];                         /* (unused since v0.29b: groups always play notes; an old 1 = MPC pads / 2 = 16 levels loads as 0) */
     /* v0.9: melodic tracks */
     uint8_t m_chan[MTRACKS];                        /* 1-16, 0 = default (M1 = 1 ... M8 = 8) */
     uint8_t m_mute;                                 /* bit i = M(i+1) muted */
@@ -454,8 +450,6 @@ typedef struct {
     uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
     uint8_t ch_inv;                                 /* v0.44 CHORD: their inversion 0-3 */
     uint8_t root_hi;                                /* v0.44 CHORD: the root came from the piano's high C (chord pads an octave up) */
-    uint8_t grid_chan2[4];                          /* v0.45 DRUM groups 5-8: channel 1-16, 0 = default (4, 5, 6, 7) */
-    uint8_t grid_base2[4];                          /* their pad 1's note 1-112, 0 = 36 */
     uint8_t song_cur;                               /* v0.46 the song played / edited, 0-7 (0 = song 1 = song_pat / song_rep above) */
     uint8_t songx_pat[7][16];                       /* songs 2-8's slots (as song_pat) */
     uint8_t songx_rep[7][16];                       /* and bars (as song_rep) */
@@ -475,7 +469,8 @@ typedef struct {
     uint8_t rt_t_lvl[8];                             /* T25-T32: track level, 0 = full */
     uint8_t rt_m_chan[16];                           /* M41-M56: MIDI channel, 0 = track default */
     uint8_t rt_m_lock_cc[16];                        /* M41-M56: step-lock CC, 0 = none */
-    uint8_t rt_m_lvl[16];                            /* M41-M56: track level, 0 = full */
+    uint8_t rt_m_lvl[16];
+    uint32_t project_magic;
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -619,27 +614,6 @@ static inline uint8_t melodic_note(uint8_t n) { return n ? n : 60; }
 static inline int kb_track(void) { return DTRACKS + G.kb_track % MTRACKS; }   /* NOTE mode's melodic track */
 static inline int kb_base(void) { return (G.kb_base >= 1 && G.kb_base <= 96) ? G.kb_base : 48; }
 
-/* DRUM groups ("grids" in the code): group g = columns 4g..4g+3; pad 1 bottom-left, pad 16 top-right (MPC numbering). */
-static const uint8_t GRID_DEF_CHAN[8] = {10, 1, 2, 3, 4, 5, 6, 7};
-#define NGROUPS 8                                   /* v0.45 (the owner): 8 groups, 4 on the pads at a time (GRID flips the page) */
-static int dpage;                                   /* DRUM mode's page: 0 = groups 1-4, 1 = 5-8 (RAM) */
-/* 16 LEVELS (v0.29b, like the MPC's): the top row button in DRUM mode turns it on / off. It takes the LAST PAD HIT: all
-   16 pads of that pad's group play that pad's note, pad 1 softest .. pad 16 = 127. Not saved (off at power-up). */
-static bool lv16_on;
-static int lv16_g;                                  /* the group it is on */
-static uint8_t lv16_note;                           /* the note all its pads play */
-static int last_g = -1;                             /* the last pad hit in DRUM mode (a notes group): its group, note */
-static uint8_t last_note;
-static inline bool grid_lvl(int g) { return lv16_on && g == lv16_g; }
-static inline uint8_t level16_vel(int p) { return (uint8_t)(((p + 1) * 127 + 8) / 16); }   /* pad 0-15 -> 8, 16 ... 127 */
-static inline uint8_t *grid_chan_p(int g) { return g < 4 ? &G.grid_chan[g] : &G.grid_chan2[(g - 4) & 3]; }
-static inline uint8_t *grid_base_p(int g) { return g < 4 ? &G.grid_base[g] : &G.grid_base2[(g - 4) & 3]; }
-static inline uint8_t grid_chan(int g) { uint8_t c = *grid_chan_p(g); return (c >= 1 && c <= 16) ? c : GRID_DEF_CHAN[g & 7]; }
-static inline int grid_base(int g) { uint8_t b = *grid_base_p(g); return (b >= 1 && b <= 112) ? b : 36; }
-static inline int grid_at(int c) { return dpage * 4 + c / 4; }   /* the group on pad column c */
-static inline int grid_padnum(int r, int c) { return (3 - r) * 4 + c % 4; }          /* 0-15 = pad 1-16 */
-static inline uint8_t grid_note(int g, int p) { return grid_lvl(g) ? lv16_note : (uint8_t)(grid_base(g) + p); }
-
 
 /* Tracks are named by number only (T1-T16): what a note sounds like depends on where it's sent,
    so the firmware never guesses a drum name. Notes are shown as musical names (60 = C4). */
@@ -780,7 +754,7 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_NOTE, MODE_DRUM, MODE_FADER, MODE_UNI, MODE_CHORD, MODE_MUTE };   /* v0.40 CHORD = NOTE x2, MUTE = DRUM x2 */
+enum { MODE_STEP, MODE_NOTE, MODE_FADER, MODE_UNI, MODE_CHORD, MODE_MUTE };
 static int mode = MODE_STEP;
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
@@ -795,7 +769,6 @@ static struct { uint8_t note, chan; bool keys, on, cc; uint8_t off, n2, n3, n4; 
 static uint8_t notes_held[128];                     /* NOTE mode: pads holding each note (a note can sit on 2 pads) */
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
-static int grid_sel;                                /* DRUM mode: grid being edited (ALT + tap a grid) */
 static uint8_t m_cur[MTRACKS] = {60, 60, 60, 60, 60, 60, 60, 60};   /* the note a newly lit melodic step gets */
 static uint32_t flash_ms[TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -1843,31 +1816,6 @@ static void paint_mute(void)
     led_set(LED_ROWSIDE_G[3], tm == MT_BEAT ? 7 : 0); led_set(LED_ROWSIDE_R[3], tm == MT_BAR ? 7 : 0);   /* timing: beat green, bar red */
 }
 
-/* DRUM mode: four 4x4 grids, one colour each; pad 1 (bottom-left) a little brighter. */
-static const uint8_t GRID_RGB[8][3] = {{7, 0, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {7, 4, 0}, {0, 6, 6}, {7, 2, 4}, {4, 6, 0}};
-
-static void paint_drums(void)
-{
-    bool editing = fire_held(IN_ALT) || pick_on;   /* v0.48: and while a pick is open */
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int g = grid_at(c), p = grid_padnum(r, c), R, Gn, B;
-            uint8_t note = grid_note(g, p), ch = grid_chan(g);
-            const uint8_t *rgb = GRID_RGB[g];
-            int k = grid_lvl(g) ? 1 + p * 4 / 15 : p == 0 ? 3 : 2;   /* 16 levels: dim (soft) .. bright (hard) */
-            if (editing && g != grid_sel) k = 1;     /* ALT held: the grid being edited stands out */
-            for (int t = 0; t < TRACKS; t++)        /* the sequencer just played this pad's note (drum tracks, not CC ones) */
-                if (!is_mel(t) && !is_cc(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90 && tnote(t) == note && tchan(t) == ch) { k = 7; break; }
-            R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-            if (live[r * 16 + c].on) R = Gn = B = 7;
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-    led_set(LED_ROW_G[0], lv16_on ? 7 : 1);         /* the top row button = 16 levels: lit while on */
-}
-
 static const uint8_t MR_GREY[3] = {3, 3, 3};       /* UNIVERSAL's grey (was the MPC remote's, removed in v0.40) */
 
 /* UNIVERSAL: each assigned pad dim in its colour (its base assignment's), bright while held or while a latch / toggle is
@@ -2013,7 +1961,6 @@ static void __attribute__((noinline)) paint(void)
     else if (mode == MODE_NOTE) paint_keys();
     else if (mode == MODE_CHORD) paint_chord();
     else if (mode == MODE_MUTE) paint_mute();
-    else if (mode == MODE_DRUM) paint_drums();
     else if (song_edit) paint_song_editor();
     else if (trkvol) paint_trkvol();
     else {
@@ -2102,7 +2049,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0)   /* v0.45: accent mode = a fast blink, in every mode */
                           : mode == MODE_STEP ? (trkvol && ((ms_ticks / 300) & 1) ? 2 : 7) : 1);   /* blinks while the track faders are up */
         led_set(LED_NOTE_Y, mode == MODE_NOTE ? 7 : mode == MODE_CHORD ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_STEP && audition_on ? 4 : 1);   /* v0.40: its 2nd (CHORD) blinks */
-        led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
+        led_set(LED_DRUM_Y, 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
         led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);   /* v0.38: faders lit, its 2nd (the DAW page) blinks */
         if (mode == MODE_NOTE) {                        /* GRID = octave */
@@ -2111,8 +2058,6 @@ static void __attribute__((noinline)) paint(void)
         } else if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
             led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
             led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
-        } else if (mode == MODE_DRUM) {                /* v0.45: the way to the other group page is lit */
-            led_set(LED_GRID_L, dpage ? 5 : 1); led_set(LED_GRID_R, dpage ? 1 : 5);
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
@@ -2161,7 +2106,7 @@ static void kb_fn_step(int c, int b, int k, int d, int big);
 enum { KC_STEP, KC_NOTE, KC_DRUM, KC_PATTERN, KC_N };
 static const char *const NM_KCTX[KC_N] = {"step", "note", "drum", "Pattern"};
 /* (KC_MPC = the MPC remote's banks: unused since v0.40, kept so the save layout never moves) */
-static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_DRUM ? KC_DRUM : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
+static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
@@ -2627,7 +2572,6 @@ static void __attribute__((noinline)) render(void)
             o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
         }
     }
-    else if (mode == MODE_DRUM) cat(ctx, "DRUM");
     else if (song_edit) cat(ctx, "Song");
     else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
         int lo = 127, hi = 1;
@@ -2799,27 +2743,6 @@ static void __attribute__((noinline)) render(void)
           cat(o, " bass"); }
         draw_text(0, 46, buf, 1);
         draw_text(0, 55, "key: NOTE x2 piano", 1);
-    } else if (mode == MODE_DRUM && (fire_held(IN_ALT) || pick_on)) {   /* editing a grid (v0.48: until SELECT is pushed) */
-        int g = grid_sel;
-        o = cat(buf, "Group "); cat_int(o, g + 1);
-        draw_text(0, 28, buf, 1);
-        draw_text(48, 28, "tap a group", 1);
-        o = cat(buf, "SEL/1A ch "); cat_int(o, grid_chan(g));
-        draw_text(0, 37, buf, 1);
-        { o = cat(buf, "1B pad 1 "); o = cat(o, note_name((uint8_t)grid_base(g))); o = cat(o, " ("); o = cat_int(o, grid_base(g)); cat(o, ")"); }
-        draw_text(0, 46, buf, 1);
-        draw_text(0, 55, "push SEL: done", 1);
-    } else if (mode == MODE_DRUM) {                 /* the four groups on the pads (v0.45: page 1 = G1-G4, page 2 = G5-G8) */
-        for (int g = dpage * 4; g < dpage * 4 + 4; g++) {
-            o = cat(buf, "G"); o = cat_int(o, g + 1); o = cat(o, " ch"); cat_int(o, grid_chan(g));
-            draw_text(0, 28 + (g & 3) * 9, buf, 1);
-            if (grid_lvl(g)) { o = cat(buf, note_name(lv16_note)); cat(o, " 16 lv"); }
-            else { o = cat(buf, note_name((uint8_t)grid_base(g))); o = cat(o, "-"); cat(o, note_name((uint8_t)(grid_base(g) + 15))); }
-            draw_text(42, 28 + (g & 3) * 9, buf, 1);
-        }
-        draw_text(98, 28, rec_arm ? "REC" : "", 1);
-        draw_text(98, 37, "ALT", 1);
-        draw_text(98, 46, "=edit", 1);
     } else if (song_edit) {                         /* song editor help */
         o = cat(buf, "Song "); o = cat_int(o, G.song_cur % 8 + 1); o = cat(o, "  slot "); cat_int(o, song_sel + 1);
         draw_text(0, 28, buf, 1);
@@ -3207,18 +3130,6 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     for (int i = DTRACKS; i < DTRACKS + MTRACKS && t < 0; i++) if (tchan(i) == c) t = i;
     if (t >= 0) { record_step(t, note, lv, vel, now, REC_KEY_MIDI(ch0, note)); dirty = true; return; }   /* v0.40: the step keeps the exact velocity */
     record_hit(note, c, lv, vel, now);
-    dirty = true;
-}
-
-/* 16 levels on / off: on = the last pad hit's group plays that pad's note on all 16 pads (none hit yet: the first notes
-   group's pad 1). Pads held as it switches still end their own notes (live[] keeps what each sent). */
-static void lv16_toggle(void)
-{
-    if (lv16_on) { lv16_on = false; cat(status_line, "16 lv off"); dirty = true; return; }
-    int g = last_g, n = last_note;
-    if (g < 0) { g = 0; n = grid_base(0); }         /* nothing hit yet: group 1's pad 1 */
-    lv16_on = true; lv16_g = g; lv16_note = (uint8_t)n;
-    char *o = cat(status_line, "16 lv "); cat(o, note_name(lv16_note));
     dirty = true;
 }
 
@@ -3927,7 +3838,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (pad >= 0 && mode != MODE_STEP) {
             if (!down) continue;
             int r = pad / 16, c = pad % 16;
-            if (mode == MODE_DRUM && fire_held(IN_ALT)) { grid_sel = grid_at(c); pick_on = true; dirty = true; continue; }   /* ALT + tap: pick a group to edit (v0.48: until SELECT is pushed) */
             uint8_t vel = accent_on ? LIVE_ACCENT : LIVE_VEL, note, ch;
             if (mode == MODE_NOTE) {
                 int kn = kb_note(r, c);
@@ -3936,16 +3846,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 notes_held[note]++;
                 m_cur[kb_track() - DTRACKS] = note;     /* steps lit by hand on this track get this note */
                 if (rec_arm) record_step(kb_track(), note, vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, 0, now, (uint16_t)(pad + 1));
-            } else {
-                int g = grid_at(c);
-                note = grid_note(g, grid_padnum(r, c)); ch = (uint8_t)(grid_chan(g) - 1);
-                int lv = vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL;
-                if (grid_lvl(g)) {                  /* 16 levels: the pad IS the velocity (SHIFT does nothing); recorded at the nearest level */
-                    vel = level16_vel(grid_padnum(r, c));
-                    lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
-                } else { last_g = g; last_note = note; }   /* the pad the next 16 levels takes */
-                if (rec_arm) record_hit(note, (uint8_t)(ch + 1), lv, grid_lvl(g) ? vel : 0, now);   /* v0.40: 16 levels keep the exact velocity */
-            }
+            } else continue;
             midi_send3((uint8_t)(0x90 | ch), note, vel);
             live[pad].note = note; live[pad].chan = ch; live[pad].keys = mode == MODE_NOTE; live[pad].cc = false; live[pad].n2 = live[pad].n3 = live[pad].n4 = 0; live[pad].on = true;
             dirty = true;
@@ -4034,11 +3935,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (row == 0 && mode == MODE_DRUM) {        /* v0.29b: DRUM mode's top row button = 16 levels on / off */
-            if (down) lv16_toggle();
-            continue;
-        }
-        if (row >= 0 && (mode == MODE_NOTE || mode == MODE_DRUM || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
+        if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* v0.43 row 1 = clear, row 2 = mute all (each again = back), row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_all(false);         /* v0.43: CLEAR (unmute + unsolo), again = back */
@@ -4141,9 +4038,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         case IN_NOTE:                               /* v0.44: on the press again (the key page is gone): the keyboard / CHORD */
             set_mode(picker_on() ? MODE_NOTE : uni_note_next(mode, note_last, MODE_NOTE, MODE_CHORD));
             break;
-        case IN_DRUM:                               /* the groups; v0.48 (the owner): SHIFT + DRUM (the printed TAP) = tap tempo, DRUM again = nothing yet */
+        case IN_DRUM:
             if (fire_held(IN_SHIFT)) tap_tempo();
-            else set_mode(MODE_DRUM);
             break;
         case IN_REC:
             if (fire_held(IN_SHIFT)) { undo_do(); break; }   /* v0.29: SHIFT + REC = undo / redo */
@@ -4181,9 +4077,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else if (mode == MODE_UNI) {           /* v0.31: page 1-8 (an edit under way ends first) */
                 int np = G.uni_page + (idx == IN_GRID_R ? 1 : -1);
                 if (np >= 0 && np < UNI_PAGES) { if (uni_ed || uni_copy_src >= 0) uni_edit_end(); uni_latch_off(-1); G.uni_page = (uint8_t)np; touched_global(); pop_kind = 3; pop_ms = ms_ticks; }
-            } else if (mode == MODE_DRUM) {         /* v0.45: the other 4 groups */
-                dpage = idx == IN_GRID_R ? 1 : 0;
-                if (grid_sel / 4 != dpage) grid_sel = dpage * 4 + (grid_sel & 3);   /* ALT's edit stays on a group you can see */
             } else if (mode == MODE_STEP) {
                 if (idx == IN_GRID_L && page > 0) page--;
                 if (idx == IN_GRID_R && page < PAGES - 1) page++;
@@ -4257,8 +4150,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
         } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
             if (fire_held(IN_ALT) || pick_on) { mchan_step(cpick ? crow_track(cpick - 1) : kb_track(), d); edited_global(); }
-        } else if (mode == MODE_DRUM && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 SELECT = the picked group's channel (as knob 1) */
-            int c = grid_chan(grid_sel) + d; *grid_chan_p(grid_sel) = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); edited_global();
         } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* v0.41: ALT + SELECT = which choke group ALT + pads edit */
             cg_cur = (cg_cur - 1 + (d > 0 ? 1 : 7)) % 8 + 1;
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
@@ -4359,13 +4250,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uint8_t m[3];
             midi_sendn(m, uni_knob_turn(kn, &uni_kv[pg][slot], v, m));
             uni_last_knob = slot; dirty = true;
-            continue;
-        }
-        if (mode == MODE_DRUM && (fire_held(IN_ALT) || pick_on) && k < 2) {   /* editing a group: channel, pad 1's note */
-            int g = grid_sel;
-            if (k == 0) { int c = grid_chan(g) + v; *grid_chan_p(g) = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); }
-            else { int b = grid_base(g) + v; *grid_base_p(g) = (uint8_t)(b < 1 ? 1 : b > 112 ? 112 : b); }
-            dirty = true; edited_global();
             continue;
         }
         if (held_t >= 0 && held_row < 0) {          /* holding steps: T tracks and melodic tracks have separate layouts */
@@ -4927,10 +4811,8 @@ static void set_defaults(void)
     G.bpm = 120; G.swing = 50;
     G.fader_cc7_cleaned = 1;
     G.pat_mute_init = 1;
+    G.project_magic = 0x56353650u;
     faders_default();
-    for (int s = 0; s < 16; s += 4) engine_steps_set(0, 0, s, LV_NORMAL, 0);
-    engine_steps_set(0, 1, 4, LV_NORMAL, 0); engine_steps_set(0, 1, 12, LV_NORMAL, 0);
-    for (int s = 2; s < 16; s += 4) engine_steps_set(0, 2, s, LV_NORMAL, 0);
 }
 
 static bool area_blank(void)
@@ -4945,57 +4827,28 @@ static void load_state(void)
     set_defaults();
     store2_scan();
     if (store2_has_any()) {
-        store2_read(S2_KIND_GLOBAL, &G, sizeof G);
-        G_saved_sum = g_sum(&G);                    /* as stored: if a clamp below changes G, the next save writes it */
-        if (!G.pat_mute_init) {                     /* v0.51: older saves had one mute state shared by every pattern */
-            uint32_t legacy = (uint32_t)G.mute_bits | (uint32_t)G.m_mute << DTRACKS | (uint32_t)G.x_mute << (DTRACKS + MTRACKS);
-            for (int p = 0; p < PATTERNS; p++) G.pat_mute[p] = legacy;
-            G.pat_mute_init = 1;
-            edited_global();
+        if (!store2_read(S2_KIND_GLOBAL, &G, sizeof G) || G.project_magic != 0x56353650u) {
+            set_defaults();
+            if (!store2_erase()) { cat(status_line, "new project err"); return; }
+            compact_all();
+            return;
         }
-        bool converted = false;
+        G_saved_sum = g_sum(&G);
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
             const uint8_t *r = store2_ptr(KIND_PAT(p), &len);
-            if (r) {                                /* the current record (v0.11 on): never fall back past it */
+            if (r) {
                 if (steps_record_load(p, r, len)) steps_saved[p] = (uint16_t)steps_pattern_size(p);
                 else { pat_stuck |= (uint32_t)(1u << p); cat(status_line, "FULL"); }
-                continue;
             }
-            if (p >= 8) continue;                   /* older formats only ever had patterns 1-8 */
-            r = store2_ptr(KIND_PAT_V1(p), &len);   /* v0.10's sparse record */
-            if (r) {
-                if (steps_record_load_v1(p, r, len)) { steps_saved[p] = (uint16_t)steps_pattern_size(p); pat_dirty |= (uint32_t)(1u << p); converted = true; }
-                else { pat_stuck |= (uint32_t)(1u << p); cat(status_line, "FULL"); }
-                continue;
-            }
-            r = store2_ptr(1 + p, &len);               /* else an old full-size one: convert it */
-            if (!r) continue;
-            if (!steps_convert_full(p, r, len)) { pat_stuck |= (uint32_t)(1u << p); cat(status_line, "FULL"); continue; }
-            steps_saved[p] = (uint16_t)steps_pattern_size(p);
-            pat_dirty |= (uint32_t)(1u << p);
-            converted = true;
         }
-        if (converted) { save_due = ms_ticks + 3000; save_force = true; }   /* write them in the new format soon (AUTOSAVE or not) */
         if (G.bpm < 40 || G.bpm > 300) G.bpm = 120;
         if (G.swing < 50 || G.swing > 75) G.swing = 50;
         G.cur_pat %= PATTERNS;
-        for (int t = 0; t < TRACKS; t++) if (*trk_lvl_p(t) > 127) *trk_lvl_p(t) = 0;   /* v0.23: a junk byte plays at full volume */
-        for (int i = 0; i < 4; i++) G.cc_trk[i] &= (uint8_t)(i == 2 ? 0x00 : 0xFF);  /* v0.29: tracks 16-23 (melodic) are never CC tracks */
-        for (int g = 0; g < 4; g++) G.grid_layout[g] = 0;   /* v0.29b: no group maps any more (MPC pads -> the remote, 16 levels -> the row button) */
-        if (!G.fad_init) faders_default();          /* a save from before v0.13 */
+        for (int t = 0; t < TRACKS; t++) if (*trk_lvl_p(t) > 127) *trk_lvl_p(t) = 0;
+        if (!G.fad_init) faders_default();
         if (G.pat_knob_banks < 1 || G.pat_knob_banks > 4) G.pat_knob_banks = 2;
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
-        if (!G.fader_cc7_cleaned) {
-          int w = 0; bool removed = false;
-          for (int i = 0; i < G.fad_n; i++) {
-            if (G.fad_cc[i] == 7) { removed = true; continue; }
-            if (w != i) { G.fad_cc[w] = G.fad_cc[i]; G.fad_ch[w] = G.fad_ch[i]; G.fad_col[w] = G.fad_col[i]; G.fad_val[w] = G.fad_val[i]; }
-            w++;
-          }
-          if (removed) G.fad_n = (uint8_t)w;
-          G.fader_cc7_cleaned = 1; edited_global();
-        }
         G.autosave_off &= 1;
         for (int i = 0; i < MAXFADERS; i++) {
             if (G.fad_ch[i] < 1 || G.fad_ch[i] > 16) G.fad_ch[i] = 1;
@@ -5003,29 +4856,8 @@ static void load_state(void)
         }
         return;
     }
-    if (area_blank()) return;                       /* first run: defaults, nothing written yet */
-    /* older firmware's saves (4 tracks x 16 steps): convert, then rewrite the area in the new format */
-    store_data_t old;
-    if (store_load(&old)) {
-        steps_clear_all();
-        G.bpm = (old.bpm >= 40 && old.bpm <= 300) ? old.bpm : 120;
-        G.cur_pat = old.cur_pattern % PATTERNS;
-        G.swing = (old.swing >= 50 && old.swing <= 75) ? old.swing : 50;
-        G.clock_out = old.clock_out == 1;
-        G.mute_bits = old.mute_bits & 0x0F;
-        for (int t = 0; t < STORE_TRACKS; t++) {
-            if (old.track_note[t]) G.note[t] = old.track_note[t] & 127;
-            if (old.track_chan[t] >= 1 && old.track_chan[t] <= 16) G.chan[t] = old.track_chan[t];
-        }
-        for (int p = 0; p < STORE_PATTERNS; p++)
-            for (int t = 0; t < STORE_TRACKS; t++)
-                for (int s = 0; s < 16; s++) {
-                    if (!(old.steps[p][t] >> s & 1)) continue;
-                    engine_steps_set(p, t, s, (old.accent[p][t] >> s & 1) ? LV_ACCENT : (old.soft[p][t] >> s & 1) ? LV_SOFT : LV_NORMAL, 0);
-                }
-        cat(status_line, "convrtd");
-    }
-    compact_all();                                  /* boot = stopped, so the erase is fine */
+    if (!area_blank() && !store2_erase()) { cat(status_line, "new project err"); return; }
+    compact_all();
     for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
 }
 
@@ -5197,7 +5029,7 @@ int main(void)
         crash_stage(ST_KNOBS);
         if ((int32_t)(ms_ticks - next_knobs) >= 0) { next_knobs = ms_ticks + 5; fire_knobs_poll(); }
 
-        if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + (mode == MODE_DRUM ? 40 : 150); dirty = true; }   /* pulses + blinks */
+        if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + 150; dirty = true; }   /* pulses + blinks */
         status_brief_tick();                        /* v0.37d: "DAW off" goes after 2 s */
         crash_stage(ST_PAINT);
         if (dirty && !flm) paint();
