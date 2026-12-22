@@ -248,8 +248,11 @@ bool steps_copy_pattern(int src, int dst)
     steps_clear_pattern(dst);
     uint32_t at = off[blk(dst, 0)];
     open_gap(at, ssz, blk(dst, ST_TRACKS) - 1);
+    /* If src follows dst, clearing dst shifts it left by dsz and opening the
+       replacement gap shifts it right by ssz. Do the subtraction first: ssz
+       may be smaller than dsz, so unsigned (ssz - dsz) would wrap. */
     uint32_t sa = src_off[0];
-    if (src > dst) sa += ssz - dsz;
+    if (src > dst) sa = sa - dsz + ssz;
     memmove(pool + at, pool + sa, ssz);
     for (int t = 1; t < ST_TRACKS; t++)
         off[blk(dst, t)] = (uint16_t)(at + (src_off[t] - src_off[0]));
