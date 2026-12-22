@@ -4207,9 +4207,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;
-            if (!is_cc(held_row_t)) {
+            if (!rt_is_cc(held_row_t)) {
                 undo_begin(CURPAT, false);
-                if (engine_steps_rotate_track(CURPAT, held_row_t, d)) { edited_pattern(CURPAT); dirty = true; }
+                if (steps_rotate_track(CURPAT, held_row_t, d)) { edited_pattern(CURPAT); dirty = true; }
             }
         }
         else if (fire_held(IN_SHIFT)) {             /* SHIFT + SELECT: tempo (with ALT: x10) */
