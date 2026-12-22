@@ -1315,7 +1315,7 @@ check("undo_track_note_before_copy(dst);" in code(body("copy_track_runtime"))
       and "undo_note_valid[spare] = undo_note_valid[undo_cur];" in code(body("undo_do"))
       and "rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);" in code(body("undo_do")),
       "M-to-T copy undo and redo restore the destination drum note as part of the same operation")
-check(not re.search(r"\\broll_[A-Za-z0-9_]*\\b", SRC) and "KNOB MODE: next bank" in SRC,
+check(not re.search(r"\broll_[A-Za-z0-9_]*\b", SRC) and "KNOB MODE: next bank" in SRC,
       "obsolete roller state and controls are removed from the standalone firmware")
 print(f"wiring_test: {p} passed, {f} failed (expected {EXPECTED})")
 sys.exit(1 if f or p + f != EXPECTED else 0)
