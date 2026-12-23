@@ -44,8 +44,8 @@ static void cell(int x, int y, int lv, int beat, int muted)
     if (lv == 0) {
         /* Empty in-range steps are dashes; filled steps replace their dash.
            Beat positions retain a slightly stronger marker. */
-        if (beat) draw_hline(x + 1, x + 4, y + 3, 1);
-        else draw_hline(x + 2, x + 4, y + 3, 1);
+        if (beat) draw_hline(x + 1, x + 4, y + 3);
+        else draw_hline(x + 2, x + 4, y + 3);
     } else if (muted) {                                         /* a muted track's steps are outlines */
         if (lv == 1) draw_rect(x + 1, y + 2, x + 3, y + 4);
         else if (lv == 2) draw_rect(x, y + 1, x + 4, y + 5);
