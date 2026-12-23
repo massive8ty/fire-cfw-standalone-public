@@ -131,9 +131,13 @@ check("static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)" in
       and "if (timing == MT_PATTERN)" in MAIN
       and "mute_due_for_pattern(G.mute_timing % MT_N, g, CURPAT)" in MAIN,
       "MUTE quantisation includes the active pattern-end boundary")
-check("static uint64_t mute_snap" not in MAIN and "static int snap_kind" not in MAIN
-      and "static void mute_all(bool on)" in MAIN and "solo_to(0);" in MAIN,
-      "MUTE CLEAR and MUTE ALL are direct single-press actions with no back/restore gesture")
+check("static void mute_snapshot_save(void)" in MAIN
+      and "static void mute_snapshot_recall(void)" in MAIN
+      and "G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];" in MAIN
+      and "G.mute_snapshot_fad_val" in MAIN and "fader_send(f);" in MAIN
+      and "if (row == 0) mute_snapshot_recall();" in MAIN
+      and "else if (row == 1) mute_snapshot_save();" in MAIN,
+      "MUTE side button 1 recalls mute + CC FADERS snapshot; button 2 saves it")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
       and "mute_copy_track_src = -1;" in MAIN and "if (copy_track_runtime(CURPAT, src, CURPAT, t))" in MAIN
       and "src_legacy >= 0 && dst_legacy >= 0" not in MAIN,
