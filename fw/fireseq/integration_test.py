@@ -138,6 +138,8 @@ check("static void mute_snapshot_save(void)" in MAIN
       and "if (row == 0) mute_snapshot_recall();" in MAIN
       and "else if (row == 1) mute_snapshot_save();" in MAIN,
       "MUTE side button 1 recalls mute + CC FADERS snapshot; button 2 saves it")
+check("uint32_t project_magic;\\n    /* MUTE snapshot: appended after the existing project signature" in MAIN,
+      "MUTE snapshot fields are appended without shifting existing persistent global fields")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
       and "mute_copy_track_src = -1;" in MAIN and "if (copy_track_runtime(CURPAT, src, CURPAT, t))" in MAIN
       and "src_legacy >= 0 && dst_legacy >= 0" not in MAIN,
