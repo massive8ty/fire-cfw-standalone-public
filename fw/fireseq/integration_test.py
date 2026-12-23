@@ -133,7 +133,7 @@ check('static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};' 
       and 'if (mode == MODE_MUTE && fire_held(IN_ALT))' in MAIN
       and 'play_start_page = (uint8_t)next;' in MAIN
       and 'mute_pat_page = (uint8_t)next;' in MAIN
-      and '"Bank " ' in MAIN and "'A' + (mute_pat_page & 3)" in MAIN,
+      and 'cat(stat, "Bank ");' in MAIN and "'A' + (mute_pat_page & 3)" in MAIN,
       "MUTE timing labels and GRID start-bar / ALT pattern-bank navigation use A-D banks")
 check("static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)" in MAIN
       and "if (timing == MT_PATTERN)" in MAIN
