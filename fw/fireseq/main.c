@@ -436,6 +436,11 @@ typedef struct {
     uint8_t rt_m_chan[16];                           /* M41-M56: MIDI channel, 0 = track default */
     uint8_t rt_m_lock_cc[16];                        /* M41-M56: step-lock CC, 0 = none */
     uint8_t rt_m_lvl[16];
+    /* MUTE snapshot: all pattern mute masks + saved FADERS CC levels. */
+    uint8_t mute_snapshot_valid;
+    uint64_t mute_snapshot_pat[32];
+    uint8_t mute_snapshot_fad_n;
+    uint8_t mute_snapshot_fad_val[32];
     uint32_t project_magic;
 } global_t;
 
@@ -3349,13 +3354,33 @@ static void launch(int p, int how)
     }
     touched_global(); dirty = true;
 }
-/* MUTE side buttons are direct, single-press actions: CLEAR and MUTE ALL never
-   double as an undo/back gesture. */
-static void mute_all(bool on)
+/* MUTE side buttons: button 1 recalls, button 2 captures the mute + FADERS snapshot.
+   Snapshot stores every pattern's mute mask and current saved FADERS levels, not DAW-page levels. */
+static void mute_snapshot_save(void)
 {
-    for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, on);
-    solo_to(0);
-    status_brief(on ? "all muted" : "all clear");
+    memcpy(G.mute_snapshot_pat, G.pat_mute, sizeof G.pat_mute);
+    G.mute_snapshot_fad_n = G.fad_n;
+    memcpy(G.mute_snapshot_fad_val, G.fad_val, sizeof G.fad_val);
+    G.mute_snapshot_valid = 1;
+    touched_global();
+    status_brief("snapshot saved");
+}
+static void mute_snapshot_recall(void)
+{
+    if (!G.mute_snapshot_valid) { status_brief("no snapshot"); return; }
+    memcpy(G.pat_mute, G.mute_snapshot_pat, sizeof G.pat_mute);
+    memset(pend_flip, 0, sizeof pend_flip);
+    pend_solo_set = false; pend_solo = 0;
+    solo_v = 0; mom_v = 0;
+    int n = G.fad_n < G.mute_snapshot_fad_n ? G.fad_n : G.mute_snapshot_fad_n;
+    if (n > MAXFADERS) n = MAXFADERS;
+    for (int f = 0; f < n; f++) {
+        G.fad_val[f] = G.mute_snapshot_fad_val[f];
+        fader_send(f);
+    }
+    touched_global();
+    dirty = true;
+    status_brief("snapshot recalled");
 }
 static void mute_apply(uint32_t g)
 {
@@ -4101,10 +4126,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
-        if (row >= 0 && mode == MODE_MUTE) {        /* v0.43 row 1 = clear, row 2 = mute all (each again = back), row 4 = timing */
+        if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
-            if (row == 0) mute_all(false);
-            else if (row == 1) mute_all(true);
+            if (row == 0) mute_snapshot_recall();
+            else if (row == 1) mute_snapshot_save();
             else if (row == 3) { G.mute_timing = (uint8_t)((G.mute_timing + 1) % MT_N); touched_global(); }
             dirty = true;
             continue;
