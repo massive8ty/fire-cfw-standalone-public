@@ -1891,7 +1891,15 @@ static void rt_track_length_step(int rt, int dir)
 
 static void paint_mute(void)
 {
-    bool blink = (ms_ticks / 400) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
+    bool alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
+    /* Pulse once per quarter-note beat, phase-locked to the running 16th grid. */
+    bool blink = (ms_ticks / 400) & 1;
+    if (playing) {
+        uint32_t beat_us = cur_step_us() * 4u;
+        uint32_t beat_pos = (((gstep ? gstep - 1u : 0u) & 3u) * cur_step_us()
+                           + (us_now() - step_start_us)) % beat_us;
+        blink = beat_pos < beat_us / 2u;
+    }
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0;
@@ -1904,8 +1912,9 @@ static void paint_mute(void)
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
                 bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;
-                if (used && queued) {
-                    /* A quantised mute/unmute is white until it actually lands. */
+                if (used && queued && !muted_now) {
+                    /* A newly queued launch is white. A currently playing track
+                       queued to mute keeps its own colour until the boundary. */
                     R = Gn = B = blink ? 7 : 0;
                 } else if (alt) {
                     /* STACK view only illuminates populated tracks. STACK members
@@ -1916,7 +1925,7 @@ static void paint_mute(void)
                         B = (rgb[2] * 3 + 6) / 7;
                     } else if (used) R = Gn = B = 1;
                 } else if (used) {
-                    if (muted_now) R = Gn = B = 1; /* muted but populated: very dim grey */
+                    if (muted_now && !queued) R = Gn = B = 1; /* muted but populated: very dim grey */
                     else {
                         int k = (playing || ext_playing) ? (blink ? 7 : 2) : 7;
                         R = (rgb[0] * k + 6) / 7;
@@ -2161,8 +2170,11 @@ static void __attribute__((noinline)) paint(void)
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else if (mode == MODE_MUTE) {
-            led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);
-            led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);
+            int last_bar = pat_bars(CURPAT) - 1;
+            if (last_bar < 0) last_bar = 0;
+            bool bank_layer = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
+            led_set(LED_GRID_L, bank_layer ? (mute_pat_page > 0 ? 5 : 0) : (play_start_page > 0 ? 5 : 0));
+            led_set(LED_GRID_R, bank_layer ? (mute_pat_page < 3 ? 5 : 0) : (play_start_page < last_bar ? 5 : 0));
         } else {
             led_set(LED_GRID_L, mode == MODE_STEP && page > 0 ? 2 : 0);
             led_set(LED_GRID_R, mode == MODE_STEP && page < PAGES - 1 ? 2 : 0);
@@ -2664,7 +2676,11 @@ static void __attribute__((noinline)) render(void)
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
         if (!status_line[0]) {
-            o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
+            if (fire_held(IN_ALT)) {
+                o = cat(stat, "Bank "); *o++ = (char)('A' + (mute_pat_page & 3)); *o = 0;
+            } else {
+                o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
+            }
         }
     }
     else if (song_edit) cat(ctx, "Song");
@@ -2746,7 +2762,7 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 55, slot_held >= 0 ? "play keys = save" : fire_held(IN_SHIFT) ? "piano = scales" : fire_held(IN_ALT) || pick_on ? "SEL/GRID, push=ok" : "ALT+pad: pick", 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
-        static const char *const TM[MT_N] = {"at once", "next beat", "next bar"};
+        static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
         char tl[20]; cat(cat(tl, "4 timing: "), TM[G.mute_timing % MT_N]);
         static char cl[20];                         /* v0.41: the chain, or how to make one */
         if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
@@ -4255,17 +4271,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
                 rt_track_length_step(held_mute_track, idx == IN_GRID_R ? 1 : -1);
-            } else if (mode == MODE_MUTE) {
-                int maxlen = 16;
-                for (int rt = 0; rt < RT_TRACKS; rt++) if (rt_tlen(CURPAT, rt) > maxlen) maxlen = rt_tlen(CURPAT, rt);
-                int maxpage = (maxlen - 1) / PAGE;
+            } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {
                 int next = (int)mute_pat_page + (idx == IN_GRID_R ? 1 : -1);
                 if (next < 0) next = 0;
                 if (next > 3) next = 3;
                 mute_pat_page = (uint8_t)next;
-                char msg[16] = "Patterns ";
-                char *q = msg + 9; *q++ = (char)('1' + next * 8); *q++ = '-'; *q++ = (char)('8' + next * 8); *q = 0;
-                status_brief(msg);
+                dirty = true;
+            } else if (mode == MODE_MUTE) {
+                int last_bar = pat_bars(CURPAT) - 1;
+                if (last_bar < 0) last_bar = 0;
+                int next = (int)play_start_page + (idx == IN_GRID_R ? 1 : -1);
+                if (next < 0) next = 0;
+                if (next > last_bar) next = last_bar;
+                play_start_page = (uint8_t)next;
+                dirty = true;
             } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
                 int s1 = idx == IN_GRID_R ? 1 : -1;
                 if (cpick) kbd_oct_step(cpick - 1, s1); else ch_oct_step(s1);
