@@ -83,7 +83,7 @@ static uint8_t alt[ST_REC_HDR + 10 * ST_TRACKS * ST_MAXSTEPS];
 static uint32_t build_record(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 {
     uint32_t o = 0;
-    if (fmt != 3) nt = ST_TRACKS_V2;
+    if (fmt != 3 && fmt != 4) nt = ST_TRACKS_V2;
     if (fmt != 1) { alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = fmt == 3 ? (uint8_t)nt : 0; o = 4; }
     for (int t = 0; t < nt; t++) {
         int dst = steps_legacy_track_target(fmt, t);
@@ -289,7 +289,7 @@ int main(void)
         int fine = 1;
         const uint32_t sizes[][4] = {{1, 24, 1, 2}, {2, 24, 1, 2}, {2, 24, 2, 4}, {2, 24, 3, 6}, {2, 24, 4, 8},
                                      {3, 32, 3, 6}, {3, 32, 4, 8}, {3, 28, 3, 6},
-                                     {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}, {3, 56, 7, 11}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held) */
+                                     {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}, {4, 56, 7, 11}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held); format 4 = 7 / 11 (+ drum held) */
         for (int k = 0; k < 15; k++) {
             int p = 2, q = 5;
             uint32_t n = build_record(p, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
