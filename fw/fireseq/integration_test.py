@@ -117,11 +117,20 @@ check("Occupied cells are" in MAIN and "while (to >= 0 && to < len && steps_read
 check("mute56_trigger_mask(rt, current, stack)" in MAIN
       and "step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT))" in MAIN,
       "STEP row mute/solo reuses MUTE's STACK-aware exclusivity rules")
-check("bool microtimed = false;" not in MAIN and "if (muted_now) R = Gn = B = 2;" in MAIN
-      and "(playing || ext_playing) ? (blink ? 7 : 2) : 7" in MAIN,
-      "MUTE pads show muted populated tracks in grey and pulse unmuted tracks during playback")
-check("if (stacked)" in MAIN and "else R = Gn = B = 2;" in MAIN,
-      "STACK view uses dim grey for non-members and column colours for STACK members")
+check("bool microtimed = false;" not in MAIN and "if (muted_now) R = Gn = B = 1;" in MAIN
+      and "bool blink = (ms_ticks / 400) & 1" in MAIN,
+      "MUTE muted pads use lower grey brightness and unmuted playback pulse is twice as slow")
+check("if (used && stacked)" in MAIN and "else if (used) R = Gn = B = 1;" in MAIN,
+      "STACK view only lights populated tracks and keeps empty tracks dark")
+check("bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;" in MAIN
+      and "if (used && queued)" in MAIN and "R = Gn = B = blink ? 7 : 0;" in MAIN,
+      "queued quantised MUTE changes blink white until they are applied")
+check("R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;" in MAIN,
+      "STEP gate tails use the lowest dim LED level")
+check("static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)" in MAIN
+      and "if (timing == MT_PATTERN)" in MAIN
+      and "mute_due_for_pattern(G.mute_timing % MT_N, g, CURPAT)" in MAIN,
+      "MUTE quantisation includes the active pattern-end boundary")
 check("static uint64_t mute_snap" not in MAIN and "static int snap_kind" not in MAIN
       and "static void mute_all(bool on)" in MAIN and "solo_to(0);" in MAIN,
       "MUTE CLEAR and MUTE ALL are direct single-press actions with no back/restore gesture")
