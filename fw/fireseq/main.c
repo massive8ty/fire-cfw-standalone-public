@@ -3333,31 +3333,10 @@ static void launch(int p, int how)
     }
     touched_global(); dirty = true;
 }
-/* v0.41 row 1 = mute all, SHIFT + row 1 = unmute all; the same press again puts back the mutes there were, if nothing
-   changed in between (the owner); if something did, it just does its job again. */
-static uint64_t mute_snap, solo_snap; static int snap_kind;   /* 1 = after mute all, 2 = after clear, 0 = nothing to put back */
-static uint64_t mutes_next(void)
-{
-    uint64_t m = 0;
-    for (int rt = 0; rt < RT_TRACKS; rt++)
-        if (((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u)) m |= UINT64_C(1) << rt;
-    return m;
-}
-/* v0.43 (the owner): row 1 = CLEAR (every mute off and the solo ended), row 2 = MUTE ALL (the solo ended too, else it
-   would still play); no SHIFT. The same button again puts back the mutes AND the solo there were, if nothing changed. */
+/* MUTE side buttons are direct, single-press actions: CLEAR and MUTE ALL never
+   double as an undo/back gesture. */
 static void mute_all(bool on)
 {
-    uint64_t now = mutes_next(), sv = solo_next();
-    const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;
-    /* Either side button reverses the last bulk action when its uniform
-       result is still intact: MUTE ALL then CLEAR restores the prior state,
-       and CLEAR then MUTE ALL does the same in the other direction. */
-    if (snap_kind && !sv && ((snap_kind == 1 && now == all) || (snap_kind == 2 && now == 0))) {
-        for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, (mute_snap >> rt) & 1u);
-        solo_to(solo_snap);
-        snap_kind = 0; status_brief("mutes back"); return;
-    }
-    mute_snap = now; solo_snap = sv; snap_kind = on ? 1 : 2;
     for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, on);
     solo_to(0);
     status_brief(on ? "all muted" : "all clear");
@@ -3865,25 +3844,29 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (display < 0) continue;
             int t = mute56_track_id(display);
             if (mute_copy_track_src >= 0 && mute_copy_track_dst_pat >= 0) {
-                int src = mute_copy_track_src, dstp = mute_copy_track_dst_pat;
+                int src = mute_copy_track_src, srcp = mute_copy_track_src_pat, dstp = mute_copy_track_dst_pat;
+                /* Consume the gesture before touching the sparse pool. A failed copy
+                   must not leave a stale source armed for the next pad press. */
+                mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;
+                held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 undo_begin(dstp, false);
                 cancel_save_of(KIND_PAT(dstp));
-                if (copy_track_runtime(mute_copy_track_src_pat, src, dstp, t)) {
+                if (copy_track_runtime(srcp, src, dstp, t)) {
                     edited_pattern(dstp); status_brief("track copied to pattern");
                 } else pool_full();
-                mute_copy_track_src = -1; mute_copy_track_src_pat = -1; mute_copy_track_dst_pat = -1;
-                held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 dirty = true; continue;
             }
             if (held_mute_track >= 0 && held_mute_track != t && ctl_held_long(held_mute_ms, ms_ticks)) mute_copy_track_src = held_mute_track;
             if (mute_copy_track_src >= 0 && mute_copy_track_src != t) {
                 int src = mute_copy_track_src;
+                /* Consume and clear the source latch first; the next gesture always
+                   starts clean, whether the sparse copy succeeds or runs out of pool. */
+                mute_copy_track_src = -1;
+                held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 undo_begin(CURPAT, false);
-                int src_legacy = rt_legacy_engine_track(src), dst_legacy = rt_legacy_engine_track(t);
-                if (src_legacy >= 0 && dst_legacy >= 0 && copy_track_runtime(CURPAT, src, CURPAT, t)) {
+                if (copy_track_runtime(CURPAT, src, CURPAT, t)) {
                     edited_pattern(CURPAT); status_brief("track copied");
                 } else pool_full();
-                mute_copy_track_src = -1; held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                 dirty = true; continue;
             }
             if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
