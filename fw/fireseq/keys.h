@@ -60,7 +60,7 @@ int mute56_track_pad(int r, int c);         /* 0-55 logical display position, -1
 int mute56_pattern_slot(int r, int c);      /* 0-7 visible slot, -1 outside pattern area */
 int mute56_track_id(int display);           /* 0-31 = T1-T32, 32-55 = M33-M56; -1 invalid */
 /* Mute timing: when a mute / solo made while playing lands. 0 = at once, 1 = the next beat, 2 = the next bar. */
-enum { MT_NOW, MT_BEAT, MT_BAR, MT_N };
+enum { MT_NOW, MT_BEAT, MT_BAR, MT_PATTERN, MT_N };
 int mute_due(int timing, uint32_t g);       /* does step g (counted from the start, 16 per bar) take queued mutes? */
 /* STACK-only field: 9 = enabled, 0 = disabled; former choke-group values read as disabled. */
 int mgrp_get(const uint8_t *a, int i);
