@@ -2,7 +2,7 @@
 
 -*even better than what I wanted this thing to be in the first place* - 
 
-**Fork-specific STEP, MIDI and MUTE changes** are documented in [Changes introduced in this fork](#changes-introduced-in-this-fork). See the [user guide](fw/fireseq/USER_GUIDE.md) for the full control reference and [STEP edit tests](fw/fireseq/STEP_EDIT_TESTS.md) for regression coverage.
+**Fork user manual:** [Read the updated FLAME fork manual](FORK_USER_GUIDE.md) for the 56-track layout, STEP editing, MIDI recording, MUTE snapshots and quantisation, STACK, pattern banks, copy workflows, storage and hardware-testing checklist. The [upstream FLAME user guide](fw/fireseq/USER_GUIDE.md) remains available for inherited features. See [Changes introduced in this fork](#changes-introduced-in-this-fork) for a short overview and [STEP edit tests](fw/fireseq/STEP_EDIT_TESTS.md) for regression coverage.
 
 ## Changes introduced in this fork
 
