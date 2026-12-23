@@ -652,7 +652,7 @@ static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)
         for (int rt = 0; rt < RT_TRACKS; rt++)
             if (steps_track_used(pattern, rt) && rt_tlen(pattern, rt) > steps) steps = rt_tlen(pattern, rt);
         int period = ((steps + PAGE - 1) / PAGE) * PAGE;
-        return g % (uint32_t)period == 0;
+        return g > 0 && g % (uint32_t)period == 0;
     }
     return mute_due(timing, g);
 }
