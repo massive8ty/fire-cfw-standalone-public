@@ -20,7 +20,7 @@ static int mel(int t) { return st_mel(t); }
 static step_t norm(int t, step_t v)                 /* what the store keeps of a write */
 {
     if (!(v.b & 3)) { memset(&v, 0, sizeof v); return v; }
-    if (!mel(t)) { v.note = 0; v.ch2 = v.ch3 = v.ch4 = 0; v.held = 0; }   /* (a drum step keeps its start, v0.49) */
+    if (!mel(t)) { v.note = 0; v.ch2 = v.ch3 = v.ch4 = 0; }   /* drum entries keep start and gate length */
     return v;
 }
 static uint32_t ref_used(void)
@@ -107,7 +107,7 @@ static uint32_t build_record(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
             uint8_t full[12] = {v.b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xCD};
             int source_mel = fmt == 4 ? mel(dst) : (t >= 16 && t < 24);
             if (source_mel) { full[1]=v.note; full[2]=v.cond; full[3]=v.lock; full[4]=(uint8_t)v.ch2; full[5]=(uint8_t)v.ch3; full[6]=v.vel; full[7]=(uint8_t)v.ch4; full[8]=v.off; full[9]=(uint8_t)v.held; full[10]=(uint8_t)(v.held >> 8); }
-            else { full[1]=v.cond; full[2]=v.lock; full[3]=v.vel; full[4]=v.off; full[5]=0xEE; }
+            else { full[1]=v.cond; full[2]=v.lock; full[3]=v.vel; full[4]=v.off; full[5]=(uint8_t)v.held; full[6]=(uint8_t)(v.held >> 8); }
             uint32_t sz = source_mel ? msz : dsz;
             for (uint32_t k = 0; k < sz; k++) alt[o++] = full[k];
         }
@@ -132,7 +132,7 @@ static void ref_truncate(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
         step_t *v = &ref[p][t][s];
         if (!(v->b & 3)) continue;
         if (mel(t)) { if (msz < 2) v->note=0; if (msz < 3) v->cond=0; if (msz < 4) v->lock=0; if (msz < 5) v->ch2=0; if (msz < 6) v->ch3=0; if (msz < 7) v->vel=0; if (msz < 8) v->ch4=0; if (msz < 9) v->off=0; if (msz < 10) v->held=0; else if (msz < 11) v->held &= 0xFF; }
-        else { if (dsz < 2) v->cond=0; if (dsz < 3) v->lock=0; if (dsz < 4) v->vel=0; if (dsz < 5) v->off=0; }
+        else { if (dsz < 2) v->cond=0; if (dsz < 3) v->lock=0; if (dsz < 4) v->vel=0; if (dsz < 5) v->off=0; if (dsz < 6) v->held=0; else if (dsz < 7) v->held &= 0xFF; }
     }
 }
 
@@ -289,7 +289,7 @@ int main(void)
         int fine = 1;
         const uint32_t sizes[][4] = {{1, 24, 1, 2}, {2, 24, 1, 2}, {2, 24, 2, 4}, {2, 24, 3, 6}, {2, 24, 4, 8},
                                      {3, 32, 3, 6}, {3, 32, 4, 8}, {3, 28, 3, 6},
-                                     {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held) */
+                                     {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}, {3, 56, 7, 11}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held) */
         for (int k = 0; k < 15; k++) {
             int p = 2, q = 5;
             uint32_t n = build_record(p, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
