@@ -3358,7 +3358,7 @@ static void launch(int p, int how)
    Snapshot stores every pattern's mute mask and current saved FADERS levels, not DAW-page levels. */
 static void mute_snapshot_save(void)
 {
-    memcpy(G.mute_snapshot_pat, G.pat_mute, sizeof G.pat_mute);
+    for (int p = 0; p < PATTERNS; p++) G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];
     G.mute_snapshot_fad_n = G.fad_n;
     memcpy(G.mute_snapshot_fad_val, G.fad_val, sizeof G.fad_val);
     G.mute_snapshot_valid = 1;
