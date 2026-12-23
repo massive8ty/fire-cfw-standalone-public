@@ -438,10 +438,10 @@ typedef struct {
     uint8_t rt_m_lvl[16];
     uint32_t project_magic;
     /* MUTE snapshot: appended after the existing project signature to preserve prior field offsets. */
-    uint8_t mute_snapshot_valid;
-    uint64_t mute_snapshot_pat[32];
-    uint8_t mute_snapshot_fad_n;
-    uint8_t mute_snapshot_fad_val[32];
+    uint32_t mute_snapshot_valid;                 /* bit p: pattern p has a saved snapshot */
+    uint64_t mute_snapshot_pat[32];                 /* mute mask captured for each pattern */
+    uint8_t mute_snapshot_fad_n[32];                /* configured CC FADERS count at capture */
+    uint8_t mute_snapshot_fad_val[32][32];          /* CC FADER values, independently per pattern */
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -3354,28 +3354,35 @@ static void launch(int p, int how)
     }
     touched_global(); dirty = true;
 }
-/* MUTE side buttons: button 1 recalls, button 2 captures the mute + FADERS snapshot.
-   Snapshot stores every pattern's mute mask and current saved FADERS levels, not DAW-page levels. */
+/* MUTE side buttons: button 1 recalls, button 2 saves the CURRENT pattern's
+   mute state and the saved CC FADERS values. Fader definitions remain global. */
 static void mute_snapshot_save(void)
 {
-    for (int p = 0; p < PATTERNS; p++) G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];
-    G.mute_snapshot_fad_n = G.fad_n;
-    memcpy(G.mute_snapshot_fad_val, G.fad_val, sizeof G.fad_val);
-    G.mute_snapshot_valid = 1;
+    int p = CURPAT;
+    G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];
+    G.mute_snapshot_fad_n[p] = G.fad_n;
+    memcpy(G.mute_snapshot_fad_val[p], G.fad_val, sizeof G.fad_val);
+    G.mute_snapshot_valid |= UINT32_C(1) << p;
     touched_global();
     status_brief("snapshot saved");
 }
 static void mute_snapshot_recall(void)
 {
-    if (!G.mute_snapshot_valid) { status_brief("no snapshot"); return; }
-    memcpy(G.pat_mute, G.mute_snapshot_pat, sizeof G.pat_mute);
-    memset(pend_flip, 0, sizeof pend_flip);
+    int p = CURPAT;
+    uint32_t bit = UINT32_C(1) << p;
+    if (!(G.mute_snapshot_valid & bit)) { status_brief("no snapshot"); return; }
+
+    /* Replace any pending mute target with this pattern's captured target. The
+       normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
+    pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];
     pend_solo_set = false; pend_solo = 0;
     solo_v = 0; mom_v = 0;
-    int n = G.fad_n < G.mute_snapshot_fad_n ? G.fad_n : G.mute_snapshot_fad_n;
+
+    /* CC FADERS are global controls, but each pattern recalls its own saved positions. */
+    int n = G.fad_n < G.mute_snapshot_fad_n[p] ? G.fad_n : G.mute_snapshot_fad_n[p];
     if (n > MAXFADERS) n = MAXFADERS;
     for (int f = 0; f < n; f++) {
-        G.fad_val[f] = G.mute_snapshot_fad_val[f];
+        G.fad_val[f] = G.mute_snapshot_fad_val[p][f];
         fader_send(f);
     }
     touched_global();
