@@ -28,6 +28,10 @@ jobs:
           mkdir -p "$HOME/fire_fw/deps"
           git clone --recurse-submodules https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
           cd "$HOME/fire_fw/deps/tinyusb"
+          # Pin the USB stack to the revision closest to the last known-good build.
+          # Do not build against the moving upstream main branch: code-size changes can overflow APP.
+          git checkout --detach 6e988d03a7dd2a216c980cd31628872897ab91fd
+          git submodule update --init --recursive
           python3 tools/get_deps.py stm32f4
 
           test -f src/tusb.c
