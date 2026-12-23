@@ -2057,8 +2057,8 @@ static void __attribute__((noinline)) paint(void)
                     if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
                     if (is_head) R = Gn = B = 7;
                 } else {
-                    /* T1-T24 explicit gate length: show the occupied span as dim continuation cells.
-                       The trigger step keeps its velocity colour; following empty cells use the lowest visible level. */
+                    /* T1-T32 explicit gate length: show the occupied span as dim continuation cells.
+                       The trigger step keeps its velocity colour; following empty cells use a clearly visible dim level. */
                     bool gate_tail = false;
                     if (!rt_track_is_melodic(t)) {
                         for (int back = 1; back < ST_MAXSTEPS && back <= s; back++) {
@@ -2069,7 +2069,7 @@ static void __attribute__((noinline)) paint(void)
                         }
                     }
                     if (gate_tail) {
-                        R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;
+                        R = rgb[0] ? 2 : 0; Gn = rgb[1] ? 2 : 0; B = rgb[2] ? 2 : 0;
                     } else if (is_head) {
                         R = Gn = B = 2;
                     } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
