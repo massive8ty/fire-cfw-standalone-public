@@ -117,16 +117,24 @@ check("Occupied cells are" in MAIN and "while (to >= 0 && to < len && steps_read
 check("mute56_trigger_mask(rt, current, stack)" in MAIN
       and "step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT))" in MAIN,
       "STEP row mute/solo reuses MUTE's STACK-aware exclusivity rules")
-check("bool microtimed = false;" not in MAIN and "if (muted_now) R = Gn = B = 1;" in MAIN
-      and "bool blink = (ms_ticks / 400) & 1" in MAIN,
-      "MUTE muted pads use lower grey brightness and unmuted playback pulse is twice as slow")
+check("bool microtimed = false;" not in MAIN and "if (muted_now && !queued) R = Gn = B = 1;" in MAIN
+      and "bool blink = (ms_ticks / 400) & 1" in MAIN
+      and "uint32_t beat_us = cur_step_us() * 4u;" in MAIN,
+      "MUTE muted pads use lower grey brightness and unmuted playback pulse is quarter-note synced")
 check("if (used && stacked)" in MAIN and "else if (used) R = Gn = B = 1;" in MAIN,
       "STACK view only lights populated tracks and keeps empty tracks dark")
 check("bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;" in MAIN
-      and "if (used && queued)" in MAIN and "R = Gn = B = blink ? 7 : 0;" in MAIN,
+      and "if (used && queued && !muted_now)" in MAIN and "R = Gn = B = blink ? 7 : 0;" in MAIN
+      and "if (muted_now && !queued) R = Gn = B = 1;" in MAIN,
       "queued quantised MUTE changes blink white until they are applied")
 check("R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;" in MAIN,
       "STEP gate tails use the lowest dim LED level")
+check('static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};' in MAIN
+      and 'if (mode == MODE_MUTE && fire_held(IN_ALT))' in MAIN
+      and 'play_start_page = (uint8_t)next;' in MAIN
+      and 'mute_pat_page = (uint8_t)next;' in MAIN
+      and '"Bank " ' in MAIN and "'A' + (mute_pat_page & 3)" in MAIN,
+      "MUTE timing labels and GRID start-bar / ALT pattern-bank navigation use A-D banks")
 check("static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)" in MAIN
       and "if (timing == MT_PATTERN)" in MAIN
       and "mute_due_for_pattern(G.mute_timing % MT_N, g, CURPAT)" in MAIN,
