@@ -408,8 +408,8 @@ int main(void)
               && got.lock == b.lock && got.vel == b.vel && got.off == b.off,
               "M -> T retains common step controls and timing");
         CHECK(steps_read(0, 1, 7, &got) && got.note == 0 && got.ch2 == 0
-              && got.ch3 == 0 && got.ch4 == 0 && got.held == 0,
-              "M -> T discards per-step notes, chord tones and melodic held length");
+              && got.ch3 == 0 && got.ch4 == 0 && got.held == b.held,
+              "M -> T discards melodic note/chord fields but preserves the drum gate length");
         steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
     }
 
