@@ -2718,18 +2718,18 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
-        /* In MUTE bank-navigation mode, use the top-right tempo slot for the active bank. */
-        if (mode == MODE_MUTE && fire_held(IN_ALT) && !fire_held(IN_SHIFT)) {
-            char bank[8] = "Bank A";
-            bank[5] = (char)('A' + (mute_pat_page & 3));
-            draw_fill(80, 0, 127, 8, 0);
-            draw_text(90, 0, bank, 1);
-        }
         if ((inspect_peek || (mode == MODE_MUTE && armed_track >= 0)) && pat_live_cc >= 0) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
             draw_text(80, 0, ccbuf, 1);
+        }
+        /* Bank label takes priority over the live-CC overlay while ALT is held. */
+        if (mode == MODE_MUTE && fire_held(IN_ALT) && !fire_held(IN_SHIFT)) {
+            char bank[8] = "Bank A";
+            bank[5] = (char)('A' + (mute_pat_page & 3));
+            draw_fill(80, 0, 127, 8, 0);
+            draw_text(90, 0, bank, 1);
         }
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
