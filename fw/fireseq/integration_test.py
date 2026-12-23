@@ -115,8 +115,14 @@ check("Occupied cells are" in MAIN and "while (to >= 0 && to < len && steps_read
 check("mute56_trigger_mask(rt, current, stack)" in MAIN
       and "step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT))" in MAIN,
       "STEP row mute/solo reuses MUTE's STACK-aware exclusivity rules")
-check("bool microtimed = false;" in MAIN and "step_offset(&mv)" in MAIN and "if (microtimed) k = blink ? 7 : 1;" in MAIN,
-      "MUTE track pads blink when the track contains microtimed steps")
+check("bool microtimed = false;" not in MAIN and "if (muted_now) R = Gn = B = 2;" in MAIN
+      and "(playing || ext_playing) ? (blink ? 7 : 2) : 7" in MAIN,
+      "MUTE pads show muted populated tracks in grey and pulse unmuted tracks during playback")
+check("if (stacked)" in MAIN and "else R = Gn = B = 2;" in MAIN,
+      "STACK view uses dim grey for non-members and column colours for STACK members")
+check("if (snap_kind && !sv && ((snap_kind == 1 && now == all) || (snap_kind == 2 && now == 0)))" in MAIN
+      and "solo_to(solo_snap);" in MAIN,
+      "CLEAR and MUTE ALL restore the prior mute and solo state when the bulk state is unchanged")
 check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 print(f"integration_test: {passed} passed, {failed} failed")
