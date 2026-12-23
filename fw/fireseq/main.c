@@ -1883,20 +1883,21 @@ static void paint_mute(void)
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
                 if (alt) {
-                    int k = stacked ? (blink ? 7 : 3) : used ? 1 : 0;
-                    R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
+                    /* STACK view: neutral grey for every track; STACK members
+                       take their own column colour so membership is scannable. */
+                    if (stacked) {
+                        R = (rgb[0] * 3 + 6) / 7;
+                        Gn = (rgb[1] * 3 + 6) / 7;
+                        B = (rgb[2] * 3 + 6) / 7;
+                    } else R = Gn = B = 2;
                 } else if (used) {
-                    int k = muted_now ? 2 : 4;
-                    bool microtimed = false;
-                    for (int s = 0; s < rt_tlen(CURPAT, rt); s++) {
-                        step_t mv;
-                        if (steps_read(CURPAT, rt, s, &mv) && step_offset(&mv)) { microtimed = true; break; }
+                    if (muted_now) R = Gn = B = 2; /* muted but populated: dim grey */
+                    else {
+                        int k = (playing || ext_playing) ? (blink ? 7 : 2) : 7;
+                        R = (rgb[0] * k + 6) / 7;
+                        Gn = (rgb[1] * k + 6) / 7;
+                        B = (rgb[2] * k + 6) / 7;
                     }
-                    if (microtimed) k = blink ? 7 : 1;
-                    if ((pend_flip[CURPAT] >> rt & 1u) && blink) k = 1;
-                    R = rgb[0] ? ((rgb[0] * k + 6) / 7 < 1 ? 1 : (rgb[0] * k + 6) / 7) : 0;
-                    Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
-                    B = rgb[2] ? ((rgb[2] * k + 6) / 7 < 1 ? 1 : (rgb[2] * k + 6) / 7) : 0;
                 }
                 if (armed_track == rt) R = Gn = B = 7;
             } else if (p >= 0) {
@@ -3347,7 +3348,11 @@ static uint64_t mutes_next(void)
 static void mute_all(bool on)
 {
     uint64_t now = mutes_next(), sv = solo_next();
-    if (snap_kind == (on ? 1 : 2) && now == (on ? ((UINT64_C(1) << RT_TRACKS) - 1u) : 0u) && !sv) {
+    const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;
+    /* Either side button reverses the last bulk action when its uniform
+       result is still intact: MUTE ALL then CLEAR restores the prior state,
+       and CLEAR then MUTE ALL does the same in the other direction. */
+    if (snap_kind && !sv && ((snap_kind == 1 && now == all) || (snap_kind == 2 && now == 0))) {
         for (int rt = 0; rt < RT_TRACKS; rt++) rt_mute_set(rt, (mute_snap >> rt) & 1u);
         solo_to(solo_snap);
         snap_kind = 0; status_brief("mutes back"); return;
