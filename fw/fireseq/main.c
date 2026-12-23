@@ -3290,6 +3290,8 @@ static void mute_trigger_rt(int rt)
     dirty = true;
 }
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
+static uint64_t solo_next(void);
+static void solo_to(uint64_t v);
 static void step_row_mute_or_solo(int rt, bool solo)
 {
     int legacy = rt_legacy_engine_track(rt);
