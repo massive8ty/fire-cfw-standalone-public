@@ -68,7 +68,7 @@ typedef struct {
     uint8_t vel;                                    /* v0.40: 0 = the level's velocity, else 1-127 */
     int8_t ch4;                                     /* v0.43: the chord's 4th note, semitones from the note, 0 = none */
     uint8_t off;                                    /* v0.49: start magnitude in 1/128 step (STEP_EARLY reverses the sign) */
-    uint16_t held;                                  /* v0.49 melodic: how long it sounds, 1/128 step (0 = the gate) */
+    uint16_t held;                                  /* explicit gate length: drum whole steps or melodic note duration, 1/128 step */
 } step_t;
 
 extern uint8_t steps_len[ST_PATTERNS][ST_TRACKS];   /* 1-128, 0 = 16 */
