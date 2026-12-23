@@ -30,7 +30,7 @@ jobs:
           cd "$HOME/fire_fw/deps/tinyusb"
           # Restore the previously selected TinyUSB compatibility baseline used in the USB-enumeration diagnostic.
           # Keep this exact revision pinned; do not build against the moving upstream main branch.
-          git checkout --detach 9beae8daa59b67bcf401eea3310c21827cf2105d
+          git checkout --detach 6e988d03a7dd2a216c980cd31628872897ab91fd
           git submodule update --init --recursive
           python3 tools/get_deps.py stm32f4
 
