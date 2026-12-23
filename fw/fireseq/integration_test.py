@@ -151,6 +151,15 @@ check("static void mute_snapshot_save(void)" in MAIN
       and "if (row == 0) mute_snapshot_recall();" in MAIN
       and "else if (row == 1) mute_snapshot_save();" in MAIN,
       "MUTE snapshots are pattern-local and recall mute targets through the selected quantisation scheduler")
+check('const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};' in MAIN
+      and 'if (row == 0) mute_snapshot_recall();' in MAIN
+      and 'else if (row == 1) mute_snapshot_save();' in MAIN,
+      "MUTE screen labels match the snapshot recall and save side buttons")
+check('if (mode == MODE_MUTE && fire_held(IN_ALT) && !fire_held(IN_SHIFT)) {' in MAIN
+      and 'draw_fill(80, 0, 127, 8, 0);' in MAIN
+      and 'draw_text(90, 0, bank, 1);' in MAIN
+      and "bank[5] = (char)('A' + (mute_pat_page & 3));" in MAIN,
+      "MUTE ALT bank name replaces BPM in the OLED top-right header")
 check("uint32_t project_magic;\n    /* MUTE snapshot: appended after the existing project signature" in MAIN,
       "MUTE snapshot fields are appended without shifting existing persistent global fields")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
