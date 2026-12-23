@@ -134,10 +134,13 @@ check("static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)" in
 check("static void mute_snapshot_save(void)" in MAIN
       and "static void mute_snapshot_recall(void)" in MAIN
       and "G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];" in MAIN
-      and "G.mute_snapshot_fad_val" in MAIN and "fader_send(f);" in MAIN
+      and "G.mute_snapshot_fad_val[p]" in MAIN and "G.mute_snapshot_fad_n[p]" in MAIN
+      and "G.mute_snapshot_valid |= UINT32_C(1) << p;" in MAIN
+      and "pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];" in MAIN
+      and "fader_send(f);" in MAIN
       and "if (row == 0) mute_snapshot_recall();" in MAIN
       and "else if (row == 1) mute_snapshot_save();" in MAIN,
-      "MUTE side button 1 recalls mute + CC FADERS snapshot; button 2 saves it")
+      "MUTE snapshots are pattern-local and recall mute targets through the selected quantisation scheduler")
 check("uint32_t project_magic;\n    /* MUTE snapshot: appended after the existing project signature" in MAIN,
       "MUTE snapshot fields are appended without shifting existing persistent global fields")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
