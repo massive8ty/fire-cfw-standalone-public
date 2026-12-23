@@ -645,13 +645,24 @@ static inline bool mute_bit(int t)                   /* saved mute bits use T1-T
 }
 static inline bool muted(int t) { return solo_v ? !((solo_v | mom_v) >> t & 1) : mute_bit(t); }   /* what plays: a solo wins */
 static inline int rt_legacy_engine_track(int rt) { return steps_legacy_track_source(3, rt); }
+static bool mute_due_for_pattern(int timing, uint32_t g, int pattern)
+{
+    if (timing == MT_PATTERN) {
+        int steps = PAGE;
+        for (int rt = 0; rt < RT_TRACKS; rt++)
+            if (steps_track_used(pattern, rt) && rt_tlen(pattern, rt) > steps) steps = rt_tlen(pattern, rt);
+        int period = ((steps + PAGE - 1) / PAGE) * PAGE;
+        return g % (uint32_t)period == 0;
+    }
+    return mute_due(timing, g);
+}
 static inline bool rt_muted_at(int rt, int pattern, uint32_t g, bool use_pending)
 {
     uint64_t solo = use_pending && pend_solo_set ? pend_solo : solo_v;
     int legacy = rt_legacy_engine_track(rt);
     if (solo) return legacy < 0 || !((solo | mom_v) & (UINT64_C(1) << legacy));
     bool m = ((G.pat_mute[pattern] >> rt) & 1u) != 0;
-    return use_pending && mute_due(G.mute_timing % MT_N, g)
+    return use_pending && mute_due_for_pattern(G.mute_timing % MT_N, g, pattern)
         ? m ^ (((pend_flip[pattern] >> rt) & 1u) != 0) : m;
 }
 static inline void toggle_mute(int t)
@@ -1870,7 +1881,7 @@ static void rt_track_length_step(int rt, int dir)
 
 static void paint_mute(void)
 {
-    bool blink = (ms_ticks / 200) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
+    bool blink = (ms_ticks / 400) & 1, alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0;
@@ -1882,16 +1893,20 @@ static void paint_mute(void)
                 bool used = steps_track_used(CURPAT, rt);
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
-                if (alt) {
-                    /* STACK view: neutral grey for every track; STACK members
+                bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;
+                if (used && queued) {
+                    /* A quantised mute/unmute is white until it actually lands. */
+                    R = Gn = B = blink ? 7 : 0;
+                } else if (alt) {
+                    /* STACK view only illuminates populated tracks. STACK members
                        take their own column colour so membership is scannable. */
-                    if (stacked) {
+                    if (used && stacked) {
                         R = (rgb[0] * 3 + 6) / 7;
                         Gn = (rgb[1] * 3 + 6) / 7;
                         B = (rgb[2] * 3 + 6) / 7;
-                    } else R = Gn = B = 2;
+                    } else if (used) R = Gn = B = 1;
                 } else if (used) {
-                    if (muted_now) R = Gn = B = 2; /* muted but populated: dim grey */
+                    if (muted_now) R = Gn = B = 1; /* muted but populated: very dim grey */
                     else {
                         int k = (playing || ext_playing) ? (blink ? 7 : 2) : 7;
                         R = (rgb[0] * k + 6) / 7;
@@ -1913,7 +1928,8 @@ static void paint_mute(void)
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], r != 2 ? 2 : 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
     led_set(LED_ROWSIDE_G[0], 7);
     led_set(LED_ROWSIDE_R[1], 7);
-    led_set(LED_ROWSIDE_G[3], tm == MT_BEAT ? 7 : 0); led_set(LED_ROWSIDE_R[3], tm == MT_BAR ? 7 : 0);
+    led_set(LED_ROWSIDE_G[3], tm == MT_BEAT || tm == MT_PATTERN ? 7 : 0);
+    led_set(LED_ROWSIDE_R[3], tm == MT_BAR || tm == MT_PATTERN ? 7 : 0);
 }
 static const uint8_t MR_GREY[3] = {3, 3, 3};       /* UNIVERSAL's grey (was the MPC remote's, removed in v0.40) */
 
@@ -2070,7 +2086,7 @@ static void __attribute__((noinline)) paint(void)
                         }
                     }
                     if (gate_tail) {
-                        R = rgb[0] ? 2 : 0; Gn = rgb[1] ? 2 : 0; B = rgb[2] ? 2 : 0;
+                        R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;
                     } else if (is_head) {
                         R = Gn = B = 2;
                     } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
@@ -3345,7 +3361,7 @@ static void mute_apply(uint32_t g)
 {
     bool any_mutes = false;
     for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) { any_mutes = true; break; }
-    if (!(any_mutes || pend_solo_set) || !mute_due(G.mute_timing % MT_N, g)) return;
+    if (!(any_mutes || pend_solo_set) || !mute_due_for_pattern(G.mute_timing % MT_N, g, CURPAT)) return;
     if (any_mutes) {
         for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) {
             G.pat_mute[p] ^= pend_flip[p];
@@ -4087,8 +4103,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* v0.43 row 1 = clear, row 2 = mute all (each again = back), row 4 = timing */
             if (!down) continue;
-            if (row == 0) mute_all(false);         /* v0.43: CLEAR (unmute + unsolo), again = back */
-            else if (row == 1) mute_all(true);     /* MUTE ALL, again = back */
+            if (row == 0) mute_all(false);
+            else if (row == 1) mute_all(true);
             else if (row == 3) { G.mute_timing = (uint8_t)((G.mute_timing + 1) % MT_N); touched_global(); }
             dirty = true;
             continue;
