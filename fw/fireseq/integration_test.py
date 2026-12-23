@@ -62,9 +62,10 @@ check("uint8_t notes[RT_DRUM_TRACKS] = {0};" in MAIN
       "BROWSER Note Map includes all 32 drum tracks")
 check("for (int rt = 0; rt < RT_TRACKS; rt++) steps_len[p][rt] = 0;" in MAIN,
       "deleting a pattern clears lengths for all 56 tracks")
-check("led_set(LED_GRID_L, mute_pat_page > 0 ? 5 : 0);" in MAIN
-      and "led_set(LED_GRID_R, mute_pat_page < 3 ? 5 : 0);" in MAIN,
-      "MUTE GRID indicators follow the four actual pattern pages")
+check("bool bank_layer = fire_held(IN_ALT) && !fire_held(IN_SHIFT);" in MAIN
+      and "bank_layer ? (mute_pat_page > 0 ? 5 : 0) : (play_start_page > 0 ? 5 : 0)" in MAIN
+      and "bank_layer ? (mute_pat_page < 3 ? 5 : 0) : (play_start_page < last_bar ? 5 : 0)" in MAIN,
+      "MUTE GRID indicators follow pattern banks with ALT and playback bars otherwise")
 check("for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u))" in MAIN
       and "mute56_trigger_mask(rt, current, stack)" in MAIN,
       "MUTE stack and trigger masks cover the complete 56-track range")
