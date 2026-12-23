@@ -47,7 +47,7 @@
 #define ST_MAXSTEPS 128
 #define ST_POOL 24576u                              /* bytes shared by all patterns' lit steps + used tracks' maps (v0.39s; was 20480 + a 16 KB map array) */
 #define ST_MAPB 16u                                 /* a used block's map (128 bits) at its front */
-#define ST_DRUM_SIZE 7u                             /* v0.40: + velocity (was 3); v0.49: + start (was 4) */
+#define ST_DRUM_SIZE 7u                             /* v0.40: + velocity (was 3); v0.49: + start + held gate length (was 4) */
 #define ST_MEL_SIZE 11u                             /* v0.40: + velocity (was 6); v0.43: + the chord's 4th note (was 7); v0.49: + start, held (was 8) */
 #define ST_HELD_MAX 16384u                          /* v0.49: 128 steps, in 1/128 step */
 #define ST_REC_HDR (4 + ST_TRACKS + ST_TRACKS * 16) /* v4: 952-byte head + lengths + maps */
