@@ -3385,7 +3385,7 @@ static void mute_snapshot_recall(void)
     solo_v = 0; mom_v = 0;
 
     /* CC FADERS are global controls, but each pattern recalls its own saved positions. */
-    int n = G.fad_n < G.mute_snapshot_pattern_fad_n[p] ? G.fad_n : G.mute_snapshot_fad_n[p];
+    int n = G.fad_n < G.mute_snapshot_pattern_fad_n[p] ? G.fad_n : G.mute_snapshot_pattern_fad_n[p];
     if (n > MAXFADERS) n = MAXFADERS;
     for (int f = 0; f < n; f++) {
         G.fad_val[f] = G.mute_snapshot_pattern_fad_val[p][f];
