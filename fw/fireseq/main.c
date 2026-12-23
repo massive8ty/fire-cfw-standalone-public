@@ -436,12 +436,12 @@ typedef struct {
     uint8_t rt_m_chan[16];                           /* M41-M56: MIDI channel, 0 = track default */
     uint8_t rt_m_lock_cc[16];                        /* M41-M56: step-lock CC, 0 = none */
     uint8_t rt_m_lvl[16];
-    /* MUTE snapshot: all pattern mute masks + saved FADERS CC levels. */
+    uint32_t project_magic;
+    /* MUTE snapshot: appended after the existing project signature to preserve prior field offsets. */
     uint8_t mute_snapshot_valid;
     uint64_t mute_snapshot_pat[32];
     uint8_t mute_snapshot_fad_n;
     uint8_t mute_snapshot_fad_val[32];
-    uint32_t project_magic;
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
