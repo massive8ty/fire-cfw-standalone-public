@@ -3374,7 +3374,8 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
-    pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];
+    if (mutes_wait()) pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];
+    else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; }
     pend_solo_set = false; pend_solo = 0;
     solo_v = 0; mom_v = 0;
 
