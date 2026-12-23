@@ -106,5 +106,18 @@ check("eq 98304" in MAKEFILE and "EndOfFlashToken" in MAKEFILE and "fireseq-firm
 check("store2_test" in RUNNER and "integration_test.py" in RUNNER and "daw_test" not in RUNNER and "paint_test" not in RUNNER,
       "local host runner matches the modules that remain in this fork")
 
+# Hardware feedback fixes: long-hold step editing, collision-safe movement, lane display and MUTE parity.
+check("ctl_held_long(hold.e[hold.n - 1].at, ms_ticks)" in MAIN
+      and "bool step_held = held_t >= 0 && hold.n" in MAIN,
+      "STEP parameter editing and its LCD menu require the 400 ms long press")
+check("Occupied cells are" in MAIN and "while (to >= 0 && to < len && steps_read(CURPAT, t, to, &occupied)) to += dir;" in MAIN,
+      "SELECT moves the original held step past occupied cells without swapping step identities")
+check("mute56_trigger_mask(rt, current, stack)" in MAIN
+      and "step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT))" in MAIN,
+      "STEP row mute/solo reuses MUTE's STACK-aware exclusivity rules")
+check("bool microtimed = false;" in MAIN and "step_offset(&mv)" in MAIN and "if (microtimed) k = blink ? 7 : 1;" in MAIN,
+      "MUTE track pads blink when the track contains microtimed steps")
+check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
+      "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
