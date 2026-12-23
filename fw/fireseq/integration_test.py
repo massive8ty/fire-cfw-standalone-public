@@ -120,9 +120,13 @@ check("bool microtimed = false;" not in MAIN and "if (muted_now) R = Gn = B = 2;
       "MUTE pads show muted populated tracks in grey and pulse unmuted tracks during playback")
 check("if (stacked)" in MAIN and "else R = Gn = B = 2;" in MAIN,
       "STACK view uses dim grey for non-members and column colours for STACK members")
-check("if (snap_kind && !sv && ((snap_kind == 1 && now == all) || (snap_kind == 2 && now == 0)))" in MAIN
-      and "solo_to(solo_snap);" in MAIN,
-      "CLEAR and MUTE ALL restore the prior mute and solo state when the bulk state is unchanged")
+check("static uint64_t mute_snap" not in MAIN and "static int snap_kind" not in MAIN
+      and "static void mute_all(bool on)" in MAIN and "solo_to(0);" in MAIN,
+      "MUTE CLEAR and MUTE ALL are direct single-press actions with no back/restore gesture")
+check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
+      and "mute_copy_track_src = -1;" in MAIN and "if (copy_track_runtime(CURPAT, src, CURPAT, t))" in MAIN
+      and "src_legacy >= 0 && dst_legacy >= 0" not in MAIN,
+      "track-copy latches are consumed before copying and all 56 native tracks can be destinations")
 check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 print(f"integration_test: {passed} passed, {failed} failed")
