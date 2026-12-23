@@ -79,8 +79,10 @@ check("if (steps_read(srcp, src, s, &v) && v.note)" in MAIN and "rt_set_track_no
 check("undo_track_note_before_copy(dst);" in MAIN and "rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);" in MAIN,
       "M-to-T copy undo and redo restore the destination drum-note assignment")
 check("mute_copy_track_src_pat = CURPAT;" in MAIN and "mute_copy_track_dst_pat = p;" in MAIN
-      and "copy_track_runtime(mute_copy_track_src_pat, src, dstp, t)" in MAIN,
-      "cross-pattern copy latches source and destination patterns until the destination track is pressed")
+      and "int src = mute_copy_track_src, srcp = mute_copy_track_src_pat, dstp = mute_copy_track_dst_pat;" in MAIN
+      and "if (copy_track_runtime(srcp, src, dstp, t))" in MAIN
+      and "mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN,
+      "cross-pattern copy latches its source/destination and consumes the gesture before copying")
 
 # Removed modules and obsolete roller surface.
 src_line = MAKEFILE[MAKEFILE.find("SRC :="):MAKEFILE.find("ASM :=")]
