@@ -2774,7 +2774,7 @@ static void __attribute__((noinline)) render(void)
         static char cl[20];                         /* v0.41: the chain, or how to make one */
         if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
         else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
-        const char *L[4] = {"1 clear (+ back)", "2 mute all (+ back)", cl, tl};   /* v0.43 */
+        const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};
         if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
             L[0] = "STACK mode";
             L[1] = "ALT+track: stack on/off";
