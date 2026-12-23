@@ -84,7 +84,7 @@ static uint32_t build_record(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 {
     uint32_t o = 0;
     if (fmt != 3 && fmt != 4) nt = ST_TRACKS_V2;
-    if (fmt != 1) { alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = fmt == 3 ? (uint8_t)nt : 0; o = 4; }
+    if (fmt != 1) { alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = (fmt == 3 || fmt == 4) ? (uint8_t)nt : 0; o = 4; }
     for (int t = 0; t < nt; t++) {
         int dst = steps_legacy_track_target(fmt, t);
         alt[o++] = dst >= 0 ? refl[p][dst] : 0;
