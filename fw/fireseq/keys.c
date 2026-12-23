@@ -163,6 +163,7 @@ int mute_due(int timing, uint32_t g)
 {
     if (timing == MT_BEAT) return g % 4 == 0;
     if (timing == MT_BAR) return g % 16 == 0;
+    if (timing == MT_PATTERN) return 0; /* main.c supplies the active pattern's actual end boundary */
     return 1;
 }
 
