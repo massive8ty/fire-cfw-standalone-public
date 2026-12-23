@@ -42,7 +42,10 @@ void scr_header(const scr_head_t *h, bool step_held)
 static void cell(int x, int y, int lv, int beat, int muted)
 {
     if (lv == 0) {
-        if (beat) draw_fill(x + 2, y + 3, x + 3, y + 4, 1); else draw_pixel(x + 2, y + 3, 1);
+        /* Empty in-range steps are dashes; filled steps replace their dash.
+           Beat positions retain a slightly stronger marker. */
+        if (beat) draw_hline(x + 1, x + 4, y + 3, 1);
+        else draw_hline(x + 2, x + 4, y + 3, 1);
     } else if (muted) {                                         /* a muted track's steps are outlines */
         if (lv == 1) draw_rect(x + 1, y + 2, x + 3, y + 4);
         else if (lv == 2) draw_rect(x, y + 1, x + 4, y + 5);
