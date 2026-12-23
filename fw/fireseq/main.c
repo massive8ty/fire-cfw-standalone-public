@@ -1887,6 +1887,12 @@ static void paint_mute(void)
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
                 } else if (used) {
                     int k = muted_now ? 2 : 4;
+                    bool microtimed = false;
+                    for (int s = 0; s < rt_tlen(CURPAT, rt); s++) {
+                        step_t mv;
+                        if (steps_read(CURPAT, rt, s, &mv) && step_offset(&mv)) { microtimed = true; break; }
+                    }
+                    if (microtimed) k = blink ? 7 : 1;
                     if ((pend_flip[CURPAT] >> rt & 1u) && blink) k = 1;
                     R = rgb[0] ? ((rgb[0] * k + 6) / 7 < 1 ? 1 : (rgb[0] * k + 6) / 7) : 0;
                     Gn = rgb[1] ? ((rgb[1] * k + 6) / 7 < 1 ? 1 : (rgb[1] * k + 6) / 7) : 0;
@@ -2593,7 +2599,7 @@ static void __attribute__((noinline)) render(void)
         if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
         if (G.song_on) cat(o, " nosong");
     }
-    bool step_held = held_t >= 0 && held_row < 0 && (steps_get(CURPAT, held_t, held_s) & 3);
+    bool step_held = held_t >= 0 && hold.n && held_row < 0 && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && (steps_get(CURPAT, held_t, held_s) & 3);
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
@@ -2894,7 +2900,7 @@ static void __attribute__((noinline)) render(void)
             int t = step_view_track(r), len = step_view_len(CURPAT, t);
             strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
             mu[r] = step_view_muted(t);
-            for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st < len && steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 255; }
+            for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st >= len ? 255 : steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 0; }
             int hs = step_view_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
         }
@@ -3270,9 +3276,8 @@ static void rt_mute_flip(int rt)
 
 /* Apply a MUTE-pad trigger as one pattern-local transaction. Quantised
  * exclusive changes are queued as a single bitmask and land together. */
-static void mute_trigger(int t)
+static void mute_trigger_rt(int rt)
 {
-    int rt = engine_step_track(t);
     if (rt < 0 || rt >= RT_TRACKS) return;
     uint64_t stack = 0;
     for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u)) stack |= UINT64_C(1) << u;
@@ -3283,6 +3288,17 @@ static void mute_trigger(int t)
     if (mutes_wait()) pend_flip[CURPAT] ^= change;
     else { G.pat_mute[CURPAT] = target; touched_global(); }
     dirty = true;
+}
+static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
+static void step_row_mute_or_solo(int rt, bool solo)
+{
+    int legacy = rt_legacy_engine_track(rt);
+    if (legacy < 0 || legacy >= TRACKS) return;
+    uint64_t bit = UINT64_C(1) << legacy;
+    if (solo) {
+        uint64_t current = solo_next();
+        solo_to(!current ? bit : (current & bit) ? 0 : current | bit);
+    } else mute_trigger_rt(rt);
 }
 static uint64_t solo_next(void) { return pend_solo_set ? pend_solo : solo_v; }
 static void solo_to(uint64_t v)
@@ -3515,17 +3531,18 @@ static void step_move_held(int d)
 {
     if (!d || !hold.n || rt_track_is_melodic(held_t)) return;
     int i = hold.n - 1, t = hold.e[i].t, from = hold.e[i].s;
-    int to = from + d, len = rt_tlen(CURPAT, t);
+    int len = rt_tlen(CURPAT, t), to = from + d, dir = d > 0 ? 1 : -1;
     if (to < 0 || to >= len) { status_brief("step edge"); return; }
-    step_t sv, dst, empty = {0};
-    bool dst_lit = steps_read(CURPAT, t, to, &dst);
+    step_t sv, occupied;
     if (!steps_read(CURPAT, t, from, &sv)) return;
+    /* Keep the originally held step as the edit target. Occupied cells are
+       obstacles: skip over them to the next free cell, never swap identities. */
+    while (to >= 0 && to < len && steps_read(CURPAT, t, to, &occupied)) to += dir;
+    if (to < 0 || to >= len) { status_brief("step edge"); return; }
     undo_begin(CURPAT, false);
-    /* Swap complete records so the held step can move through occupied cells. */
-    if (!steps_write(CURPAT, t, from, dst_lit ? &dst : &empty)) { pool_full(); return; }
-    if (!steps_write(CURPAT, t, to, &sv)) {
-        steps_write(CURPAT, t, from, &sv);
-        if (dst_lit) steps_write(CURPAT, t, to, &dst);
+    if (!steps_write(CURPAT, t, to, &sv)) { pool_full(); return; }
+    if (!steps_set(CURPAT, t, from, 0, 0)) {
+        steps_set(CURPAT, t, to, 0, 0);
         pool_full(); return;
     }
     hold.e[i].s = (uint8_t)to;
@@ -4097,11 +4114,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (down) {
                 int m = ctl_row_press(&held_row, &turned, &row_consumed, row);
                 held_row_turned = turned; held_row_ms = ms_ticks;
-                if (m >= 0) { int rt = row_trk[m]; if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << rt)); else rt_mute_flip(rt); }   /* a row another one landed on: its tap counts now */
+                if (m >= 0) { int rt = row_trk[m]; if (mode == MODE_STEP) step_row_mute_or_solo(rt, fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << rt)); else rt_mute_flip(rt); }   /* a row another one landed on: its tap counts now */
                 row_knob4 = ROW_IDLE; row_delta = 0;
                 held_row_t = mode == MODE_STEP ? step_view_track(row) : vtrack(view_top + row); row_trk[row] = held_row_t;
             } else if (ctl_row_release(&held_row, &turned, &row_consumed, row)) {   /* a tap: mute; v0.40 SHIFT + tap = solo */
-                if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else if (mode == MODE_STEP) rt_mute_flip(row_trk[row]); else mute_flip(row_trk[row]);
+                if (mode == MODE_STEP) step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else mute_flip(row_trk[row]);
             }
             dirty = true;
             continue;
@@ -4284,7 +4301,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             int b = BPM + d * (fire_held(IN_ALT) ? 10 : 1);
             BPM = (uint16_t)(b < 40 ? 40 : b > 300 ? 300 : b);
             touched_global(); pop_kind = 1; pop_ms = ms_ticks;
-        } else if (mode == MODE_STEP && hold.n && held_row < 0 && !picker_on()) {
+        } else if (mode == MODE_STEP && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0 && !picker_on()) {
             if (rt_track_is_melodic(held_t)) step_vel_turn(d * (fire_held(IN_ALT) ? 10 : 1));  /* M1-M8 retain SELECT = velocity */
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
         } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
@@ -4391,7 +4408,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uni_last_knob = slot; dirty = true;
             continue;
         }
-        if (held_t >= 0 && held_row < 0) {          /* holding steps: T tracks and melodic tracks have separate layouts */
+        if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { /* long-held step: per-step knob editing */
             if (rt_track_is_melodic(held_t) && knob_page == 0 && k == 3 && fire_held(IN_SHIFT)) v *= 8;
             int got = 0;
             for (int i = 0; i < hold.n; i++) {
