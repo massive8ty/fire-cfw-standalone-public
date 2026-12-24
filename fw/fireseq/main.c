@@ -3480,8 +3480,9 @@ static void mute_trigger_rt(int rt)
                    the newly selected destination flashes white until launch. */
                 mute_blink_mask[CURPAT] |= newly_muted;
                 mute_white_mask[CURPAT] |= newly_unmuted;
-            } else if (!(current & bit) && (target & bit)) {
-                /* A normal direct mute request flashes the pressed pad white. */
+            } else if ((current & bit) != (target & bit)) {
+                /* A directly queued mute OR unmute flashes the pressed pad white
+                   until the selected quantisation boundary applies the change. */
                 mute_white_mask[CURPAT] |= bit;
             }
         }

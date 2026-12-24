@@ -137,6 +137,8 @@ check("static uint64_t mute_blink_mask[PATTERNS];" in MAIN
       and "else if (used && queued_colour_blink)" in MAIN
       and "uint64_t newly_muted = change & target;" in MAIN
       and "uint64_t newly_unmuted = change & ~target;" in MAIN
+      and "else if ((current & bit) != (target & bit))" in MAIN
+      and "A directly queued mute OR unmute flashes the pressed pad white" in MAIN
       and "mute_white_mask[p] = 0;" in MAIN
       and "mute_blink_mask[p] = 0; mute_white_mask[p] = 0;" in MAIN,
       "exclusive switches blink the old pad in column colour and destination white; direct queued mutes blink white")
