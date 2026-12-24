@@ -357,7 +357,7 @@ typedef struct {
     /* v0.13: faders (appended: an older save reads fad_init 0 -> the default 16 are set up) */
     uint8_t fad_init;                               /* 1 = the list below has been set up */
     uint8_t fad_n;                                  /* how many faders, 0-32 */
-    uint8_t fad_cc[32], fad_ch[32], fad_col[32], fad_val[32];   /* CC 0-127, channel 1-16, colour 0-15, value 0-127 */
+    uint8_t fad_cc[32], fad_ch[32], fad_col[32], fad_val[32];   /* legacy slots 0-31; keep offsets stable */
     /* v0.15: lights + menu (taken from the reserved bytes: an older save reads lt_init 0 -> defaults) */
     uint8_t lt_init;                                /* 1 = the lights settings below have been set up */
     uint8_t lt_mode;                                /* (unused since v0.31r: the shows are gone; kept so the save layout never moves) */
@@ -446,7 +446,10 @@ typedef struct {
     /* New per-pattern snapshot data, appended to preserve every earlier flash offset. */
     uint32_t mute_snapshot_pattern_valid;           /* bit p: pattern p has a saved snapshot */
     uint8_t mute_snapshot_pattern_fad_n[32];        /* configured CC FADERS count at capture */
-    uint8_t mute_snapshot_pattern_fad_val[32][32];  /* CC FADER values, independently per pattern */
+    uint8_t mute_snapshot_pattern_fad_val[32][32];  /* legacy snapshot values 0-31 */
+    /* v0.57: append-only CC fader expansion. These fields must remain after every v0.56 field. */
+    uint8_t fad_cc_ext[80], fad_ch_ext[80], fad_col_ext[80], fad_val_ext[80];
+    uint8_t mute_snapshot_pattern_fad_val_ext[32][80];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -457,6 +460,15 @@ _Static_assert(TRACKS <= ST_TRACKS && TRACKS_V28 == ST_TRACKS_V2
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
 _Static_assert(offsetof(global_t, pat_mute_init) > offsetof(global_t, midi_in_ch), "pat_mute_init must remain after the previous global settings");
 static global_t G;
+/* Logical 0..111 accessors keep the original 32-slot flash layout intact. */
+static inline uint8_t fad_cc_get(int i) { return i < 32 ? G.fad_cc[i] : G.fad_cc_ext[i - 32]; }
+static inline uint8_t fad_ch_get(int i) { return i < 32 ? G.fad_ch[i] : G.fad_ch_ext[i - 32]; }
+static inline uint8_t fad_col_get(int i) { return i < 32 ? G.fad_col[i] : G.fad_col_ext[i - 32]; }
+static inline uint8_t fad_val_get(int i) { return i < 32 ? G.fad_val[i] : G.fad_val_ext[i - 32]; }
+static inline void fad_cc_set(int i, uint8_t v) { if (i < 32) G.fad_cc[i] = v; else G.fad_cc_ext[i - 32] = v; }
+static inline void fad_ch_set(int i, uint8_t v) { if (i < 32) G.fad_ch[i] = v; else G.fad_ch_ext[i - 32] = v; }
+static inline void fad_col_set(int i, uint8_t v) { if (i < 32) G.fad_col[i] = v; else G.fad_col_ext[i - 32] = v; }
+static inline void fad_val_set(int i, uint8_t v) { if (i < 32) G.fad_val[i] = v; else G.fad_val_ext[i - 32] = v; }
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
    only that one settings save being skipped until the next change. */
@@ -868,7 +880,7 @@ static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
 static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
-#define MAXFADERS 32
+#define MAXFADERS 112
 static int fad_top;                                 /* first visible fader */
 static int perf_last = MODE_FADER, note_last = MODE_NOTE;   /* v0.49b: the view PERFORM / NOTE reopen (RAM) */
 static bool trkvol_last;                            /* v0.49b: STEP reopens the track faders if they were up */
@@ -878,10 +890,10 @@ static bool trkvol_last;                            /* v0.49b: STEP reopens the 
    row-button gestures (FADERS only) differ. */
 static ctl_daw_t daw;
 static int daw_top;                                  /* Pi-defined remote fader page scroll position */
-typedef struct { uint8_t *val; int n; int *top; bool daw; } fset_t;
+typedef struct { int n; int *top; bool daw; } fset_t;
 static fset_t fset(void)
 {
-    fset_t s = {G.fad_val, G.fad_n, &fad_top, false};
+    fset_t s = {G.fad_n, &fad_top, false};
     return s;
 }
 static bool fader_mode(void) { return mode == MODE_FADER; }
@@ -2001,8 +2013,8 @@ static void paint_faders(void)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0;
             if (f < s.n) {
-                const uint8_t *rgb = s.daw ? daw.rgb[f] : FAD_RGB[G.fad_col[f] & 15];
-                int pst = ctl_fader_pad(c, s.val[f]);           /* bright up to the level's tip pad, the tip dim, dark above */
+                const uint8_t *rgb = s.daw ? daw.rgb[f] : FAD_RGB[fad_col_get(f) & 15];
+                int pst = ctl_fader_pad(c, fad_val_get(f));           /* bright up to the level's tip pad, the tip dim, dark above */
                 if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
                 else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
             } else if (add && c == 0) R = Gn = B = 1;   /* "+": add a fader here */
@@ -2786,11 +2798,11 @@ static void __attribute__((noinline)) render(void)
         int f = held_row_t;
         o = cat(buf, "Fader "); cat_int(o, f + 1);
         draw_text(0, 28, buf, 1);
-        o = cat(buf, "1A CC "); cat_int(o, G.fad_cc[f]);
+        o = cat(buf, "1A CC "); cat_int(o, fad_cc_get(f));
         draw_text(0, 37, buf, 1);
-        o = cat(buf, "1B ch "); cat_int(o, G.fad_ch[f]);
+        o = cat(buf, "1B ch "); cat_int(o, fad_ch_get(f));
         draw_text(0, 46, buf, 1);
-        o = cat(buf, "1C "); cat(o, FAD_COL_NAME[G.fad_col[f] & 15]);
+        o = cat(buf, "1C "); cat(o, FAD_COL_NAME[fad_col_get(f) & 15]);
         draw_text(0, 55, buf, 1);
         draw_text(50, 28, "SH+row=del", 1);
     } else if (fader_mode()) {                      /* the 4 visible faders, as bars (the DAW page: the host's names) */
@@ -2970,7 +2982,7 @@ static void scroll_faders(int d)
     (void)ctl_fset_scroll(s.top, d, fad_max_top());
     dirty = true;
 }
-static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], G.fad_val[f]); }
+static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], fad_val_get(f)); }
 /* a new level from the Fire (tap / knob) for row f of the set on screen: FADERS sends its CC (the level rides along with
    the next save), the DAW page sends 1D to the host (RAM only). Nothing is sent when the level did not change. */
 /* v0.31f: a DAW row's 14-bit level from the Fire (tap / knob): stored, sent as 1D, never saved */
@@ -2993,7 +3005,10 @@ static void daw_knob(int k, int row, int v)
 static void fader_set(int f, int v)
 {
     fset_t s = fset();
-    if (!ctl_fset_set(s.val, f, v)) return;
+    if (f < 0 || f >= s.n) return;
+    int nv = v < 0 ? 0 : v > 127 ? 127 : v;
+    if (fad_val_get(f) == nv) return;
+    fad_val_set(f, (uint8_t)nv);
     fader_send(f); touched_global();
     dirty = true;
 }
@@ -3003,33 +3018,34 @@ static void fader_set(int f, int v)
    Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
-    uint32_t m = ctl_fader_follow(G.fad_val, G.fad_ch, G.fad_cc, G.fad_n, st, num, val);
+    uint32_t m = 0;
+    for (int i = 0; i < G.fad_n; i++) if (fad_ch_get(i) == (uint8_t)((st & 15) + 1) && fad_cc_get(i) == (num & 127) && fad_val_get(i) != (val & 127)) { fad_val_set(i, val & 127); if (i >= fad_top && i < fad_top + VIEW_ROWS) m |= 1u << (i - fad_top); }
     if (m && mode == MODE_FADER && (m >> fad_top & ((1u << VIEW_ROWS) - 1u))) dirty = true;
 }
 static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
 {
-    for (int i = 0; i < G.fad_n; i++) if (G.fad_ch[i] == ch && G.fad_cc[i] == cc) return i;
+    for (int i = 0; i < G.fad_n; i++) if (fad_ch_get(i) == ch && fad_cc_get(i) == cc) return i;
     if (!create || G.fad_n >= MAXFADERS) return -1;
     int i = G.fad_n++;
-    G.fad_ch[i] = (uint8_t)ch; G.fad_cc[i] = (uint8_t)cc;
-    G.fad_col[i] = (uint8_t)(i % 16); G.fad_val[i] = (uint8_t)fallback;
+    fad_ch_set(i, (uint8_t)ch); fad_cc_set(i, (uint8_t)cc);
+    fad_col_set(i, (uint8_t)(i % 16)); fad_val_set(i, (uint8_t)fallback);
     edited_global(); return i;
 }
 static void fader_add(void)                         /* a new fader at the end: next channel, CC 7, next colour */
 {
     if (G.fad_n >= MAXFADERS) return;
     int f = G.fad_n, prev = f ? f - 1 : -1;
-    G.fad_cc[f] = 7;
-    G.fad_ch[f] = (uint8_t)(prev >= 0 ? G.fad_ch[prev] % 16 + 1 : 1);
-    G.fad_col[f] = (uint8_t)(prev >= 0 ? (G.fad_col[prev] + 1) % 16 : 0);
-    G.fad_val[f] = 100;
+    fad_cc_set(f, 7);
+    fad_ch_set(f, (uint8_t)(prev >= 0 ? fad_ch_get(prev) % 16 + 1 : 1));
+    fad_col_set(f, (uint8_t)(prev >= 0 ? (fad_col_get(prev) + 1) % 16 : 0));
+    fad_val_set(f, 100);
     G.fad_n++;
     edited_global();
 }
 static void fader_remove(int f)                     /* the faders below move up */
 {
     if (f < 0 || f >= G.fad_n) return;
-    for (int i = f; i < G.fad_n - 1; i++) { G.fad_cc[i] = G.fad_cc[i + 1]; G.fad_ch[i] = G.fad_ch[i + 1]; G.fad_col[i] = G.fad_col[i + 1]; G.fad_val[i] = G.fad_val[i + 1]; }
+    for (int i = f; i < G.fad_n - 1; i++) { fad_cc_set(i, fad_cc_get(i + 1)); fad_ch_set(i, fad_ch_get(i + 1)); fad_col_set(i, fad_col_get(i + 1)); fad_val_set(i, fad_val_get(i + 1)); }
     G.fad_n--;
     scroll_faders(0);
     edited_global();
@@ -3389,7 +3405,7 @@ static void mute_snapshot_save(void)
     int p = CURPAT;
     G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];
     G.mute_snapshot_pattern_fad_n[p] = G.fad_n;
-    memcpy(G.mute_snapshot_pattern_fad_val[p], G.fad_val, sizeof G.fad_val);
+    for (int f = 0; f < G.fad_n; f++) { if (f < 32) G.mute_snapshot_pattern_fad_val[p][f] = fad_val_get(f); else G.mute_snapshot_pattern_fad_val_ext[p][f - 32] = fad_val_get(f); }
     G.mute_snapshot_pattern_valid |= UINT32_C(1) << p;
     touched_global();
     status_brief("snapshot saved");
@@ -3411,7 +3427,7 @@ static void mute_snapshot_recall(void)
     int n = G.fad_n < G.mute_snapshot_pattern_fad_n[p] ? G.fad_n : G.mute_snapshot_pattern_fad_n[p];
     if (n > MAXFADERS) n = MAXFADERS;
     for (int f = 0; f < n; f++) {
-        G.fad_val[f] = G.mute_snapshot_pattern_fad_val[p][f];
+        fad_val_set(f, f < 32 ? G.mute_snapshot_pattern_fad_val[p][f] : G.mute_snapshot_pattern_fad_val_ext[p][f - 32]);
         fader_send(f);
     }
     touched_global();
@@ -4433,13 +4449,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int f = held_row_t;
                 if (f >= G.fad_n || k == 3) continue;
                 held_row_turned = true;
-                if (k == 0) { int c = G.fad_cc[f] + v; G.fad_cc[f] = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c); }
-                else if (k == 1) { int c = G.fad_ch[f] + v; G.fad_ch[f] = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); }
-                else { int c = G.fad_col[f] + v; G.fad_col[f] = (uint8_t)(c < 0 ? 0 : c > 15 ? 15 : c); }
+                if (k == 0) { int c = fad_cc_get(f) + v; fad_cc_set(f, (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c)); }
+                else if (k == 1) { int c = fad_ch_get(f) + v; fad_ch_set(f, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c)); }
+                else { int c = fad_col_get(f) + v; fad_col_set(f, (uint8_t)(c < 0 ? 0 : c > 15 ? 15 : c)); }
                 dirty = true; edited_global();
             } else if (*s.top + k < s.n) {          /* knob k = row k's fader, fine */
                 if (s.daw) daw_knob(k, *s.top + k, v);
-                else fader_set(*s.top + k, s.val[*s.top + k] + v);
+                else fader_set(*s.top + k, fad_val_get(*s.top + k) + v);
             }
             continue;
         }
@@ -4591,9 +4607,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (kc == KC_PATTERN) {
                 int slot = pattern_fader_slot((int)ch + 1, f, true, 64);
                 if (slot < 0) { cat(status_line, "FADERS full"); continue; }
-                x = (int)G.fad_val[slot] + v;
-                G.fad_val[slot] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
-                *kv = G.fad_val[slot]; edited_global();
+                x = (int)fad_val_get(slot) + v;
+                fad_val_set(slot, (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x));
+                *kv = fad_val_get(slot); edited_global();
             } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
@@ -5055,6 +5071,8 @@ static void faders_default(void)
     G.fad_init = 1; G.fad_n = 0;
     memset(G.fad_cc, 0, sizeof G.fad_cc); memset(G.fad_ch, 0, sizeof G.fad_ch);
     memset(G.fad_col, 0, sizeof G.fad_col); memset(G.fad_val, 0, sizeof G.fad_val);
+    memset(G.fad_cc_ext, 0, sizeof G.fad_cc_ext); memset(G.fad_ch_ext, 0, sizeof G.fad_ch_ext);
+    memset(G.fad_col_ext, 0, sizeof G.fad_col_ext); memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
 }
 
 static void set_defaults(void)
@@ -5114,8 +5132,8 @@ static void load_state(void)
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
         G.autosave_off &= 1;
         for (int i = 0; i < MAXFADERS; i++) {
-            if (G.fad_ch[i] < 1 || G.fad_ch[i] > 16) G.fad_ch[i] = 1;
-            G.fad_cc[i] &= 127; G.fad_col[i] &= 15; G.fad_val[i] &= 127;
+            if (fad_ch_get(i) < 1 || fad_ch_get(i) > 16) fad_ch_set(i, 1);
+            fad_cc_set(i, fad_cc_get(i) & 127); fad_col_set(i, fad_col_get(i) & 15); fad_val_set(i, fad_val_get(i) & 127);
         }
         return;
     }
