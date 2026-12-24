@@ -1537,6 +1537,7 @@ static int pat_bars(int p)
 }
 static void mute_apply(uint32_t g);
 static int pattern_for_step(uint32_t g);
+static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
 
 /* STACK tracks layer with other tracks; they are not choked on note-on. */
 /* Run the whole event at its sounding time, including locks and gate handover. */
@@ -2268,7 +2269,6 @@ static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_f
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
-static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
