@@ -82,6 +82,7 @@ bool steps_write(int p, int t, int s, const step_t *v);
 int steps_undo(void);                                /* pattern index, or -1 when unavailable/refused */
 int steps_redo(void);                                /* pattern index, or -1 when unavailable/refused */
 void steps_undo_clear(void);
+void steps_undo_truncate_redo(void);
 uint8_t steps_get(int p, int t, int s);             /* step byte, 0 = off */
 uint8_t steps_note(int p, int t, int s);            /* melodic step's note (0 = unset / off / drum track) */
 /* Set the step byte (and the note, melodic); a step that was off starts with everything else 0,

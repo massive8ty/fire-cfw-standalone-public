@@ -1,6 +1,10 @@
 #include <string.h>
 #include "steps.h"
 
+/* main.c supplies the shared undo ordering; host-only tests use weak no-op hooks. */
+__attribute__((weak)) void steps_undo_event_push(void) {}
+__attribute__((weak)) void steps_undo_event_clear(void) {}
+
 #define NBLK (ST_PATTERNS * ST_TRACKS)
 
 /* Preserve logical identities when upgrading the original 32-track layout to 56 tracks.
@@ -188,6 +192,7 @@ static void step_undo_push(int p, int t, int s, const step_t *before, const step
     step_undo[step_undo_count].after = *after;
     step_undo_count++;
     step_undo_pos = step_undo_count;
+    steps_undo_event_push();
 }
 static int step_undo_apply(bool redo)
 {
@@ -203,7 +208,15 @@ static int step_undo_apply(bool redo)
 }
 int steps_undo(void) { return step_undo_apply(false); }
 int steps_redo(void) { return step_undo_apply(true); }
-void steps_undo_clear(void) { step_undo_count = step_undo_pos = 0; }
+void steps_undo_clear(void)
+{
+    step_undo_count = step_undo_pos = 0;
+    steps_undo_event_clear();
+}
+void steps_undo_truncate_redo(void)
+{
+    if (step_undo_pos < step_undo_count) step_undo_count = step_undo_pos;
+}
 
 bool steps_write(int p, int t, int s, const step_t *v)
 {

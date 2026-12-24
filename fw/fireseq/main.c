@@ -2169,6 +2169,71 @@ static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_f
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
+
+/* STEP edits and live MUTE CC edits share a two-action chronological undo history. */
+enum { UNDO_EVENT_STEP = 1, UNDO_EVENT_CC = 2 };
+static uint8_t undo_event[2], undo_event_count, undo_event_pos;
+typedef struct {
+    uint8_t kc, bank, knob, channel, cc, old_knob, new_knob, old_fader, new_fader;
+    int8_t slot;
+} cc_undo_t;
+static cc_undo_t cc_undo[2];
+static uint8_t cc_undo_count, cc_undo_pos;
+static void undo_event_push(uint8_t type)
+{
+    if (undo_event_pos < undo_event_count) undo_event_count = undo_event_pos;
+    if (undo_event_count == 2) {
+        undo_event[0] = undo_event[1];
+        undo_event_count = undo_event_pos = 1;
+    }
+    undo_event[undo_event_count++] = type;
+    undo_event_pos = undo_event_count;
+}
+void steps_undo_event_push(void)
+{
+    if (cc_undo_pos < cc_undo_count) cc_undo_count = cc_undo_pos;
+    undo_event_push(UNDO_EVENT_STEP);
+}
+void steps_undo_event_clear(void)
+{
+    undo_event_count = undo_event_pos = 0;
+    cc_undo_count = cc_undo_pos = 0;
+}
+static void cc_undo_push(int kc, int bank, int knob, uint8_t channel, int cc, int slot,
+                         uint8_t old_knob, uint8_t new_knob, uint8_t old_fader, uint8_t new_fader)
+{
+    if (old_knob == new_knob && old_fader == new_fader) return;
+    steps_undo_truncate_redo();
+    if (cc_undo_pos < cc_undo_count) cc_undo_count = cc_undo_pos;
+    if (cc_undo_count == 2) {
+        cc_undo[0] = cc_undo[1];
+        cc_undo_count = cc_undo_pos = 1;
+    }
+    cc_undo[cc_undo_count++] = (cc_undo_t){
+        (uint8_t)kc, (uint8_t)bank, (uint8_t)knob, channel, (uint8_t)cc,
+        old_knob, new_knob, old_fader, new_fader, (int8_t)slot
+    };
+    cc_undo_pos = cc_undo_count;
+    undo_event_push(UNDO_EVENT_CC);
+}
+static bool cc_undo_apply(bool redo)
+{
+    if (redo ? cc_undo_pos >= cc_undo_count : cc_undo_pos == 0) return false;
+    uint8_t index = redo ? cc_undo_pos : (uint8_t)(cc_undo_pos - 1);
+    cc_undo_t *u = &cc_undo[index];
+    uint8_t value = redo ? u->new_knob : u->old_knob;
+    kb_val[u->kc][u->bank][u->knob] = value;
+    if (u->slot >= 0) {
+        fad_val_set(u->slot, redo ? u->new_fader : u->old_fader);
+        edited_global();
+    }
+    midi_send3((uint8_t)(0xB0 | u->channel), u->cc, value);
+    pat_live_cc = u->cc; pat_live_value = value; pat_live_cc_ms = ms_ticks;
+    if (redo) cc_undo_pos++; else cc_undo_pos--;
+    dirty = true;
+    status_brief(redo ? "redo CC" : "undo CC");
+    return true;
+}
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
@@ -3217,15 +3282,28 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 static void undo_do(bool redo)
 {
     undo_open = false;
-    int step_pattern = redo ? steps_redo() : steps_undo();
-    if (step_pattern >= 0) {
-        undo_pat = -1; undo_len[0] = undo_len[1] = 0;
-        cancel_save_of(KIND_PAT(step_pattern));
-        edited_pattern(step_pattern);
-        edited_global();
-        dirty = true;
-        status_brief(redo ? "redo step" : "undo step");
-        return;
+    bool have_event = redo ? undo_event_pos < undo_event_count : undo_event_pos > 0;
+    if (have_event) {
+        uint8_t type = redo ? undo_event[undo_event_pos] : undo_event[undo_event_pos - 1];
+        bool applied = false;
+        if (type == UNDO_EVENT_STEP) {
+            int step_pattern = redo ? steps_redo() : steps_undo();
+            if (step_pattern >= 0) {
+                undo_pat = -1; undo_len[0] = undo_len[1] = 0;
+                cancel_save_of(KIND_PAT(step_pattern));
+                edited_pattern(step_pattern);
+                edited_global();
+                dirty = true;
+                status_brief(redo ? "redo step" : "undo step");
+                applied = true;
+            }
+        } else if (type == UNDO_EVENT_CC) {
+            applied = cc_undo_apply(redo);
+        }
+        if (applied) {
+            if (redo) undo_event_pos++; else undo_event_pos--;
+            return;
+        }
     }                              /* a running gesture (a REC take) ends here: its next change is a new edit */
     static char undo_msg[12];                       /* v0.40g: the undo messages are brief (they go by themselves) */
     if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : redo ? "no redo" : "no undo"); return; }
@@ -4506,30 +4584,40 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else if (legacy >= 0) ch = (uint8_t)(tchan(legacy) - 1);
         }
         char *o;
+        bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE &&
+            (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)));
+        uint8_t *knob_value = &kb_val[kc][b][k];
+        uint8_t old_knob_value = *knob_value, old_fader_value = 64;
+        int undo_slot = live_track_cc ? pattern_fader_slot((int)ch + 1, f, true, 64) : -1;
+        if (undo_slot >= 0) old_fader_value = fad_val_get(undo_slot);
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
-            uint8_t *kv = &kb_val[kc][b][k];
             int x;
             if (kc == KC_PATTERN) {
-                int slot = pattern_fader_slot((int)ch + 1, f, true, 64);
+                int slot = live_track_cc ? undo_slot : pattern_fader_slot((int)ch + 1, f, true, 64);
                 if (slot < 0) { cat(status_line, "FADERS full"); continue; }
                 x = (int)fad_val_get(slot) + v;
                 fad_val_set(slot, (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x));
-                *kv = fad_val_get(slot); edited_global();
-            } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
-            midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
-            o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
-            if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
-                pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
+                *knob_value = fad_val_get(slot); edited_global();
+            } else { x = *knob_value + v; *knob_value = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
+            midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *knob_value);
+            o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *knob_value);
+            if (live_track_cc) {
+                cc_undo_push(kc, b, k, ch, f, undo_slot, old_knob_value, *knob_value,
+                             old_fader_value, undo_slot >= 0 ? fad_val_get(undo_slot) : old_fader_value);
+                pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
             if (v > 63) v = 63;
             if (v < -63) v = -63;
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, (uint8_t)(64 + v));
             if (kc == KC_PATTERN) {
-                uint8_t *kv = &kb_val[kc][b][k];
-                int x = (int)*kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
-                if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
-                    pat_live_cc = f; pat_live_value = *kv;
+                int x = (int)*knob_value + v;
+                *knob_value = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+                if (live_track_cc) {
+                    if (undo_slot >= 0) { fad_val_set(undo_slot, *knob_value); edited_global(); }
+                    cc_undo_push(kc, b, k, ch, f, undo_slot, old_knob_value, *knob_value,
+                                 old_fader_value, undo_slot >= 0 ? fad_val_get(undo_slot) : old_fader_value);
+                    pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
                 }
             }
             o = cat(status_line, "CC"); o = cat_int(o, f);
