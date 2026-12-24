@@ -129,11 +129,13 @@ check("if (step_view_muted(t)) R = Gn = B = 1;" in MAIN
       "muted STEP notes render as dim neutral grey and do not flash white on the playhead")
 check("if (used && stacked)" in MAIN and "else if (used) R = Gn = B = 1;" in MAIN,
       "STACK view only lights populated tracks and keeps empty tracks dark")
-check("bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;" in MAIN
-      and "if (used && queued)" in MAIN and "bool was_muted = ((G.pat_mute[CURPAT] >> rt) & 1u) != 0;" in MAIN
-      and "if (was_muted) R = Gn = B = blink ? 7 : 0;" in MAIN
-      and "int k = blink ? 7 : 3;" in MAIN,
-      "queued quantised MUTE changes blink white until they are applied")
+check("static uint64_t mute_blink_mask[PATTERNS];" in MAIN
+      and "bool queued_mute_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;" in MAIN
+      and "if (used && queued_mute_blink)" in MAIN
+      and "if (mode == MODE_MUTE && !(current & bit) && (target & bit))" in MAIN
+      and "mute_blink_mask[p] = 0;" in MAIN
+      and "mute_blink_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */" in MAIN,
+      "only a directly pressed unmuted MUTE pad queued for muting blinks; exclusive collateral changes and snapshot recall do not")
 check("R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;" in MAIN,
       "STEP gate tails use the lowest dim LED level")
 check('static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};' in MAIN

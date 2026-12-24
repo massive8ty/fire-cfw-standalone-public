@@ -679,6 +679,7 @@ static inline uint8_t *rt_track_level_p(int t)
 static uint64_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
 static uint64_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
 static uint64_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
+static uint64_t mute_blink_mask[PATTERNS];            /* only directly pressed unmuted pads queued to mute blink white/column */
 static uint64_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* saved mute bits use T1-T32, then M33-M56 */
 {
@@ -1992,17 +1993,13 @@ static void paint_mute(void)
                 bool used = steps_track_used(CURPAT, rt);
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
-                bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;
-                if (used && queued) {
-                    /* Queued mute alternates white and its column colour; queued
-                       unmute remains a white pulse until the quantised boundary. */
-                    bool was_muted = ((G.pat_mute[CURPAT] >> rt) & 1u) != 0;
-                    if (was_muted) R = Gn = B = blink ? 7 : 0;
-                    else { int k = blink ? 7 : 3;
-                        R = (rgb[0] * k + 6) / 7;
-                        Gn = (rgb[1] * k + 6) / 7;
-                        B = (rgb[2] * k + 6) / 7;
-                    }
+                bool queued_mute_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;
+                if (used && queued_mute_blink) {
+                    /* Only the directly pressed unmuted pad queued for muting blinks. */
+                    int k = blink ? 7 : 3;
+                    R = (rgb[0] * k + 6) / 7;
+                    Gn = (rgb[1] * k + 6) / 7;
+                    B = (rgb[2] * k + 6) / 7;
                 } else if (alt) {
                     /* STACK view only illuminates populated tracks. STACK members
                        take their own column colour so membership is scannable. */
@@ -3467,8 +3464,19 @@ static void mute_trigger_rt(int rt)
     uint64_t target = mute56_trigger_mask(rt, current, stack);
     uint64_t change = current ^ target;
     if (!change) return;
-    if (mutes_wait()) pend_flip[CURPAT] ^= change;
-    else { G.pat_mute[CURPAT] = target; touched_global(); }
+    bool queued = mutes_wait();
+    uint64_t bit = UINT64_C(1) << rt;
+    if (queued) {
+        pend_flip[CURPAT] ^= change;
+        if (mode == MODE_MUTE && !(current & bit) && (target & bit))
+            mute_blink_mask[CURPAT] |= bit;
+        else
+            mute_blink_mask[CURPAT] &= ~bit;
+    } else {
+        mute_blink_mask[CURPAT] &= ~bit;
+        G.pat_mute[CURPAT] = target;
+        touched_global();
+    }
     dirty = true;
 }
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
@@ -3535,6 +3543,7 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
+    mute_blink_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */
     if (mutes_wait()) { pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p]; mute_snapshot_recall_pending = pend_flip[p] != 0; }
     else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
     pend_solo_set = false; pend_solo = 0;
@@ -3560,6 +3569,7 @@ static void mute_apply(uint32_t g)
         for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) {
             G.pat_mute[p] ^= pend_flip[p];
             pend_flip[p] = 0;
+            mute_blink_mask[p] = 0;
         }
         touched_global();
     }
@@ -4007,9 +4017,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     if (!held_mute_used && legacy >= 0 && (mom_v >> legacy & 1)) { mom_v &= ~(UINT64_C(1) << legacy); dirty = true; }
                     if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) {
                         uint64_t stack = 0; for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u)) stack |= UINT64_C(1) << u;
-                        uint64_t cur = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
-                        uint64_t target = mute56_trigger_mask(held_mute_track, cur, stack), change = cur ^ target;
-                        if (change) { if (mutes_wait()) pend_flip[CURPAT] ^= change; else { G.pat_mute[CURPAT] = target; touched_global(); } dirty = true; }
+                        mute_trigger_rt(held_mute_track);
                     }
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
