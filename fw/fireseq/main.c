@@ -450,6 +450,9 @@ typedef struct {
     /* v0.57: append-only CC fader expansion. These fields must remain after every v0.56 field. */
     uint8_t fad_cc_ext[80], fad_ch_ext[80], fad_col_ext[80], fad_val_ext[80];
     uint8_t mute_snapshot_pattern_fad_val_ext[PATTERNS][80];
+    /* v0.58: M33-M56 can also be CC tracks; zero CC number means default CC 1. */
+    uint8_t rt_m_cc_flags[3];
+    uint8_t rt_m_cc_num[RT_MEL_TRACKS];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -501,14 +504,30 @@ static inline bool is_mel(int t) { return t >= DTRACKS && t < DTRACKS + MTRACKS;
 static inline int mel_cur_index(int t) { return engine_step_track(t) - RT_DRUM_TRACKS; }
 static inline bool is_x(int t) { return t >= DTRACKS + MTRACKS; }   /* T17-T24 */
 static inline int x_of(int t) { return t - DTRACKS - MTRACKS; }
-/* A drum track can be a CC track (v0.29). CC flags use the new storage
-   order, so legacy engine T17-T24 address bits 16-23, not bits 24-31. */
-static inline bool is_cc(int t)
+/* CC tracks use the legacy bitmap for T1-T32 and an appended bitmap for M33-M56. */
+static inline bool rt_is_cc(int rt)
 {
-    int rt = engine_step_track(t);
-    return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u);
+    if (rt >= 0 && rt < RT_DRUM_TRACKS) return ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u) != 0;
+    if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) { int m = rt - RT_DRUM_TRACKS; return ((G.rt_m_cc_flags[m >> 3] >> (m & 7)) & 1u) != 0; }
+    return false;
 }
-static inline bool rt_is_cc(int rt) { return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u); }
+static inline bool is_cc(int t) { return rt_is_cc(engine_step_track(t)); }
+static inline uint8_t rt_cc_number(int rt)
+{
+    if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) { uint8_t n = G.rt_m_cc_num[rt - RT_DRUM_TRACKS]; return n ? n : 1; }
+    return rt_note(rt);
+}
+static inline void rt_set_cc_type(int rt, bool enabled)
+{
+    if (rt >= 0 && rt < RT_DRUM_TRACKS) {
+        uint8_t mask = (uint8_t)(1u << (rt & 7));
+        if (enabled) G.cc_trk[rt >> 3] |= mask; else G.cc_trk[rt >> 3] &= (uint8_t)~mask;
+    } else if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) {
+        int m = rt - RT_DRUM_TRACKS; uint8_t mask = (uint8_t)(1u << (m & 7));
+        if (enabled) { G.rt_m_cc_flags[m >> 3] |= mask; if (!G.rt_m_cc_num[m]) G.rt_m_cc_num[m] = 1; }
+        else G.rt_m_cc_flags[m >> 3] &= (uint8_t)~mask;
+    }
+}
 static inline int rt_tlen(int p, int rt) { int l = (rt >= 0 && rt < RT_TRACKS) ? steps_len[p][rt] : 0; return l ? l : 16; }
 /* Settings accessors are defined below; declare their exact types before the
    storage-native playback helpers use them (avoid implicit-int C declarations). */
@@ -1530,7 +1549,7 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
     if (rt_is_cc(rt)) {
-        out_cc(ch, rt_note(rt), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
+        out_cc(ch, rt_cc_number(rt), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
@@ -2894,6 +2913,13 @@ static void __attribute__((noinline)) render(void)
                 o = cat(buf, "2D "); cat(o, hm == H_TIE ? "TIE" : hm == H_SLIDE ? "SLIDE" : "OFF");
                 draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
             }
+        } else if (knob_page == 0 && rt_is_cc(held_t)) {
+            o = cat(buf, "1A CC value "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
+            draw_text(0, SCR_BODY_Y, buf, 1);
+            o = cat(buf, "1B chance "); cat_int(o, PROB_PCT[step_prob(b)]); cat(o, "%");
+            draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
+            o = cat(buf, "1C note-off"); draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
+            o = cat(buf, "1D timing"); draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
         } else if (knob_page == 0) {
             scr_step_t ss = {step_ratchet(b), PROB_PCT[step_prob(b)], true, "", step_offset(&sv)};
             char nb[16];
@@ -3556,8 +3582,11 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
         }
-    } else if (knob_page == 0) {                    /* M33-M56: melodic step layout */
-        if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
+    } else if (knob_page == 0) {                    /* M33-M56: melodic or CC step layout */
+        if (rt_is_cc(t) && k == 0) {
+            int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
+            sv.vel = (uint8_t)ctl_vel_turn(old, v);  /* 1A: per-step CC value */
+        } else if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
         else if (k == 1) { int pr = step_prob(st) - v; pr = pr < 0 ? 0 : pr > 3 ? 3 : pr; sv.b = (uint8_t)((st & ~0x0C) | (pr << 2)); }
         else if (k == 2) {
             int old = melodic_note(sv.note);
@@ -4520,10 +4549,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 /* Only switch type while SHIFT is still held. Ignore trailing turns. */
                 if (!fire_held(IN_SHIFT)) continue;
                 if (mode == MODE_STEP) {
-                    if (rt_track_is_melodic(t) || (v > 0) == rt_is_cc(t)) continue;
+                    if ((v > 0) == rt_is_cc(t)) continue;
                     if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }
-                    if (t >= RT_DRUM_TRACKS) continue;
-                    G.cc_trk[t >> 3] ^= (uint8_t)(1u << (t & 7));
+                    rt_set_cc_type(t, v > 0);
                 } else {
                     if (is_mel(t) || (v > 0) == is_cc(t)) continue;
                     if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }
