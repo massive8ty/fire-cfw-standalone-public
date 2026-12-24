@@ -168,5 +168,11 @@ check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat =
       "track-copy latches are consumed before copying and all 56 native tracks can be destinations")
 check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
+check("if (is_head && !step_view_muted(t)) R = Gn = B = 7;" in MAIN,
+      "muted STEP lanes keep their playback-position LED dim grey")
+check("case IN_STOP:\\n            if (fire_held(IN_ALT)) { undo_do(); break; }" in MAIN
+      and "case IN_REC:\\n            if (fire_held(IN_ALT)) { undo_do(); break; }" in MAIN
+      and "if (fire_held(IN_SHIFT)) { undo_do(); break; }" not in MAIN,
+      "ALT+STOP and ALT+REC replace the former SHIFT+REC undo shortcut")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
