@@ -122,7 +122,7 @@ _Static_assert(RT_TRACKS == ST_TRACKS && RT_DRUM_TRACKS == ST_MEL_FIRST
                "runtime and step storage track counts");
                                /* the per-track arrays of the settings record up to v0.28 */
 #define MAXSTEPS 128
-#define PATTERNS 32
+#define PATTERNS 16
 #define VIEW_ROWS 4
 #define PAGE 16
 #define PAGES (MAXSTEPS / PAGE)
@@ -449,7 +449,7 @@ typedef struct {
     uint8_t mute_snapshot_pattern_fad_val[32][32];  /* legacy snapshot values 0-31 */
     /* v0.57: append-only CC fader expansion. These fields must remain after every v0.56 field. */
     uint8_t fad_cc_ext[80], fad_ch_ext[80], fad_col_ext[80], fad_val_ext[80];
-    uint8_t mute_snapshot_pattern_fad_val_ext[32][80];
+    uint8_t mute_snapshot_pattern_fad_val_ext[PATTERNS][80];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -4948,8 +4948,7 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
 
 /* ---------- save / load ---------- */
 
-static const int PAT_ID[PATTERNS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-                                      16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+static const int PAT_ID[PATTERNS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 static void pat_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) { steps_record_read(*(const int *)ctx, off, dst, n); }
 
 /* Erase the area and write the current state: the global record + one sparse record per pattern
