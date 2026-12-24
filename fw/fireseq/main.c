@@ -903,6 +903,7 @@ static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
+static uint32_t pat_live_cc_ms;
 static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 112
@@ -2803,18 +2804,23 @@ static void __attribute__((noinline)) render(void)
             if (bars < 1) bars = 1;
             if (bars > 8) bars = 8;
             int active = (playing || ext_playing)
-                       ? (int)((gstep ? gstep - 1u : 0u) / PAGE)
+                       ? (int)(((gstep ? gstep - 1u : 0u) / PAGE) % (uint32_t)bars)
                        : (int)play_start_page;
             if (active < 0) active = 0;
             if (active >= bars) active = bars - 1;
-            draw_fill(78, 0, 127, 8, 0);
+            /* Use the entire top header row for the bar timeline. Each bar
+               gets an equal-width block; the active block is filled. */
+            draw_fill(0, 0, 127, 8, 0);
+            int gap = 2, total_gap = (bars - 1) * gap;
+            int block_w = (128 - total_gap) / bars;
             for (int b = 0; b < bars; b++) {
-                int x = 80 + b * 6;
-                if (b == active) draw_fill(x, 1, x + 4, 7, 1);
-                else draw_rect(x, 1, x + 4, 7);
+                int x = b * (block_w + gap);
+                int x2 = (b == bars - 1) ? 127 : x + block_w - 1;
+                if (b == active) draw_fill(x, 1, x2, 7, 1);
+                else draw_rect(x, 1, x2, 7);
             }
         }
-        if (mode == MODE_MUTE && pat_live_cc >= 0) {
+        if (mode == MODE_MUTE && pat_live_cc >= 0 && (uint32_t)(ms_ticks - pat_live_cc_ms) < 900u) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
@@ -4737,7 +4743,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
             if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
-                pat_live_cc = f; pat_live_value = *kv;
+                pat_live_cc = f; pat_live_value = *kv; pat_live_cc_ms = ms_ticks;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
             if (v > 63) v = 63;
