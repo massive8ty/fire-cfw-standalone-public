@@ -200,8 +200,12 @@ check("knob_page == 0 && rt_is_cc(t)" in MAIN
       "melodic CC tracks expose T-track condition, microtiming and multi-step gate controls")
 check("cond_ok(cond_of(v.cond)" in MAIN and "(!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)])" in MAIN,
       "CC p-locks respect step conditions and probability before applying a lock")
-check('o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);' in MAIN
-      and "if (mode == MODE_MUTE && pat_live_cc >= 0)" in MAIN,
-      "MUTE bar position remains in the header while live CC feedback uses the top-right overlay")
+check("((gstep ? gstep - 1u : 0u) / PAGE) % (uint32_t)bars" in MAIN
+      and "draw_fill(0, 0, 127, 8, 0);" in MAIN
+      and "int block_w = (128 - total_gap) / bars;" in MAIN,
+      "MUTE bar timeline spans the header and cycles across the pattern length")
+check("pat_live_cc_ms = ms_ticks;" in MAIN
+      and "(uint32_t)(ms_ticks - pat_live_cc_ms) < 900u" in MAIN,
+      "MUTE live CC feedback clears after a short inactivity timeout")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
