@@ -33,26 +33,18 @@ jobs:
       - name: Download TinyUSB and STM32F4 dependencies
         run: |
           mkdir -p "$HOME/fire_fw/deps"
-          # Match Jamison's successful public v0.49b release build.
-          # Pin TinyUSB and its STM32F4/CMSIS dependencies to immutable commits.
-          git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          # Last TinyUSB DWC2 device-driver revision before the October 2026
-          # changes; use as a conservative, reproducible compatibility baseline.
-          git -C "$HOME/fire_fw/deps/tinyusb" checkout 6e988d03a7dd2a216c980cd31628872897ab91fd
-          # Fetch only the two headers/source trees used by this firmware.
-          # These immutable revisions are the STM32F4 and CMSIS_5 pins in
-          # get_deps.py at the pinned TinyUSB revision 6e988d03a7dd2a216c980cd31628872897ab91fd.
-          git init "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4"
-          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" fetch --depth 1 https://github.com/STMicroelectronics/cmsis_device_f4.git 3c77349ce04c8af401454cc51f85ea9a50e34fc1
-          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" checkout --detach FETCH_HEAD
+          # Restore the previously confirmed USB-enumeration TinyUSB baseline.
+          # Use the same recursive submodule/dependency setup as the known-good
+          # diagnostic build; do not substitute a newer upstream revision.
+          git clone --recurse-submodules https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
+          cd "$HOME/fire_fw/deps/tinyusb"
+          git checkout --detach 6e988d03a7dd2a216c980cd31628872897ab91fd
+          git submodule update --init --recursive
+          python3 tools/get_deps.py stm32f4
 
-          git init "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5"
-          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" fetch --depth 1 https://github.com/ARM-software/CMSIS_5.git 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
-          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" checkout --detach FETCH_HEAD
-
-          test -f "$HOME/fire_fw/deps/tinyusb/src/tusb.c"
-          test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
-          test -d "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include"
+          test -f src/tusb.c
+          test -d hw/mcu/st/cmsis_device_f4/Include
+          test -d lib/CMSIS_5/CMSIS/Core/Include
 
       - name: Run host regression suites
         run: |
