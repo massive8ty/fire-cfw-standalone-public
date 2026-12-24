@@ -904,6 +904,8 @@ static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
 static uint32_t pat_live_cc_ms;
+static uint32_t mute_snapshot_save_until, mute_snapshot_recall_until;
+static bool mute_snapshot_recall_pending;
 static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 112
@@ -2889,7 +2891,7 @@ static void __attribute__((noinline)) render(void)
             L[2] = "lit = STACK enabled";
             L[3] = "STACK tracks layer";
         }
-        scr_lines(L);
+        scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
     } else if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) {   /* setting up a fader */
         int f = held_row_t;
         o = cat(buf, "Fader "); cat_int(o, f + 1);
@@ -3522,6 +3524,7 @@ static void mute_snapshot_save(void)
     for (int f = 0; f < G.fad_n; f++) { if (f < 32) G.mute_snapshot_pattern_fad_val[p][f] = fad_val_get(f); else G.mute_snapshot_pattern_fad_val_ext[p][f - 32] = fad_val_get(f); }
     G.mute_snapshot_pattern_valid |= UINT32_C(1) << p;
     touched_global();
+    mute_snapshot_save_until = ms_ticks + 650u;
     status_brief("snapshot saved");
 }
 static void mute_snapshot_recall(void)
@@ -3532,8 +3535,8 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
-    if (mutes_wait()) pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];
-    else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; }
+    if (mutes_wait()) { pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p]; mute_snapshot_recall_pending = pend_flip[p] != 0; }
+    else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
     pend_solo_set = false; pend_solo = 0;
     solo_v = 0; mom_v = 0;
 
@@ -3561,6 +3564,7 @@ static void mute_apply(uint32_t g)
         touched_global();
     }
     if (pend_solo_set) { solo_v = pend_solo; pend_solo_set = false; }
+    if (mute_snapshot_recall_pending) { mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
     dirty = true;
 }
 
