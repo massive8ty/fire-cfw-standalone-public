@@ -165,13 +165,11 @@ check("static void mute_snapshot_save(void)" in MAIN
       and "mute_white_mask[p] = change & ~target;" in MAIN
       and "mute_snapshot_recall_pending = change != 0;" in MAIN
       and "fader_send(f);" in MAIN
-      and "if (row == 0 && fire_held(IN_SHIFT)) mute_all_current_pattern();" in MAIN
-      and "else if (row == 0) mute_snapshot_recall();" in MAIN
+      and "if (row == 0) mute_snapshot_recall();" in MAIN
       and "else if (row == 1) mute_snapshot_save();" in MAIN,
       "MUTE snapshots are pattern-local and recall mute targets through the selected quantisation scheduler")
 check('const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};' in MAIN
-      and 'if (row == 0 && fire_held(IN_SHIFT)) mute_all_current_pattern();' in MAIN
-      and 'else if (row == 0) mute_snapshot_recall();' in MAIN
+      and 'if (row == 0) mute_snapshot_recall();' in MAIN
       and 'else if (row == 1) mute_snapshot_save();' in MAIN,
       "MUTE screen labels match the snapshot recall and save side buttons")
 check('if (mode == MODE_MUTE && fire_held(IN_ALT) && !fire_held(IN_SHIFT)) {' in MAIN
@@ -184,10 +182,6 @@ check("uint32_t project_magic;\n    /* MUTE snapshot: appended after the existin
 check("G.pat_mute[p] = G.pat_mute[src];" in MAIN
       and "pend_flip[p] = 0;" in MAIN,
       "MUTE pattern copy duplicates the source pattern mute state")
-check("static void mute_all_current_pattern(void)" in MAIN
-      and "pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;" in MAIN
-      and "G.pat_mute[CURPAT] = all;" in MAIN,
-      "SHIFT + first MUTE side button queues all current-pattern tracks muted")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
       and "mute_copy_track_src = -1;" in MAIN and "if (copy_track_runtime(CURPAT, src, CURPAT, t))" in MAIN
       and "src_legacy >= 0 && dst_legacy >= 0" not in MAIN,

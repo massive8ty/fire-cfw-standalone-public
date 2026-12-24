@@ -3494,14 +3494,6 @@ static void mute_trigger_rt(int rt)
     }
     dirty = true;
 }
-static void mute_all_current_pattern(void)
-{
-    const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;
-    if (mutes_wait()) pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;
-    else { G.pat_mute[CURPAT] = all; pend_flip[CURPAT] = 0; touched_global(); }
-    mute_blink_mask[CURPAT] = mute_white_mask[CURPAT] = 0;
-    dirty = true;
-}
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
 static uint64_t solo_next(void);
 static void solo_to(uint64_t v);
@@ -4370,8 +4362,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
-            if (row == 0 && fire_held(IN_SHIFT)) mute_all_current_pattern();
-            else if (row == 0) mute_snapshot_recall();
+            if (row == 0) mute_snapshot_recall();
             else if (row == 1) mute_snapshot_save();
             else if (row == 3) { G.mute_timing = (uint8_t)((G.mute_timing + 1) % MT_N); touched_global(); }
             dirty = true;
