@@ -3496,25 +3496,19 @@ static void mute_trigger_rt(int rt)
 }
 static void mute_all_current_pattern(void)
 {
+    const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;
     uint64_t current = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
-    uint64_t target = (UINT64_C(1) << RT_TRACKS) - 1u;
-    uint64_t change = current ^ target;
-    if (!change) { status_brief("all muted"); return; }
+    uint64_t change = all ^ current;
     if (mutes_wait()) {
-        pend_flip[CURPAT] ^= change;
-        mute_blink_mask[CURPAT] &= ~change;
-        mute_white_mask[CURPAT] &= ~change;
-        /* Tracks that are still sounding blink in their own column colour
-           until the selected quantisation boundary mutes them. */
-        mute_blink_mask[CURPAT] |= change & target;
-    } else {
-        G.pat_mute[CURPAT] = target;
-        pend_flip[CURPAT] = 0;
-        mute_blink_mask[CURPAT] = 0;
+        pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;
+        mute_blink_mask[CURPAT] = change;
         mute_white_mask[CURPAT] = 0;
+    } else {
+        G.pat_mute[CURPAT] = all;
+        pend_flip[CURPAT] = 0;
+        mute_blink_mask[CURPAT] = mute_white_mask[CURPAT] = 0;
         touched_global();
     }
-    status_brief("all muted");
     dirty = true;
 }
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
