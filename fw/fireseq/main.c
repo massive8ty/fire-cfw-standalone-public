@@ -1544,16 +1544,21 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
 {
     uint32_t span = cur_step_us() - ((g & 1) ? cur_swing_us() : 0);
     int lv = v.b & 3;
-    if (rec_skip[rt] == (int32_t)g + 1) { rec_skip[rt] = 0; return; }
-    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM))) return;
-    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
+    /* CC lanes are continuous: a lock overrides the lane only on its step;
+       every other step restores the saved fader baseline. Do this before
+       condition/probability filtering so a skipped lock cannot stick. */
     if (rt_is_cc(rt)) {
-        out_cc(ch, rt_cc_number(rt), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
+        int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);
+        uint8_t base = f >= 0 ? fad_val_get(f) : 64;
+        out_cc(ch, rt_cc_number(rt), v.lock ? (uint8_t)(v.lock - 1) : base);
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
+    if (rec_skip[rt] == (int32_t)g + 1) { rec_skip[rt] = 0; return; }
+    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM))) return;
+    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;
     bool melodic = rt_track_is_melodic(rt);
     uint8_t tvel = (uint8_t)ctl_trk_vel(svel, rt_track_level(rt));
     int nr = step_ratchet(v.b);
@@ -1644,7 +1649,15 @@ static void play_step(uint32_t g, uint32_t now)
         int pos = (int)(gp % (uint32_t)len);
         step_t v;
         if (rec_held_rt(rt, CURPAT, pos, now)) continue;
-        if (!steps_read(CURPAT, rt, pos, &v)) continue;
+        if (!steps_read(CURPAT, rt, pos, &v)) {
+            if (rt_is_cc(rt)) {
+                int ch = rt_channel(rt), cc = rt_cc_number(rt);
+                int f = pattern_fader_slot(ch, cc, false, 64);
+                out_cc((uint8_t)(ch - 1), (uint8_t)cc, f >= 0 ? fad_val_get(f) : 64);
+                flash_ms[rt] = ms_ticks ? ms_ticks : 1;
+            }
+            continue;
+        }
         if (v.cond & STEP_LATE) timing_add(0, rt, gp, now + units_us(v.off, cur_step_us()), v);
         else play_track(rt, CURPAT, g, gp, now, v);
     }
@@ -2707,12 +2720,12 @@ static void __attribute__((noinline)) render(void)
     else if (mode == MODE_CHORD) cat(ctx, "CHORD");
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
-        if (!status_line[0]) {
-            if (fire_held(IN_ALT)) {
-                o = cat(stat, "Bank "); *o++ = (char)('A' + (mute_pat_page & 3)); *o = 0;
-            } else {
-                o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
-            }
+        if (fire_held(IN_ALT)) {
+            o = cat(stat, "Bank "); *o++ = (char)('A' + (mute_pat_page & 3)); *o = 0;
+        } else {
+            /* Keep the playback/bar position in its stable header field;
+               transient status messages and CC feedback use the right overlay. */
+            o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
         }
     }
     else if (song_edit) cat(ctx, "Song");
@@ -2750,7 +2763,7 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
-        if ((inspect_peek || (mode == MODE_MUTE && armed_track >= 0)) && pat_live_cc >= 0) {
+        if (mode == MODE_MUTE && pat_live_cc >= 0) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
@@ -3308,12 +3321,13 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
-/* SHIFT + REC: back to the undo point (the state there now becomes the redo). */
-static void undo_do(void)
+/* ALT + STOP = undo; ALT + REC = redo. */
+static void undo_do(bool redo)
 {
     undo_open = false;                              /* a running gesture (a REC take) ends here: its next change is a new edit */
     static char undo_msg[12];                       /* v0.40g: the undo messages are brief (they go by themselves) */
-    if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : "no undo"); return; }
+    if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : redo ? "no redo" : "no undo"); return; }
+    if (redo != undo_redo) { status_brief(redo ? "no redo" : "no undo"); return; }
     int p = undo_pat, spare = undo_cur ^ 1;
     bool keep = undo_take(p, spare);                /* what is there now: the redo */
     undo_col[spare] = G.pat_col[p];
@@ -3328,9 +3342,9 @@ static void undo_do(void)
     if (undo_note_valid[undo_cur]) rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);
     edited_pattern(p);                              /* saved like any edit (undo_open is off: not an undo point of its own) */
     edited_global();
-    char *o = cat(undo_msg, undo_redo ? "redo P" : "undo P"); cat_int(o, p + 1);
+    char *o = cat(undo_msg, redo ? "redo P" : "undo P"); cat_int(o, p + 1);
     status_brief(undo_msg);
-    undo_redo = !undo_redo;
+    undo_redo = !redo;
     if (keep) undo_cur = spare; else undo_pat = -1;
     dirty = true;
 }
@@ -4284,7 +4298,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
-            if (fire_held(IN_ALT)) { undo_do(); break; }
+            if (fire_held(IN_ALT)) { undo_do(false); break; }
             stop(true); break;
         case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
@@ -4315,7 +4329,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_SHIFT)) tap_tempo();
             break;
         case IN_REC:
-            if (fire_held(IN_ALT)) { undo_do(); break; }   /* ALT + REC = redo / undo toggle */
+            if (fire_held(IN_ALT)) { undo_do(true); break; }   /* ALT + REC = redo */
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
