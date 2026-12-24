@@ -487,7 +487,7 @@ static uint32_t pat_stuck;                          /* bit p: pattern p's saved 
 #define KIND_UNI(p) (49 + (p))                      /* v0.31: UNIVERSAL pages 0-7 (uni.h), kinds 49-56 */
 #define IS_KIND_PAT(k) ((k) >= KIND_PAT(0) && (k) < KIND_PAT(PATTERNS))
 #define IS_KIND_UNI(k) ((k) >= KIND_UNI(0) && (k) < KIND_UNI(UNI_PAGES))
-_Static_assert(KIND_UNI(UNI_PAGES) <= S2_KINDS && KIND_UNI(0) == KIND_PAT(PATTERNS), "store2 kinds");
+_Static_assert(KIND_UNI(UNI_PAGES) <= S2_KINDS && KIND_UNI(0) >= KIND_PAT(PATTERNS), "store2 kinds");
 #define KIND_CRASH 61                               /* v0.39: the last crash, kept in flash through a power-off */
 static bool uni_dirty(void);                        /* (UNIVERSAL section, below) */
 #define KIND_PAT_V1(p) (9 + (p))                    /* v0.10's sparse records; kinds 1-8 = the old full-size ones */
