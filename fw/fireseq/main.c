@@ -512,6 +512,7 @@ static inline bool rt_is_cc(int rt)
     return false;
 }
 static inline bool is_cc(int t) { return rt_is_cc(engine_step_track(t)); }
+static inline uint8_t rt_note(int rt);
 static inline uint8_t rt_cc_number(int rt)
 {
     if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) { uint8_t n = G.rt_m_cc_num[rt - RT_DRUM_TRACKS]; return n ? n : 1; }
