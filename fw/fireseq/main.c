@@ -793,7 +793,8 @@ static bool first_step_pending, skip_first_bar_transition;
 static bool count_in_active;
 static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
-static bool cc_restore_pending[RT_TRACKS];             /* a CC p-lock is restored once at the following step boundary */
+static bool cc_restore_pending[RT_TRACKS];             /* a CC step value is awaiting gate-end baseline restore */
+static uint32_t cc_restore_at[RT_TRACKS];             /* microsecond deadline for each active CC step gate */
 static bool has_played;                             /* false after a rewind: playheads hidden */
 static uint32_t grid_us, step_start_us;
 static int pending = -1;                            /* gstep whose (possibly swung) notes are still due */
@@ -1548,16 +1549,24 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     int lv = v.b & 3;
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
-    /* A CC p-lock sends only its programmed value. Its baseline is restored
-       once at the next step boundary by play_step(), not streamed on empty steps. */
+    /* CC tracks use the same condition, probability, microtiming and gate
+       model as T tracks. The step velocity is the CC value; an explicit lock
+       (including value zero) remains an optional override. */
     if (rt_is_cc(rt)) {
         bool fire_lock = rec_skip[rt] != (int32_t)g + 1 &&
             cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM)) &&
             (!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)]);
         if (rec_skip[rt] == (int32_t)g + 1) rec_skip[rt] = 0;
-        if (fire_lock && v.lock) {
-            out_cc(ch, rt_cc_number(rt), (uint8_t)(v.lock - 1));
+        if (fire_lock) {
+            int nr = step_ratchet(v.b);
+            uint32_t sub = span / (uint32_t)nr;
+            uint32_t gate = sub * (uint32_t)step_gate(v.b) / 100;
+            if (v.held && nr == 1) gate = units_us(v.held, cur_step_us());
+            uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
+            uint8_t value = v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel;
+            out_cc(ch, rt_cc_number(rt), value);
             cc_restore_pending[rt] = true;
+            cc_restore_at[rt] = now + dly + gate;
         }
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
@@ -1607,6 +1616,15 @@ static void timing_add(int early, int t, uint32_t gp, uint32_t at, step_t v)
 static bool rec_held_rt(int rt, int pattern, int pos, uint32_t now);
 static void timing_poll(uint32_t now, bool boundary)
 {
+    /* CC values are held for the programmed gate duration, then return to
+       the fader baseline. Polling here gives sub-step gate lengths as well. */
+    for (int rt = 0; rt < RT_TRACKS; rt++) {
+        if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;
+        int ch = rt_channel(rt);
+        int f = pattern_fader_slot(ch, rt_cc_number(rt), false, 64);
+        out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);
+        cc_restore_pending[rt] = false;
+    }
     for (int early = 0; early <= 1; early++) {
         uint32_t g = timing_grid + early;
         for (uint64_t bits = waiting[early]; bits; bits &= bits - 1) {
@@ -1647,14 +1665,6 @@ static void play_step(uint32_t g, uint32_t now)
     uint64_t skip = early_pattern == CURPAT ? early_done : 0;
     early_done = 0;
     for (int rt = 0; rt < RT_TRACKS; rt++) {
-        /* Restore only after a lock was actually sent, once, at the next grid
-           boundary. This also handles an empty or muted following step. */
-        if (rt_is_cc(rt) && cc_restore_pending[rt]) {
-            int ch = rt_channel(rt);
-            int f = pattern_fader_slot(ch, rt_cc_number(rt), false, 64);
-            out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);
-            cc_restore_pending[rt] = false;
-        }
         if (rt_muted_at(rt, CURPAT, g, false)) { if (held_notes[rt].n) play_release(&held_notes[rt], &OUT); continue; }
         if (skip & (UINT64_C(1) << rt)) continue;
         int len = rt_tlen(CURPAT, rt);
@@ -3612,11 +3622,24 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
         }
-    } else if (knob_page == 0) {                    /* M33-M56: melodic or CC step layout */
-        if (rt_is_cc(t) && k == 0) {
+    } else if (knob_page == 0 && rt_is_cc(t)) { /* M33-M56 CC tracks use the T-track step layout */
+        if (k == 0) {
             int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
             sv.vel = (uint8_t)ctl_vel_turn(old, v);  /* 1A: per-step CC value */
-        } else if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
+        } else if (k == 1) {
+            int c = cond_of(sv.cond) + v;
+            c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c;
+            sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
+        } else if (k == 2) {
+            if (!step_nudge(&sv, v)) return 1;
+        } else {
+            int n = sv.held ? (sv.held + 127) / 128 : 1;
+            n += v; n = n < 1 ? 1 : n > ST_MAXSTEPS ? ST_MAXSTEPS : n;
+            sv.held = (uint16_t)(n * 128);
+            sv.cond &= 0x3F;
+        }
+    } else if (knob_page == 0) {                    /* M33-M56 melodic step layout */
+        if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
         else if (k == 1) { int pr = step_prob(st) - v; pr = pr < 0 ? 0 : pr > 3 ? 3 : pr; sv.b = (uint8_t)((st & ~0x0C) | (pr << 2)); }
         else if (k == 2) {
             int old = melodic_note(sv.note);

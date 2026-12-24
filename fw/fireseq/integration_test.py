@@ -189,10 +189,14 @@ check("int step_pattern = redo ? steps_redo() : steps_undo();" in MAIN
       "ALT+STOP and ALT+REC dispatch to the two-action step history")
 
 check("cc_restore_pending[rt] = true;" in MAIN
-      and "if (rt_is_cc(rt) && cc_restore_pending[rt])" in MAIN
-      and "out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);" in MAIN
-      and "if (!steps_read(CURPAT, rt, pos, &v)) continue;" in MAIN,
-      "CC p-lock sends only its value and restores baseline once at the next step boundary")
+      and "cc_restore_at[rt] = now + dly + gate;" in MAIN
+      and "if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;" in MAIN
+      and "uint8_t value = v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel;" in MAIN,
+      "CC step values use velocity/explicit lock and restore baseline at the programmed gate end")
+check("knob_page == 0 && rt_is_cc(t)" in MAIN
+      and "sv.held = (uint16_t)(n * 128);" in MAIN
+      and "sv.cond = (uint8_t)((sv.cond & 0xF0) | c);" in MAIN,
+      "melodic CC tracks expose T-track condition, microtiming and multi-step gate controls")
 check("cond_ok(cond_of(v.cond)" in MAIN and "(!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)])" in MAIN,
       "CC p-locks respect step conditions and probability before applying a lock")
 check('o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);' in MAIN
