@@ -3494,6 +3494,29 @@ static void mute_trigger_rt(int rt)
     }
     dirty = true;
 }
+static void mute_all_current_pattern(void)
+{
+    uint64_t current = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
+    uint64_t target = (UINT64_C(1) << RT_TRACKS) - 1u;
+    uint64_t change = current ^ target;
+    if (!change) { status_brief("all muted"); return; }
+    if (mutes_wait()) {
+        pend_flip[CURPAT] ^= change;
+        mute_blink_mask[CURPAT] &= ~change;
+        mute_white_mask[CURPAT] &= ~change;
+        /* Tracks that are still sounding blink in their own column colour
+           until the selected quantisation boundary mutes them. */
+        mute_blink_mask[CURPAT] |= change & target;
+    } else {
+        G.pat_mute[CURPAT] = target;
+        pend_flip[CURPAT] = 0;
+        mute_blink_mask[CURPAT] = 0;
+        mute_white_mask[CURPAT] = 0;
+        touched_global();
+    }
+    status_brief("all muted");
+    dirty = true;
+}
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
 static uint64_t solo_next(void);
 static void solo_to(uint64_t v);
@@ -4085,6 +4108,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                         cancel_save_of(KIND_PAT(p));
                         if (steps_copy_pattern(src, p)) {
                             G.pat_col[p] = (uint8_t)(pat_col_idx(src) + 1);
+                            /* Pattern duplication includes its MUTE state, not just MIDI data. */
+                            G.pat_mute[p] = G.pat_mute[src];
+                            pend_flip[p] = 0;
+                            mute_blink_mask[p] = 0;
+                            mute_white_mask[p] = 0;
                             edited_pattern(p); edited_global();
                             status_brief("pattern copied");
                         } else pool_full();
@@ -4357,7 +4385,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
-            if (row == 0) mute_snapshot_recall();
+            if (row == 0 && fire_held(IN_SHIFT)) mute_all_current_pattern();
+            else if (row == 0) mute_snapshot_recall();
             else if (row == 1) mute_snapshot_save();
             else if (row == 3) { G.mute_timing = (uint8_t)((G.mute_timing + 1) % MT_N); touched_global(); }
             dirty = true;
