@@ -795,6 +795,9 @@ static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
 static bool cc_restore_pending[RT_TRACKS];             /* a CC step value is awaiting gate-end baseline restore */
 static uint32_t cc_restore_at[RT_TRACKS];             /* microsecond deadline for each active CC step gate */
+static bool cc_send_pending[RT_TRACKS];
+static uint32_t cc_send_at[RT_TRACKS], cc_send_gate[RT_TRACKS];
+static uint8_t cc_send_value[RT_TRACKS];
 static bool has_played;                             /* false after a rewind: playheads hidden */
 static uint32_t grid_us, step_start_us;
 static int pending = -1;                            /* gstep whose (possibly swung) notes are still due */
@@ -1564,9 +1567,17 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
             if (v.held && nr == 1) gate = units_us(v.held, cur_step_us());
             uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
             uint8_t value = v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel;
-            out_cc(ch, rt_cc_number(rt), value);
-            cc_restore_pending[rt] = true;
-            cc_restore_at[rt] = now + dly + gate;
+            if (dly) {
+                cc_send_pending[rt] = true;
+                cc_send_at[rt] = now + dly;
+                cc_send_gate[rt] = gate;
+                cc_send_value[rt] = value;
+                cc_restore_pending[rt] = false;
+            } else {
+                out_cc(ch, rt_cc_number(rt), value);
+                cc_restore_pending[rt] = true;
+                cc_restore_at[rt] = now + gate;
+            }
         }
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
@@ -1619,8 +1630,14 @@ static void timing_poll(uint32_t now, bool boundary)
     /* CC values are held for the programmed gate duration, then return to
        the fader baseline. Polling here gives sub-step gate lengths as well. */
     for (int rt = 0; rt < RT_TRACKS; rt++) {
-        if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;
         int ch = rt_channel(rt);
+        if (cc_send_pending[rt] && (int32_t)(now - cc_send_at[rt]) >= 0) {
+            out_cc((uint8_t)(ch - 1), rt_cc_number(rt), cc_send_value[rt]);
+            cc_send_pending[rt] = false;
+            cc_restore_pending[rt] = true;
+            cc_restore_at[rt] = now + cc_send_gate[rt];
+        }
+        if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;
         int f = pattern_fader_slot(ch, rt_cc_number(rt), false, 64);
         out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);
         cc_restore_pending[rt] = false;

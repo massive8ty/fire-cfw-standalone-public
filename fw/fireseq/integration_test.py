@@ -189,10 +189,11 @@ check("int step_pattern = redo ? steps_redo() : steps_undo();" in MAIN
       "ALT+STOP and ALT+REC dispatch to the two-action step history")
 
 check("cc_restore_pending[rt] = true;" in MAIN
-      and "cc_restore_at[rt] = now + dly + gate;" in MAIN
+      and "cc_send_at[rt] = now + dly;" in MAIN
+      and "cc_restore_at[rt] = now + cc_send_gate[rt];" in MAIN
       and "if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;" in MAIN
       and "uint8_t value = v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel;" in MAIN,
-      "CC step values use velocity/explicit lock and restore baseline at the programmed gate end")
+      "CC step values honour microtiming and restore baseline at the programmed gate end")
 check("knob_page == 0 && rt_is_cc(t)" in MAIN
       and "sv.held = (uint16_t)(n * 128);" in MAIN
       and "sv.cond = (uint8_t)((sv.cond & 0xF0) | c);" in MAIN,
