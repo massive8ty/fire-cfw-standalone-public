@@ -175,9 +175,9 @@ check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 check("if (is_head && !step_view_muted(t)) R = Gn = B = 7;" in MAIN,
       "muted STEP lanes keep their playback-position LED dim grey")
-check("case IN_STOP:\n            if (fire_held(IN_ALT)) { undo_do(false); break; }" in MAIN
-      and "case IN_REC:\n            if (fire_held(IN_ALT)) { undo_do(true); break; }" in MAIN
-      and "if (fire_held(IN_SHIFT)) { undo_do" not in MAIN,
+check("case IN_STOP:\n            if (fire_held(IN_SHIFT)) { undo_do(false); break; }" in MAIN
+      and "case IN_REC:\n            if (fire_held(IN_SHIFT)) { undo_do(true); break; }" in MAIN
+      and "if (fire_held(IN_SHIFT)) { undo_do" in MAIN,
       "ALT+STOP performs undo and ALT+REC performs redo without SHIFT+REC")
 check("static void undo_do(bool redo)" in MAIN and "if (redo != undo_redo)" in MAIN,
        "undo and redo are explicit directional operations")

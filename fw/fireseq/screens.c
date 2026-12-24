@@ -114,9 +114,15 @@ void scr_uni_knobs(const char *const label[4], const int val[4], const int used[
     }
 }
 
-void scr_lines(const char *const line[4])
+void scr_lines(const char *const line[4]) { scr_lines_invert(line, 0); }
+
+void scr_lines_invert(const char *const line[4], uint8_t invert_mask)
 {
-    for (int r = 0; r < 4; r++) if (line[r]) draw_text_n(0, row_y(r), line[r], 19, 1);
+    for (int r = 0; r < 4; r++) if (line[r]) {
+        int y = row_y(r);
+        draw_text_n(0, y, line[r], 19, 1);
+        if (invert_mask & (1u << r)) draw_invert(0, y - 1, 127, y + 8);
+    }
 }
 
 void scr_levels(const char *const name[4], const uint8_t val[4], const uint8_t muted[4])

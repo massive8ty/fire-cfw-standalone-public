@@ -1991,10 +1991,16 @@ static void paint_mute(void)
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
                 bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;
-                if (used && queued && !muted_now) {
-                    /* A newly queued launch is white. A currently playing track
-                       queued to mute keeps its own colour until the boundary. */
-                    R = Gn = B = blink ? 7 : 0;
+                if (used && queued) {
+                    /* Queued mute alternates white and its column colour; queued
+                       unmute remains a white pulse until the quantised boundary. */
+                    bool was_muted = ((G.pat_mute[CURPAT] >> rt) & 1u) != 0;
+                    if (was_muted) R = Gn = B = blink ? 7 : 0;
+                    else { int k = blink ? 7 : 3;
+                        R = (rgb[0] * k + 6) / 7;
+                        Gn = (rgb[1] * k + 6) / 7;
+                        B = (rgb[2] * k + 6) / 7;
+                    }
                 } else if (alt) {
                     /* STACK view only illuminates populated tracks. STACK members
                        take their own column colour so membership is scannable. */
@@ -3378,7 +3384,7 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
-/* ALT + STOP = undo; ALT + REC = redo. */
+/* SHIFT + STOP = undo; SHIFT + REC = redo. */
 static void undo_do(bool redo)
 {
     undo_open = false;
@@ -4382,7 +4388,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
-            if (fire_held(IN_ALT)) { undo_do(false); break; }
+            if (fire_held(IN_SHIFT)) { undo_do(false); break; }
             stop(true); break;
         case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
@@ -4413,7 +4419,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_SHIFT)) tap_tempo();
             break;
         case IN_REC:
-            if (fire_held(IN_ALT)) { undo_do(true); break; }   /* ALT + REC = redo */
+            if (fire_held(IN_SHIFT)) { undo_do(true); break; }   /* ALT + REC = redo */
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:

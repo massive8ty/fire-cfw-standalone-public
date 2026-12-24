@@ -41,6 +41,7 @@ void scr_fader_rows(const scr_fader_t f[4], const char *const name[4]);
 void scr_uni_knobs(const char *const label[4], const int val[4], const int used[4], int mark);
 /* 4 plain text lines in the body (the UNIVERSAL edit screens, an empty page): at most 19 characters each, a longer one is cut. */
 void scr_lines(const char *const line[4]);
+void scr_lines_invert(const char *const line[4], uint8_t invert_mask);
 
 /* Per-track volume (the STEP faders): 4 rows, a name, a bar of the 0-127 level, a percentage; muted rows show M. */
 void scr_levels(const char *const name[4], const uint8_t val[4], const uint8_t muted[4]);
