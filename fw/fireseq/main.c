@@ -1546,13 +1546,16 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     int lv = v.b & 3;
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
-    /* CC lanes are continuous: a lock overrides the lane only on its step;
-       every other step restores the saved fader baseline. Do this before
-       condition/probability filtering so a skipped lock cannot stick. */
+    /* CC lanes are continuous: a lock overrides the lane only on its
+       successful step; every other step restores the saved fader baseline. */
     if (rt_is_cc(rt)) {
         int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);
         uint8_t base = f >= 0 ? fad_val_get(f) : 64;
-        out_cc(ch, rt_cc_number(rt), v.lock ? (uint8_t)(v.lock - 1) : base);
+        bool fire_lock = rec_skip[rt] != (int32_t)g + 1 &&
+            cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM)) &&
+            (!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)]);
+        if (rec_skip[rt] == (int32_t)g + 1) rec_skip[rt] = 0;
+        out_cc(ch, rt_cc_number(rt), fire_lock && v.lock ? (uint8_t)(v.lock - 1) : base);
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
