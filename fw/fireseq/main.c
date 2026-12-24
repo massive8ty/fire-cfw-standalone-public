@@ -2812,7 +2812,7 @@ static void __attribute__((noinline)) render(void)
         for (int r = 0; r < VIEW_ROWS; r++) {
             int f = *s.top + r;
             fl[r].used = f < s.n ? 1 : !s.daw && f == s.n ? 0 : -1;
-            fl[r].num = f + 1; fl[r].cc = f < s.n && !s.daw ? G.fad_cc[f] : 0; fl[r].val = f < s.n ? s.val[f] : 0;
+            fl[r].num = f + 1; fl[r].cc = f < s.n && !s.daw ? fad_cc_get(f) : 0; fl[r].val = f < s.n ? fad_val_get(f) : 0;
             nm[r] = f < s.n && s.daw ? daw.name[f] : 0;
         }
         scr_fader_rows(fl, s.daw ? nm : 0);
@@ -2982,7 +2982,7 @@ static void scroll_faders(int d)
     (void)ctl_fset_scroll(s.top, d, fad_max_top());
     dirty = true;
 }
-static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], fad_val_get(f)); }
+static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (fad_ch_get(f) - 1)), fad_cc_get(f), fad_val_get(f)); }
 /* a new level from the Fire (tap / knob) for row f of the set on screen: FADERS sends its CC (the level rides along with
    the next save), the DAW page sends 1D to the host (RAM only). Nothing is sent when the level did not change. */
 /* v0.31f: a DAW row's 14-bit level from the Fire (tap / knob): stored, sent as 1D, never saved */
