@@ -26,7 +26,7 @@
  *
  * Tracks (v0.29): 0-15 = T1-T16 (drum), 16-23 = M1-M8 (melodic), 24-31 = T17-T24 (drum entries again).
  *
- * Saved record of one pattern (v3, v0.29, kinds 17-48):
+ * Saved record of one pattern (v3, v0.29, kinds 17-32):
  *   [0] format 3  [1] drum entry size  [2] melodic entry size  [3] track count N (32)
  *   [4 .. 4+N)          track lengths (1-128, 0 = 16)
  *   [4+N .. 4+17N)      lit-step maps, N tracks x 4 little-endian 32-bit words
@@ -39,7 +39,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define ST_PATTERNS 32
+#define ST_PATTERNS 16
 #define ST_TRACKS 56
 #define ST_MEL_FIRST 32                             /* new layout: T1-T32, then M33-M56 */
 #define ST_MEL_END 56
