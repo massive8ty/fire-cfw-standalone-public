@@ -679,7 +679,8 @@ static inline uint8_t *rt_track_level_p(int t)
 static uint64_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
 static uint64_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
 static uint64_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
-static uint64_t mute_blink_mask[PATTERNS];            /* only directly pressed unmuted pads queued to mute blink white/column */
+static uint64_t mute_blink_mask[PATTERNS];            /* previously active pads in an exclusive switch blink in column colour */
+static uint64_t mute_white_mask[PATTERNS];            /* queued destination pads and direct queued mutes blink white */
 static uint64_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* saved mute bits use T1-T32, then M33-M56 */
 {
@@ -1993,13 +1994,14 @@ static void paint_mute(void)
                 bool used = steps_track_used(CURPAT, rt);
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
-                bool queued_mute_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;
-                if (used && queued_mute_blink) {
-                    /* Only the directly pressed unmuted pad queued for muting blinks. */
-                    int k = blink ? 7 : 3;
-                    R = (rgb[0] * k + 6) / 7;
-                    Gn = (rgb[1] * k + 6) / 7;
-                    B = (rgb[2] * k + 6) / 7;
+                bool queued_colour_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;
+                bool queued_white_blink = ((mute_white_mask[CURPAT] >> rt) & 1u) != 0;
+                if (used && queued_white_blink) {
+                    /* New exclusive destination and directly queued mutes flash white. */
+                    if (blink) R = Gn = B = 7;
+                } else if (used && queued_colour_blink) {
+                    /* The previously active pad flashes in its own column colour. */
+                    if (blink) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
                 } else if (alt) {
                     /* STACK view only illuminates populated tracks. STACK members
                        take their own column colour so membership is scannable. */
@@ -3468,12 +3470,24 @@ static void mute_trigger_rt(int rt)
     uint64_t bit = UINT64_C(1) << rt;
     if (queued) {
         pend_flip[CURPAT] ^= change;
-        if (mode == MODE_MUTE && !(current & bit) && (target & bit))
-            mute_blink_mask[CURPAT] |= bit;
-        else
-            mute_blink_mask[CURPAT] &= ~bit;
+        mute_blink_mask[CURPAT] &= ~change;
+        mute_white_mask[CURPAT] &= ~change;
+        if (mode == MODE_MUTE) {
+            uint64_t newly_muted = change & target;
+            uint64_t newly_unmuted = change & ~target;
+            if (newly_muted && newly_unmuted) {
+                /* Exclusive column switch: old active pad keeps its colour;
+                   the newly selected destination flashes white until launch. */
+                mute_blink_mask[CURPAT] |= newly_muted;
+                mute_white_mask[CURPAT] |= newly_unmuted;
+            } else if (!(current & bit) && (target & bit)) {
+                /* A normal direct mute request flashes the pressed pad white. */
+                mute_white_mask[CURPAT] |= bit;
+            }
+        }
     } else {
-        mute_blink_mask[CURPAT] &= ~bit;
+        mute_blink_mask[CURPAT] &= ~change;
+        mute_white_mask[CURPAT] &= ~change;
         G.pat_mute[CURPAT] = target;
         touched_global();
     }
@@ -3543,7 +3557,7 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
-    mute_blink_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */
+    mute_blink_mask[p] = 0; mute_white_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */
     if (mutes_wait()) { pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p]; mute_snapshot_recall_pending = pend_flip[p] != 0; }
     else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
     pend_solo_set = false; pend_solo = 0;
@@ -3570,6 +3584,7 @@ static void mute_apply(uint32_t g)
             G.pat_mute[p] ^= pend_flip[p];
             pend_flip[p] = 0;
             mute_blink_mask[p] = 0;
+            mute_white_mask[p] = 0;
         }
         touched_global();
     }

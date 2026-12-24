@@ -130,12 +130,16 @@ check("if (step_view_muted(t)) R = Gn = B = 1;" in MAIN
 check("if (used && stacked)" in MAIN and "else if (used) R = Gn = B = 1;" in MAIN,
       "STACK view only lights populated tracks and keeps empty tracks dark")
 check("static uint64_t mute_blink_mask[PATTERNS];" in MAIN
-      and "bool queued_mute_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;" in MAIN
-      and "if (used && queued_mute_blink)" in MAIN
-      and "if (mode == MODE_MUTE && !(current & bit) && (target & bit))" in MAIN
-      and "mute_blink_mask[p] = 0;" in MAIN
-      and "mute_blink_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */" in MAIN,
-      "only a directly pressed unmuted MUTE pad queued for muting blinks; exclusive collateral changes and snapshot recall do not")
+      and "static uint64_t mute_white_mask[PATTERNS];" in MAIN
+      and "bool queued_colour_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;" in MAIN
+      and "bool queued_white_blink = ((mute_white_mask[CURPAT] >> rt) & 1u) != 0;" in MAIN
+      and "if (used && queued_white_blink)" in MAIN
+      and "else if (used && queued_colour_blink)" in MAIN
+      and "uint64_t newly_muted = change & target;" in MAIN
+      and "uint64_t newly_unmuted = change & ~target;" in MAIN
+      and "mute_white_mask[p] = 0;" in MAIN
+      and "mute_blink_mask[p] = 0; mute_white_mask[p] = 0;" in MAIN,
+      "exclusive switches blink the old pad in column colour and destination white; direct queued mutes blink white")
 check("R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;" in MAIN,
       "STEP gate tails use the lowest dim LED level")
 check('static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};' in MAIN
