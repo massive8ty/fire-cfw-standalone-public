@@ -3497,18 +3497,9 @@ static void mute_trigger_rt(int rt)
 static void mute_all_current_pattern(void)
 {
     const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;
-    uint64_t current = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
-    uint64_t change = all ^ current;
-    if (mutes_wait()) {
-        pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;
-        mute_blink_mask[CURPAT] = change;
-        mute_white_mask[CURPAT] = 0;
-    } else {
-        G.pat_mute[CURPAT] = all;
-        pend_flip[CURPAT] = 0;
-        mute_blink_mask[CURPAT] = mute_white_mask[CURPAT] = 0;
-        touched_global();
-    }
+    if (mutes_wait()) pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;
+    else { G.pat_mute[CURPAT] = all; pend_flip[CURPAT] = 0; touched_global(); }
+    mute_blink_mask[CURPAT] = mute_white_mask[CURPAT] = 0;
     dirty = true;
 }
 static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }

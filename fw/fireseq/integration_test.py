@@ -185,9 +185,8 @@ check("G.pat_mute[p] = G.pat_mute[src];" in MAIN
       and "pend_flip[p] = 0;" in MAIN,
       "MUTE pattern copy duplicates the source pattern mute state")
 check("static void mute_all_current_pattern(void)" in MAIN
-      and "const uint64_t all = (UINT64_C(1) << RT_TRACKS) - 1u;" in MAIN
       and "pend_flip[CURPAT] = G.pat_mute[CURPAT] ^ all;" in MAIN
-      and "mute_blink_mask[CURPAT] = change;" in MAIN,
+      and "G.pat_mute[CURPAT] = all;" in MAIN,
       "SHIFT + first MUTE side button queues all current-pattern tracks muted")
 check("mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;" in MAIN
       and "mute_copy_track_src = -1;" in MAIN and "if (copy_track_runtime(CURPAT, src, CURPAT, t))" in MAIN
