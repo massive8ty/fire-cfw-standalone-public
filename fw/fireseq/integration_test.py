@@ -120,7 +120,7 @@ check("Occupied cells are" in MAIN and "while (to >= 0 && to < len && steps_read
 check("mute56_trigger_mask(rt, current, stack)" in MAIN
       and "step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT))" in MAIN,
       "STEP row mute/solo reuses MUTE's STACK-aware exclusivity rules")
-check("bool microtimed = false;" not in MAIN and "if (muted_now && !queued_mute_blink) R = Gn = B = 1;" in MAIN
+check("bool microtimed = false;" not in MAIN and "if (muted_now && !queued_white_blink) R = Gn = B = 1;" in MAIN
       and "bool blink = (ms_ticks / 400) & 1" in MAIN
       and "uint32_t beat_us = cur_step_us() * 4u;" in MAIN,
       "MUTE muted pads use lower grey brightness and unmuted playback pulse is quarter-note synced")
