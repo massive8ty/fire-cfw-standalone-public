@@ -33,18 +33,23 @@ jobs:
       - name: Download TinyUSB and STM32F4 dependencies
         run: |
           mkdir -p "$HOME/fire_fw/deps"
-          # Restore the previously confirmed USB-enumeration TinyUSB baseline.
-          # Use the same recursive submodule/dependency setup as the known-good
-          # diagnostic build; do not substitute a newer upstream revision.
-          git clone --recurse-submodules https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          cd "$HOME/fire_fw/deps/tinyusb"
-          git checkout --detach 6e988d03a7dd2a216c980cd31628872897ab91fd
-          git submodule update --init --recursive
-          python3 tools/get_deps.py stm32f4
+          # Restore the exact TinyUSB revision used by the USB-enumeration diagnostic
+          # and the successful public v0.49b baseline: 9beae8daa59b67bcf401eea3310c21827cf2105d.
+          # Pin the two STM32F4/CMSIS dependencies exactly as that diagnostic did.
+          git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
+          git -C "$HOME/fire_fw/deps/tinyusb" checkout --detach 9beae8daa59b67bcf401eea3310c21827cf2105d
 
-          test -f src/tusb.c
-          test -d hw/mcu/st/cmsis_device_f4/Include
-          test -d lib/CMSIS_5/CMSIS/Core/Include
+          git init "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4"
+          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" fetch --depth 1 https://github.com/STMicroelectronics/cmsis_device_f4.git 3c77349ce04c8af401454cc51f85ea9a50e34fc1
+          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" checkout --detach FETCH_HEAD
+
+          git init "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5"
+          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" fetch --depth 1 https://github.com/ARM-software/CMSIS_5.git 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
+          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" checkout --detach FETCH_HEAD
+
+          test -f "$HOME/fire_fw/deps/tinyusb/src/tusb.c"
+          test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
+          test -d "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include"
 
       - name: Run host regression suites
         run: |
