@@ -793,6 +793,7 @@ static bool first_step_pending, skip_first_bar_transition;
 static bool count_in_active;
 static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
+static bool cc_restore_pending[RT_TRACKS];             /* a CC p-lock is restored once at the following step boundary */
 static bool has_played;                             /* false after a rewind: playheads hidden */
 static uint32_t grid_us, step_start_us;
 static int pending = -1;                            /* gstep whose (possibly swung) notes are still due */
@@ -1547,16 +1548,17 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
     int lv = v.b & 3;
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
-    /* CC lanes are continuous: a lock overrides the lane only on its
-       successful step; every other step restores the saved fader baseline. */
+    /* A CC p-lock sends only its programmed value. Its baseline is restored
+       once at the next step boundary by play_step(), not streamed on empty steps. */
     if (rt_is_cc(rt)) {
-        int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);
-        uint8_t base = f >= 0 ? fad_val_get(f) : 64;
         bool fire_lock = rec_skip[rt] != (int32_t)g + 1 &&
             cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM)) &&
             (!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)]);
         if (rec_skip[rt] == (int32_t)g + 1) rec_skip[rt] = 0;
-        out_cc(ch, rt_cc_number(rt), fire_lock && v.lock ? (uint8_t)(v.lock - 1) : base);
+        if (fire_lock && v.lock) {
+            out_cc(ch, rt_cc_number(rt), (uint8_t)(v.lock - 1));
+            cc_restore_pending[rt] = true;
+        }
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
@@ -1645,6 +1647,14 @@ static void play_step(uint32_t g, uint32_t now)
     uint64_t skip = early_pattern == CURPAT ? early_done : 0;
     early_done = 0;
     for (int rt = 0; rt < RT_TRACKS; rt++) {
+        /* Restore only after a lock was actually sent, once, at the next grid
+           boundary. This also handles an empty or muted following step. */
+        if (rt_is_cc(rt) && cc_restore_pending[rt]) {
+            int ch = rt_channel(rt);
+            int f = pattern_fader_slot(ch, rt_cc_number(rt), false, 64);
+            out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);
+            cc_restore_pending[rt] = false;
+        }
         if (rt_muted_at(rt, CURPAT, g, false)) { if (held_notes[rt].n) play_release(&held_notes[rt], &OUT); continue; }
         if (skip & (UINT64_C(1) << rt)) continue;
         int len = rt_tlen(CURPAT, rt);
@@ -1653,15 +1663,7 @@ static void play_step(uint32_t g, uint32_t now)
         int pos = (int)(gp % (uint32_t)len);
         step_t v;
         if (rec_held_rt(rt, CURPAT, pos, now)) continue;
-        if (!steps_read(CURPAT, rt, pos, &v)) {
-            if (rt_is_cc(rt)) {
-                int ch = rt_channel(rt), cc = rt_cc_number(rt);
-                int f = pattern_fader_slot(ch, cc, false, 64);
-                out_cc((uint8_t)(ch - 1), (uint8_t)cc, f >= 0 ? fad_val_get(f) : 64);
-                flash_ms[rt] = ms_ticks ? ms_ticks : 1;
-            }
-            continue;
-        }
+        if (!steps_read(CURPAT, rt, pos, &v)) continue;
         if (v.cond & STEP_LATE) timing_add(0, rt, gp, now + units_us(v.off, cur_step_us()), v);
         else play_track(rt, CURPAT, g, gp, now, v);
     }

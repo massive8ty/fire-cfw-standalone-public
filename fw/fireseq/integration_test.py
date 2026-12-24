@@ -185,11 +185,11 @@ check("int step_pattern = redo ? steps_redo() : steps_undo();" in MAIN
       and 'status_brief(redo ? "redo step" : "undo step");' in MAIN,
       "ALT+STOP and ALT+REC dispatch to the two-action step history")
 
-check("int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);" in MAIN
-      and "fire_lock && v.lock ? (uint8_t)(v.lock - 1) : base" in MAIN
-      and "if (rt_is_cc(rt)) {" in MAIN
-      and "out_cc((uint8_t)(ch - 1), (uint8_t)cc, f >= 0 ? fad_val_get(f) : 64);" in MAIN,
-      "CC p-locks restore the saved fader baseline on unlocked and empty steps")
+check("cc_restore_pending[rt] = true;" in MAIN
+      and "if (rt_is_cc(rt) && cc_restore_pending[rt])" in MAIN
+      and "out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);" in MAIN
+      and "if (!steps_read(CURPAT, rt, pos, &v)) continue;" in MAIN,
+      "CC p-lock sends only its value and restores baseline once at the next step boundary")
 check("cond_ok(cond_of(v.cond)" in MAIN and "(!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)])" in MAIN,
       "CC p-locks respect step conditions and probability before applying a lock")
 check('o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);' in MAIN
