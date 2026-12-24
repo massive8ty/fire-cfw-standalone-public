@@ -175,6 +175,7 @@ check("case IN_STOP:\n            if (fire_held(IN_ALT)) { undo_do(false); break
       and "if (fire_held(IN_SHIFT)) { undo_do" not in MAIN,
       "ALT+STOP performs undo and ALT+REC performs redo without SHIFT+REC")
 check("static void undo_do(bool redo)" in MAIN and "if (redo != undo_redo)" in MAIN,
+       "undo and redo are explicit directional operations")
 check("int steps_undo(void);" in STEPS_H and "int steps_redo(void);" in STEPS_H
       and "step_undo_t step_undo[2]" in STEPS_C and "step_undo_push(p, t, s, &before, &after);" in STEPS_C,
       "two-action step journal captures before/after values for note deletion and CC lock edits")
@@ -182,7 +183,6 @@ check("int step_pattern = redo ? steps_redo() : steps_undo();" in MAIN
       and 'status_brief(redo ? "redo step" : "undo step");' in MAIN,
       "ALT+STOP and ALT+REC dispatch to the two-action step history")
 
-      "undo and redo are explicit directional operations")
 check("int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);" in MAIN
       and "fire_lock && v.lock ? (uint8_t)(v.lock - 1) : base" in MAIN
       and "if (rt_is_cc(rt)) {" in MAIN
