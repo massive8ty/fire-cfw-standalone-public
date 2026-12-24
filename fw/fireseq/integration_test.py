@@ -102,7 +102,7 @@ check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fir
 check("fireseq-store2-test" in WORKFLOW and "integration_test.py" in WORKFLOW
       and "menu_render.py" in WORKFLOW and "host_vu_test.py" in WORKFLOW,
       "CI runs storage power-loss, integration, menu and host-VU checks")
-check("9beae8daa59b67bcf401eea3310c21827cf2105d" in WORKFLOW,
+check("6e988d03a7dd2a216c980cd31628872897ab91fd" in WORKFLOW,
       "CI pins the known-good TinyUSB revision")
 check("eq 98304" in MAKEFILE and "EndOfFlashToken" in MAKEFILE and "fireseq-firmware" in WORKFLOW,
       "ARM image size, end token and firmware artifact are verified")
