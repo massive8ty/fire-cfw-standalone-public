@@ -2895,7 +2895,7 @@ static void __attribute__((noinline)) render(void)
         uint8_t b = sv.b;
         if (!rt_track_is_melodic(held_t)) {       /* T1-T32 dedicated 1A-1D / 2A-2D editor */
             if (knob_page == 0) {
-                o = cat(buf, "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
+                o = cat(buf, rt_is_cc(held_t) ? "1A CC value " : "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
                 draw_text(0, SCR_BODY_Y, buf, 1);
                 o = cat(buf, "1B "); cat(o, COND_NAME[cond_of(sv.cond)]);
                 draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
