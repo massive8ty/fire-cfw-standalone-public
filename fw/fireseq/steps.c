@@ -139,6 +139,7 @@ uint32_t steps_pattern_size(int p) { return p >= 0 && p < ST_PATTERNS ? live_siz
 
 void steps_clear_all(void)
 {
+    steps_undo_clear();
     memset(steps_len, 0, sizeof steps_len);
     memset(off, 0, sizeof off);
 }
@@ -146,6 +147,7 @@ void steps_clear_all(void)
 void steps_clear_pattern(int p)
 {
     if (p < 0 || p >= ST_PATTERNS) return;
+    steps_undo_clear();
     uint32_t a = off[blk(p, 0)], n = off[blk(p, ST_TRACKS)] - a;
     close_gap(a, n, blk(p, ST_TRACKS) - 1);
     for (int t = 1; t < ST_TRACKS; t++) off[blk(p, t)] = (uint16_t)a;   /* (every block empty: its map goes with it) */
