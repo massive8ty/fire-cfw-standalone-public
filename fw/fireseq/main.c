@@ -2123,7 +2123,7 @@ static void __attribute__((noinline)) paint(void)
                     if (special && ((ms_ticks / 300) & 1)) k = k > 2 ? k - 2 : 1;   /* gentle pulse: the step has settings */
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
                     if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
-                    if (is_head) R = Gn = B = 7;
+                    if (is_head && !step_view_muted(t)) R = Gn = B = 7;
                 } else {
                     /* T1-T32 explicit gate length: show the occupied span as dim continuation cells.
                        The trigger step keeps its velocity colour; following empty cells use a clearly visible dim level. */
@@ -4283,7 +4283,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 dirty = true;
             } else start(now);
             break;
-        case IN_STOP: stop(true); break;
+        case IN_STOP:
+            if (fire_held(IN_ALT)) { undo_do(); break; }
+            stop(true); break;
         case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
                 G.song_on = !G.song_on;
@@ -4313,7 +4315,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_SHIFT)) tap_tempo();
             break;
         case IN_REC:
-            if (fire_held(IN_SHIFT)) { undo_do(); break; }   /* v0.29: SHIFT + REC = undo / redo */
+            if (fire_held(IN_ALT)) { undo_do(); break; }   /* ALT + REC = redo / undo toggle */
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
