@@ -3020,7 +3020,7 @@ static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
     uint32_t m = 0;
     for (int i = 0; i < G.fad_n; i++) if (fad_ch_get(i) == (uint8_t)((st & 15) + 1) && fad_cc_get(i) == (num & 127) && fad_val_get(i) != (val & 127)) { fad_val_set(i, val & 127); if (i >= fad_top && i < fad_top + VIEW_ROWS) m |= 1u << (i - fad_top); }
-    if (m && mode == MODE_FADER && (m >> fad_top & ((1u << VIEW_ROWS) - 1u))) dirty = true;
+    if (m && mode == MODE_FADER) dirty = true; /* m contains only visible rows, relative to fad_top */
 }
 static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
 {
