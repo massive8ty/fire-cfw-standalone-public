@@ -3327,7 +3327,17 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
 /* ALT + STOP = undo; ALT + REC = redo. */
 static void undo_do(bool redo)
 {
-    undo_open = false;                              /* a running gesture (a REC take) ends here: its next change is a new edit */
+    undo_open = false;
+    int step_pattern = redo ? steps_redo() : steps_undo();
+    if (step_pattern >= 0) {
+        undo_pat = -1; undo_len[0] = undo_len[1] = 0;
+        cancel_save_of(KIND_PAT(step_pattern));
+        edited_pattern(step_pattern);
+        edited_global();
+        dirty = true;
+        status_brief(redo ? "redo step" : "undo step");
+        return;
+    }                              /* a running gesture (a REC take) ends here: its next change is a new edit */
     static char undo_msg[12];                       /* v0.40g: the undo messages are brief (they go by themselves) */
     if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : redo ? "no redo" : "no undo"); return; }
     if (redo != undo_redo) { status_brief(redo ? "no redo" : "no undo"); return; }

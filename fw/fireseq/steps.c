@@ -158,9 +158,56 @@ bool steps_read(int p, int t, int s, step_t *o)
     return true;
 }
 
+/* Two-action sparse-step undo journal. Stores only the two changed step values. */
+typedef struct { int8_t p, t, s; step_t before, after; } step_undo_t;
+static step_undo_t step_undo[2];
+static uint8_t step_undo_count, step_undo_pos;
+static bool step_undo_applying;
+
+static bool step_equal(const step_t *a, const step_t *b)
+{
+    return a->b == b->b && a->note == b->note && a->cond == b->cond &&
+        a->lock == b->lock && a->ch2 == b->ch2 && a->ch3 == b->ch3 &&
+        a->vel == b->vel && a->ch4 == b->ch4 && a->off == b->off &&
+        a->held == b->held;
+}
+static void step_undo_push(int p, int t, int s, const step_t *before, const step_t *after)
+{
+    if (step_undo_applying || step_equal(before, after)) return;
+    if (step_undo_pos < step_undo_count) step_undo_count = step_undo_pos;
+    if (step_undo_count == 2) {
+        step_undo[0] = step_undo[1];
+        step_undo_count = step_undo_pos = 1;
+    }
+    step_undo[step_undo_count].p = (int8_t)p;
+    step_undo[step_undo_count].t = (int8_t)t;
+    step_undo[step_undo_count].s = (int8_t)s;
+    step_undo[step_undo_count].before = *before;
+    step_undo[step_undo_count].after = *after;
+    step_undo_count++;
+    step_undo_pos = step_undo_count;
+}
+static int step_undo_apply(bool redo)
+{
+    if (redo ? step_undo_pos >= step_undo_count : step_undo_pos == 0) return -1;
+    uint8_t index = redo ? step_undo_pos : (uint8_t)(step_undo_pos - 1);
+    step_undo_t *u = &step_undo[index];
+    step_undo_applying = true;
+    bool ok_write = steps_write(u->p, u->t, u->s, redo ? &u->after : &u->before);
+    step_undo_applying = false;
+    if (!ok_write) return -1;
+    if (redo) step_undo_pos++; else step_undo_pos--;
+    return u->p;
+}
+int steps_undo(void) { return step_undo_apply(false); }
+int steps_redo(void) { return step_undo_apply(true); }
+void steps_undo_clear(void) { step_undo_count = step_undo_pos = 0; }
+
 bool steps_write(int p, int t, int s, const step_t *v)
 {
     if (!ok(p, t, s)) return false;
+    step_t before, after;
+    steps_read(p, t, s, &before);
     int k = blk(p, t);
     uint32_t e = esize(t), w = (uint32_t)s >> 5, bit = 1u << (s & 31);
     if (!(v->b & 3)) {                              /* off: remove the step */
@@ -168,6 +215,8 @@ bool steps_write(int p, int t, int s, const step_t *v)
             if ((uint32_t)(off[k + 1] - off[k]) == ST_MAPB + e) close_gap(off[k], ST_MAPB + e, k);   /* its last step: the block goes, map and all */
             else { close_gap(off[k] + ST_MAPB + rank(p, t, s) * e, e, k); set_mapw(k, (int)w, mapw(k, (int)w) & ~bit); }
         }
+        memset(&after, 0, sizeof after);
+        step_undo_push(p, t, s, &before, &after);
         return true;
     }
     if (!lit(p, t, s)) {
@@ -182,6 +231,8 @@ bool steps_write(int p, int t, int s, const step_t *v)
         set_mapw(k, (int)w, mapw(k, (int)w) | bit);
     }
     pack(t, v, pool + off[k] + ST_MAPB + rank(p, t, s) * e);
+    steps_read(p, t, s, &after);
+    step_undo_push(p, t, s, &before, &after);
     return true;
 }
 
