@@ -2183,7 +2183,8 @@ static void __attribute__((noinline)) paint(void)
                         }
                     }
                     if (gate_tail) {
-                        R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;
+                        if (step_view_muted(t)) R = Gn = B = 1;
+                        else { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
                     } else if (is_head) {
                         R = Gn = B = 2;
                     } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
@@ -2795,6 +2796,24 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
+        if (mode == MODE_MUTE) {
+            /* Replace the textual Bar N status with a compact pattern-length
+               timeline. Filled = current playback bar; outlined = other bars. */
+            int bars = pat_bars(CURPAT);
+            if (bars < 1) bars = 1;
+            if (bars > 8) bars = 8;
+            int active = (playing || ext_playing)
+                       ? (int)((gstep ? gstep - 1u : 0u) / PAGE)
+                       : (int)play_start_page;
+            if (active < 0) active = 0;
+            if (active >= bars) active = bars - 1;
+            draw_fill(78, 0, 127, 8, 0);
+            for (int b = 0; b < bars; b++) {
+                int x = 80 + b * 6;
+                if (b == active) draw_fill(x, 1, x + 4, 7, 1);
+                else draw_rect(x, 1, x + 4, 7);
+            }
+        }
         if (mode == MODE_MUTE && pat_live_cc >= 0) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
