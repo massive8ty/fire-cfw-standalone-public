@@ -2221,14 +2221,15 @@ static bool cc_undo_apply(bool redo)
     if (redo ? cc_undo_pos >= cc_undo_count : cc_undo_pos == 0) return false;
     uint8_t index = redo ? cc_undo_pos : (uint8_t)(cc_undo_pos - 1);
     cc_undo_t *u = &cc_undo[index];
-    uint8_t value = redo ? u->new_knob : u->old_knob;
-    kb_val[u->kc][u->bank][u->knob] = value;
+    uint8_t knob_value = redo ? u->new_knob : u->old_knob;
+    uint8_t midi_value = u->slot >= 0 ? (redo ? u->new_fader : u->old_fader) : knob_value;
+    kb_val[u->kc][u->bank][u->knob] = knob_value;
     if (u->slot >= 0) {
-        fad_val_set(u->slot, redo ? u->new_fader : u->old_fader);
+        fad_val_set(u->slot, midi_value);
         edited_global();
     }
-    midi_send3((uint8_t)(0xB0 | u->channel), u->cc, value);
-    pat_live_cc = u->cc; pat_live_value = value; pat_live_cc_ms = ms_ticks;
+    midi_send3((uint8_t)(0xB0 | u->channel), u->cc, midi_value);
+    pat_live_cc = u->cc; pat_live_value = midi_value; pat_live_cc_ms = ms_ticks;
     if (redo) cc_undo_pos++; else cc_undo_pos--;
     dirty = true;
     status_brief(redo ? "redo CC" : "undo CC");

@@ -199,8 +199,9 @@ check("static void undo_do(bool redo)" in MAIN and "if (redo != undo_redo)" in M
 check("UNDO_EVENT_STEP = 1, UNDO_EVENT_CC = 2" in MAIN
       and "steps_undo_event_push(void)" in MAIN and "undo_event_push(UNDO_EVENT_CC);" in MAIN,
       "STEP edits and live MUTE CC changes share the two-action undo order")
-check("cc_undo_apply(bool redo)" in MAIN and "fad_val_set(u->slot, redo ? u->new_fader : u->old_fader);" in MAIN
-      and "midi_send3((uint8_t)(0xB0 | u->channel), u->cc, value);" in MAIN,
+check("cc_undo_apply(bool redo)" in MAIN and "fad_val_set(u->slot, midi_value);" in MAIN
+      and "midi_send3((uint8_t)(0xB0 | u->channel), u->cc, midi_value);" in MAIN
+      and "u->slot >= 0 ? (redo ? u->new_fader : u->old_fader) : knob_value" in MAIN,
       "live CC undo/redo restores both MIDI output and saved fader/knob value")
 check("cc_undo_push(kc, b, k, ch, f, undo_slot" in MAIN
       and "bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE" in MAIN,
