@@ -3558,9 +3558,24 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
-    mute_blink_mask[p] = 0; mute_white_mask[p] = 0; /* snapshot recall never uses direct-pad queued-mute feedback */
-    if (mutes_wait()) { pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p]; mute_snapshot_recall_pending = pend_flip[p] != 0; }
-    else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
+    /* Classify the snapshot delta exactly like an exclusive queued MUTE switch:
+       tracks that stop playing keep blinking in their column colour; destinations
+       blink white until the selected quantisation boundary applies the snapshot. */
+    mute_blink_mask[p] = 0; mute_white_mask[p] = 0;
+    if (mutes_wait()) {
+        uint64_t current = G.pat_mute[p];
+        uint64_t target = G.mute_snapshot_pat[p];
+        uint64_t change = current ^ target;
+        pend_flip[p] = change;
+        mute_blink_mask[p] = change & target;       /* newly muted: still playing until the cue */
+        mute_white_mask[p] = change & ~target;      /* newly unmuted: queued destination */
+        mute_snapshot_recall_pending = change != 0;
+    } else {
+        G.pat_mute[p] = G.mute_snapshot_pat[p];
+        pend_flip[p] = 0;
+        mute_snapshot_recall_pending = false;
+        mute_snapshot_recall_until = ms_ticks + 450u;
+    }
     pend_solo_set = false; pend_solo = 0;
     solo_v = 0; mom_v = 0;
 

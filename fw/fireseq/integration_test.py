@@ -160,7 +160,10 @@ check("static void mute_snapshot_save(void)" in MAIN
       and "G.mute_snapshot_pattern_fad_val[p]" in MAIN and "G.mute_snapshot_pattern_fad_n[p]" in MAIN
       and "G.mute_snapshot_pattern_valid |= UINT32_C(1) << p;" in MAIN
       and "pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];" in MAIN
-      and "if (mutes_wait()) { pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p]; mute_snapshot_recall_pending = pend_flip[p] != 0; }" in MAIN
+      and "uint64_t change = current ^ target;" in MAIN
+      and "mute_blink_mask[p] = change & target;" in MAIN
+      and "mute_white_mask[p] = change & ~target;" in MAIN
+      and "mute_snapshot_recall_pending = change != 0;" in MAIN
       and "fader_send(f);" in MAIN
       and "if (row == 0) mute_snapshot_recall();" in MAIN
       and "else if (row == 1) mute_snapshot_save();" in MAIN,
