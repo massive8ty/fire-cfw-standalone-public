@@ -2009,7 +2009,7 @@ static void paint_mute(void)
                         B = (rgb[2] * 3 + 6) / 7;
                     } else if (used) R = Gn = B = 1;
                 } else if (used) {
-                    if (muted_now && !queued) R = Gn = B = 1; /* muted but populated: very dim grey */
+                    if (muted_now && !queued_mute_blink) R = Gn = B = 1; /* muted but populated: very dim grey */
                     else {
                         int k = (playing || ext_playing) ? (blink ? 7 : 2) : 7;
                         R = (rgb[0] * k + 6) / 7;
