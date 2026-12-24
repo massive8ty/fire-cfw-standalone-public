@@ -3628,8 +3628,12 @@ static int step_knob(int t, int s, int k, int v, bool newest)
         else if (k == 1) {
             if (!*rt_track_lock_cc_p(t) && !rt_is_cc(t)) return 1;
             int l = sv.lock;
-            if (!l && v > 0) l = 65 + (v - 1); else l += v;
-            sv.lock = (uint8_t)(l < 0 ? 0 : l > 128 ? 128 : l);
+            /* CC lock storage is value + 1: 1 is an explicit MIDI CC value of 0,
+               while 0 means no per-step lock. Start an unset lock at the track's
+               neutral value (64), then allow either direction, including zero. */
+            if (!l) l = 65 + (v > 0 ? v - 1 : v);
+            else l += v;
+            sv.lock = (uint8_t)(l < 1 ? 1 : l > 128 ? 128 : l);
         } else if (k == 2) {
             int ci = chord_index(sv.ch2, sv.ch3, sv.ch4);
             if (ci < 0) ci = 0;
