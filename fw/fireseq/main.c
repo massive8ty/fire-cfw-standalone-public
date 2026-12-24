@@ -2141,7 +2141,7 @@ static void __attribute__((noinline)) paint(void)
                     bool special = step_prob(sb) || step_ratchet(sb) > 1 || (sb >> 6) || sv.cond || sv.lock || sv.ch2 || sv.ch3 || sv.ch4;
                     if (special && ((ms_ticks / 300) & 1)) k = k > 2 ? k - 2 : 1;   /* gentle pulse: the step has settings */
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-                    if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
+                    if (step_view_muted(t)) R = Gn = B = 1; /* muted MIDI steps are neutral dim grey, not dimmed track colour */
                     if (is_head && !step_view_muted(t)) R = Gn = B = 7;
                 } else {
                     /* T1-T32 explicit gate length: show the occupied span as dim continuation cells.

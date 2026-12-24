@@ -124,6 +124,9 @@ check("bool microtimed = false;" not in MAIN and "if (muted_now && !queued) R = 
       and "bool blink = (ms_ticks / 400) & 1" in MAIN
       and "uint32_t beat_us = cur_step_us() * 4u;" in MAIN,
       "MUTE muted pads use lower grey brightness and unmuted playback pulse is quarter-note synced")
+check("if (step_view_muted(t)) R = Gn = B = 1;" in MAIN
+      and "if (is_head && !step_view_muted(t)) R = Gn = B = 7;" in MAIN,
+      "muted STEP notes render as dim neutral grey and do not flash white on the playhead")
 check("if (used && stacked)" in MAIN and "else if (used) R = Gn = B = 1;" in MAIN,
       "STACK view only lights populated tracks and keeps empty tracks dark")
 check("bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;" in MAIN
