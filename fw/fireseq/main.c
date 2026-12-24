@@ -725,8 +725,6 @@ static inline int step_view_pos(int rt, uint32_t g) { int n = step_view_len(CURP
 static inline bool step_view_muted(int rt) { return rt_muted_at(rt, CURPAT, 0, false); }
 /* the note a step plays: a melodic step's own note, a drum track's note */
 static inline uint8_t melodic_note(uint8_t n) { return n ? n : 60; }
-static inline int kb_track(void) { return DTRACKS + G.kb_track % MTRACKS; }   /* NOTE mode's melodic track */
-static inline int kb_base(void) { return (G.kb_base >= 1 && G.kb_base <= 96) ? G.kb_base : 48; }
 
 
 /* Tracks are named by number only (T1-T16): what a note sounds like depends on where it's sent,
@@ -873,7 +871,7 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_NOTE, MODE_FADER, MODE_UNI, MODE_CHORD, MODE_MUTE };
+enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE };
 static int mode = MODE_STEP;
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
@@ -881,11 +879,10 @@ static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held o
 static bool audition_on;   /* SELECT push in STEP, session only */
 static bool accent_on;                              /* v0.45 ACCENT mode (SHIFT + STEP, the Fire's printed ACCENT; the owner: it replaces SHIFT +
                                                        pad): live pads play accent, new steps go in as accents. RAM */
-static struct { uint8_t note, chan; bool keys, on, cc; uint8_t off, n2, n3, n4; } live[64];   /* v0.40 n2 / n3 = a chord pad's other notes + 1 (0 = none) */   /* what each pad's press sent, so its release matches (cc = a CC, not a note: its release sends CC note = off) */
+static struct { uint8_t note, chan; bool on, cc; uint8_t off; } live[64];   /* what each pad's press sent, so its release matches */
 /* v0.36: the ORC pads page (the 0A / 0B pad surface, v0.19-v0.35) is gone (the owner 2026-11-12: "an orc page that does
    nothing"; ORC mode replaced it). 0A / 0B are still accepted and ignored so an older ORC does no harm; 07 reports 0, 0
    where it reported the surface. Its RAM (colours 192 B + a flag per pad) went to DAW mode. */
-static uint8_t notes_held[128];                     /* NOTE mode: pads holding each note (a note can sit on 2 pads) */
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
@@ -912,7 +909,7 @@ static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note t
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 112
 static int fad_top;                                 /* first visible fader */
-static int perf_last = MODE_FADER, note_last = MODE_NOTE;   /* v0.49b: the view PERFORM / NOTE reopen (RAM) */
+static int perf_last = MODE_FADER;
 static bool trkvol_last;                            /* v0.49b: STEP reopens the track faders if they were up */
 /* v0.31d: the DAW page = a second FADER SET the host defines (1A / 1B / 1C), RAM only, never saved. The fader code (pads,
    knobs 1-4, scrolling, the screen) works on the set on screen: fset() = the saved FADERS (G.fad_*) or the DAW page. Only
@@ -1798,136 +1795,6 @@ static void paint_song_editor(void)
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
 }
 
-/* NOTE mode: rows a fourth apart, bottom row lowest. */
-/* v0.40 the key (hold NOTE): root 0-11 + scale, and NOTE mode's layout (v0.40d: chromatic / scale + an overlap each) */
-static inline int key_sc(void) { return G.key_scale ? (G.key_scale - 1) % KEY_SCALES : KEY_DEFAULT_SCALE; }
-static inline int key_root(void) { return G.key_root % 12; }
-/* "G Major": the key, into o */
-static void cat_key(char *o) { o = cat(o, ROOT_NAME[key_root()]); o = cat(o, " "); cat(o, KEY_NAME[key_sc()]); }
-/* the note on NOTE mode's pad (r, c), -1 = none (past note 127) */
-static int kb_note(int r, int c)
-{
-    return key_grid_note(0, 4, kb_base(), key_root(), key_sc(), r, c, VIEW_ROWS);   /* v0.44: chromatic, rows a 4th apart (bass strings), from the key's root */
-}
-/* a pad in the key's colours = NOTE mode's look before v0.40, with the key in place of C major (the owner, 2026-11-30:
-   "the way it was originally with the light blue octaves and white scale keys"): the root light blue, the scale's other
-   notes dim white, the rest dark (out_dim: a faint blue, so the key page's piano and CHORD's keyboards stay readable) */
-static void key_rgb(int note, bool out_dim, int *R, int *Gn, int *B)
-{
-    int k = key_class(key_root(), key_sc(), note);
-    if (k == 2) { *R = 0; *Gn = 3; *B = 7; }      /* (= the old C) */
-    else if (k == 1) { *R = *Gn = *B = 1; }        /* (= the old white keys) */
-    else { *R = *Gn = 0; *B = out_dim ? 1 : 0; }
-}
-
-static void paint_keys(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int n = kb_note(r, c), R = 0, Gn = 0, B = 0;
-            if (n < 0) {}                            /* (no note here) */
-            else if (notes_held[n]) Gn = 7;
-            else key_rgb(n, false, &R, &Gn, &B);    /* v0.40: the key's colours (was: C blue, white keys dim) */
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-}
-
-static const int8_t PIANO_BLACK[8] = {-1, 1, 3, -1, 6, 8, 10, -1};   /* CHORD's piano: C# D# over C-D, F# G# A# over F-A */
-static const int8_t PIANO_WHITE[8] = {0, 2, 4, 5, 7, 9, 11, 0};      /* C D E F G A B, then the high C */
-
-/* ---- v0.44 CHORD mode (NOTE pressed again), the owner's design 2026-12-01 (USER_GUIDE "CHORD mode").
-   LEFT half, top to bottom: the piano (black keys over white, one octave + the high C) = the key's ROOT, live; SHIFT held =
-   those 16 pads are the 16 scales. The black row's gaps: top-left = the chord pads an octave down, top-right = up (yellow,
-   brighter the further), the middle one = the next inversion (light green -> darker). Then 8 chord SLOTS (hold one + play
-   up to 4 keys = saved; SHIFT + tap = cleared; dark purple empty, teal saved), then the key's TRIADS I-VII + I an octave
-   up (amber major, blue minor, dusty rose diminished). Chord pads play on NOTE's track. RIGHT half: 4 KEYBOARDS, one
-   per row, each the scale's notes 8 pads wide (a short scale carries on into the next octave), on its own track + octave.
-   v0.48 (the owner): ALT + tap a pad PICKS a section (a keyboard key = that keyboard, a left-half pad = the chord pads;
-   nothing plays, as in DRUM mode); it stays picked when ALT is let go: SELECT = its channel, GRID = its octave, a push
-   on SELECT = done (pick_on). The mute buttons do nothing. ---- */
-#define CROWS 4                                     /* v0.48: four one-row keyboards again (v0.45-v0.47: two of two rows) */
-static const uint8_t CROW_OCT_DEF[4] = {5, 4, 3, 2};   /* C5 on top .. C2 at the bottom (as v0.44) */
-static int cpick;                                   /* v0.48 ALT + tap: 0 = the chord pads, 1-4 = keyboard 1-4 (kept) */
-static int slot_held = -1;                          /* a slot held (8-15): keys played now are saved into it */
-static uint8_t slot_cap[4]; static int slot_cap_n;   /* (v0.43: 4 notes) */
-static int crow_base(int r) { int o = G.crow_oct[r] ? G.crow_oct[r] - 1 : CROW_OCT_DEF[r]; if (o > 8) o = 8; return 12 * (o + 1); }
-/* v0.46: a keyboard set to "default" (0) plays the melodic track after NOTE's (keyboard 1), two after (keyboard 2) ..., so
-   the chords and the keyboards go to their own places out of the box (each track has its own channel); 1-8 = M1-M8 */
-static int crow_track(int r) { return G.crow_trk[r] ? DTRACKS + (G.crow_trk[r] - 1) % MTRACKS : DTRACKS + (G.kb_track + 1 + r) % MTRACKS; }
-static int ch_oct(void) { return G.ch_oct ? (int)G.ch_oct - 8 : 0; }
-static void mchan_step(int t, int d) { int c = tchan(t) + d; set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c)); }
-static void ch_oct_step(int d) { int o = ch_oct() + d; G.ch_oct = (uint8_t)((o < -3 ? -3 : o > 3 ? 3 : o) + 8); }
-static void kbd_oct_step(int kb, int d) { int o = (G.crow_oct[kb] ? G.crow_oct[kb] - 1 : CROW_OCT_DEF[kb]) + d; G.crow_oct[kb] = (uint8_t)((o < 0 ? 0 : o > 8 ? 8 : o) + 1); }
-static bool in_key(int pc, int sc) { for (int i = 0; i < key_len(sc); i++) if (key_iv(sc, i) == pc) return true; return false; }
-/* keyboard k's degree d (0-7, its row's pads left to right): the scale's degree d from the key's root in its octave */
-static int kbd_note(int k, int d) { return key_deg_note(key_base(key_root(), crow_base(k) + 11), key_sc(), d); }
-static inline int kbd_deg(int c) { return c - 8; }   /* pad (r, c >= 8) -> its keyboard's (row r's) degree */
-/* the chord pads' notes: their octave, the high C, then the inversion (the lowest note up an octave, ch_inv times) */
-static int chord_pad_notes(int p, uint8_t out[4])
-{
-    int n;
-    if (p < CH_DIATONIC) {
-        int sc = key_sc(), len = key_len(sc), base = key_base(key_root(), 59) + 12 * ch_oct() + (G.root_hi ? 12 : 0);   /* the root around C3 */
-        if (p > len || (p == len && len > 7)) return 0;   /* v0.45: pads 1..len = the scale's chords, the next = I an octave up, past it dark */
-        key_triad(base, sc, p, out);                 /* (p == len: degree len = I an octave up) */
-        n = 3;
-    } else {
-        int i = (p - CH_DIATONIC) % CH_SLOTS;
-        uint8_t s4[4] = {G.cslot[i][0], G.cslot[i][1], G.cslot[i][2], G.cslot4[i]};   /* v0.43: the 4th note lives in cslot4 */
-        n = cslot_notes(s4, out);
-        for (int k = 0; k < n; k++) { int v = out[k] + 12 * ch_oct(); out[k] = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v); }
-    }
-    for (int k = 0; k < (n > 1 ? G.ch_inv % 4 : 0); k++) {   /* inversion: the lowest note goes up an octave */
-        int lo = 0;
-        for (int j = 1; j < n; j++) if (out[j] < out[lo]) lo = j;
-        if (out[lo] + 12 <= 127) out[lo] = (uint8_t)(out[lo] + 12);
-    }
-    return n;
-}
-static void paint_chord(void)
-{
-    bool blink = (ms_ticks / 300) & 1, sh = fire_held(IN_SHIFT), alt = fire_held(IN_ALT) || pick_on;
-    int sc = key_sc(), len = key_len(sc), off = ch_oct();
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int pad = r * 16 + c, R = 0, Gn = 0, B = 0;
-            if (c >= 8) {                           /* a keyboard: its track's colour, the root brighter, a held key green */
-                if (live[pad].on) Gn = 7;           /* (ALT held: only the picked keyboard shows its roots) */
-                else { const uint8_t *g = TRACK_RGB[crow_track(r) % 8]; int k = kbd_deg(c) % len == 0 && !(alt && cpick != r + 1) ? 5 : 1; R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7; }
-            } else if (r < 2 && sh) {               /* SHIFT: the 16 scales (bottom row 1-8, top 9-16), the current one bright */
-                int i = r == 1 ? c : 8 + c;
-                if (i == sc) R = Gn = B = 7; else { Gn = 2; B = 2; }
-            } else if (r == 0 && (c == 0 || c == 7)) {   /* the octave pads: cyan, brighter per octave moved their way (v0.49b: were
-                                                       yellow at 1 = the same as keyboard 1's keys beside them; the owner: "confusing and garish") */
-                int k = (c == 7 && off > 0) || (c == 0 && off < 0) ? 3 + 2 * (off < 0 ? -off : off) : 2;
-                Gn = B = k > 7 ? 7 : k;
-            } else if (r == 0 && c == 3) {          /* the inversion: light green, darker each step */
-                static const uint8_t IG[4][2] = {{7, 3}, {6, 1}, {4, 0}, {2, 0}};
-                Gn = IG[G.ch_inv % 4][0]; R = B = IG[G.ch_inv % 4][1];
-            } else if (r < 2) {                     /* the piano: the root bright white, the key's notes dim, the rest dimmer */
-                int pc = r == 0 ? PIANO_BLACK[c] : PIANO_WHITE[c];
-                bool hi = r == 1 && c == 7, root = pc == key_root() && (key_root() != 0 || hi == (G.root_hi != 0));
-                if (root) R = Gn = B = 7;
-                else if (in_key((pc - key_root() + 12) % 12, sc)) R = Gn = B = 2; else R = Gn = B = 1;
-            } else if (r == 2) {                    /* the slots: dark purple empty, teal saved, held white */
-                int p = CH_DIATONIC + c;
-                if (slot_held == p) R = Gn = B = blink ? 7 : 1;
-                else if (G.cslot[c][0]) { int k = live[pad].on ? 7 : 4; Gn = k; B = (k * 5 + 6) / 7; }
-                else { R = 1; B = 2; }
-            } else {                                /* the triads: amber major, blue minor, dusty rose diminished; none = dark */
-                uint8_t nt[4];
-                if (!chord_pad_notes(c, nt)) { led_set(led_pad(r, c, 0), 0); led_set(led_pad(r, c, 1), 0); led_set(led_pad(r, c, 2), 0); continue; }
-                int q = key_quality(nt), k = live[pad].on ? 7 : 3;
-                if (q == KQ_MAJ) { R = k; Gn = (k + 1) / 2; } else if (q == KQ_MIN) { B = k; Gn = k / 3; } else { R = k; Gn = k / 3; B = k / 3; }
-            }
-            led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }   /* v0.48: the mute buttons do nothing here */
-}
-
 /* MUTE ALT + track pad toggles global STACK membership; STACK tracks layer with their column peers. */
 static bool in_chain(int p) { for (int k = 0; k < chain_n; k++) if (chain[k] == p) return true; return false; }
 static void track_length_step(int t, int dir)
@@ -2152,8 +2019,6 @@ static void __attribute__((noinline)) paint(void)
     if (picker_on()) paint_picker();
      else if (fader_mode()) paint_faders();        /* FADERS or the DAW page */
     else if (mode == MODE_UNI) paint_uni();
-    else if (mode == MODE_NOTE) paint_keys();
-    else if (mode == MODE_CHORD) paint_chord();
     else if (mode == MODE_MUTE) paint_mute();
     else if (song_edit) paint_song_editor();
     else if (trkvol) paint_trkvol();
@@ -2243,14 +2108,11 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_STOP_Y, run ? 2 : 0);
         led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0)   /* v0.45: accent mode = a fast blink, in every mode */
                           : mode == MODE_STEP ? (trkvol && ((ms_ticks / 300) & 1) ? 2 : 7) : 1);   /* blinks while the track faders are up */
-        led_set(LED_NOTE_Y, mode == MODE_NOTE ? 7 : mode == MODE_CHORD ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_STEP && audition_on ? 4 : 1);   /* v0.40: its 2nd (CHORD) blinks */
+        led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
         led_set(LED_DRUM_Y, 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
         led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);   /* v0.38: faders lit, its 2nd (the DAW page) blinks */
-        if (mode == MODE_NOTE) {                        /* GRID = octave */
-            led_set(LED_GRID_L, kb_base() > 1 ? 2 : 0);
-            led_set(LED_GRID_R, kb_base() < 96 ? 2 : 0);
-        } else if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
+        if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
             led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
             led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
@@ -2301,7 +2163,7 @@ static void kb_fn_step(int c, int b, int k, int d, int big);
 enum { KC_STEP, KC_NOTE, KC_MPC, KC_PATTERN, KC_N };
 static const char *const NM_KCTX[KC_N] = {"step", "note", "remote", "Pattern"};
 /* KC_MPC retains the former remote bank's saved slot; it is not a live performance mode. */
-static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
+static int kctx(void) { return mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
@@ -2757,8 +2619,6 @@ static void __attribute__((noinline)) render(void)
             *o = 0;
         }
     }
-    else if (mode == MODE_NOTE) cat(ctx, "NOTE");
-    else if (mode == MODE_CHORD) cat(ctx, "CHORD");
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
         if (fire_held(IN_ALT)) {
@@ -2860,22 +2720,6 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
-        draw_text(0, 28, "CHRD", 2);
-        cat_key(buf);
-        draw_text(50, 28, buf, 1);
-        if (rec_arm) draw_text(104, 37, "REC", 1);
-        if (cpick) {                                /* v0.48 the picked keyboard: its track, channel and octave */
-            int kb = cpick - 1, t = crow_track(kb);
-            o = cat(buf, "kbd"); o = cat_int(o, kb + 1); o = cat(o, " "); o = cat(o, track_name(t));
-            o = cat(o, " ch"); o = cat_int(o, tchan(t)); o = cat(o, " "); cat(o, note_name((uint8_t)crow_base(kb)));
-        } else {                                    /* the chord pads picked: their track, octave, inversion */
-            o = cat(buf, "chords "); o = cat(o, track_name(kb_track())); o = cat(o, " ch"); o = cat_int(o, tchan(kb_track()));
-            if (ch_oct() || G.root_hi) { o = cat(o, ch_oct() + (G.root_hi ? 1 : 0) > 0 ? " +" : " "); o = cat_int(o, ch_oct() + (G.root_hi ? 1 : 0)); }
-            if (G.ch_inv % 4) { o = cat(o, " i"); cat_int(o, G.ch_inv % 4); }
-        }
-        draw_text(0, 46, buf, 1);                   /* v0.46: full width (a channel above 9 ran off the edge at x 50) */
-        draw_text(0, 55, slot_held >= 0 ? "play keys = save" : fire_held(IN_SHIFT) ? "piano = scales" : fire_held(IN_ALT) || pick_on ? "SEL/GRID, push=ok" : "ALT+pad: pick", 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
         static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
@@ -2947,18 +2791,6 @@ static void __attribute__((noinline)) render(void)
             if (uni_last_knob >= 0 && uni_last_knob >> 2 == (G.uni_bank & 3)) mark = uni_last_knob & 3;
             scr_uni_knobs(lp, val, used, mark);
         }
-    } else if (mode == MODE_NOTE) {                        /* keyboard */
-        draw_text(0, 28, "NOTE", 2);
-        o = cat(buf, track_name(kb_track())); o = cat(o, " ch"); cat_int(o, tchan(kb_track()));
-        draw_text(56, 28, buf, 1);
-        if (rec_arm) draw_text(104, 28, "REC", 1);
-        cat_key(buf);   /* v0.40: the key */
-        draw_text(50, 37, buf, 1);
-        { int lo = kb_note(VIEW_ROWS - 1, 0), hi = kb_note(0, 15);   /* v0.40d: "C3-G5 chrom" / "C3-D7 scale" */
-          o = cat(buf, note_name((uint8_t)lo)); if (hi >= 0) { o = cat(o, "-"); o = cat(o, note_name((uint8_t)hi)); }
-          cat(o, " bass"); }
-        draw_text(0, 46, buf, 1);
-        draw_text(0, 55, "key: NOTE x2 piano", 1);
     } else if (song_edit) {                         /* song editor help */
         o = cat(buf, "Song "); o = cat_int(o, G.song_cur % 8 + 1); o = cat(o, "  slot "); cat_int(o, song_sel + 1);
         draw_text(0, 28, buf, 1);
@@ -3364,11 +3196,7 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
         if (!rt_is_cc(d) && rt_note(d) == note && rt_channel(d) == channel &&
             (d < DTRACKS || !steps_track_empty(d) || configured)) rt = d;
     }
-    /* The selected NOTE keyboard track is preferred, then all 24 melodic tracks. */
-    if (rt < 0) {
-        int kb = engine_step_track(kb_track());
-        if (kb >= RT_DRUM_TRACKS && rt_channel(kb) == channel) rt = kb;
-    }
+    /* Prefer the first melodic track configured for the incoming MIDI channel. */
     for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)
         if (rt_channel(m) == channel) rt = m;
 
@@ -3622,12 +3450,10 @@ static void set_mode(int m)
     }
     mode = m;
     if (m == MODE_FADER || m == MODE_UNI) perf_last = m;
-    if (m == MODE_NOTE || m == MODE_CHORD) note_last = m;
     hold_clear();            /* a held step pad no longer means anything */
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
     if (m != MODE_STEP) { song_edit = false; trkvol = false; } else trkvol = trkvol_last;
-    if (m != MODE_CHORD) slot_held = -1;
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
     if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
@@ -3822,17 +3648,10 @@ static void live_release(int pad)
         midi_send3((uint8_t)(0xB0 | live[pad].chan), live[pad].note, live[pad].off);
         return;
     }
-    if (live[pad].keys && notes_held[live[pad].note]) notes_held[live[pad].note]--;
-    int ns[4] = {live[pad].note, live[pad].n2 - 1, live[pad].n3 - 1, live[pad].n4 - 1};   /* v0.40: a chord pad ends all its notes (v0.43: 4) */
-    live[pad].n2 = live[pad].n3 = live[pad].n4 = 0;
-    for (int i = 0; i < 4; i++) {
-        if (ns[i] < 0) continue;
-        bool other = false;                         /* another pad still holding the same NOTE + channel? (a held CC or surface pad with that number is not one: v0.28) */
-        for (int q = 0; q < 64; q++)
-            if (live[q].on && !live[q].cc && live[q].chan == live[pad].chan
-                && (live[q].note == ns[i] || live[q].n2 == ns[i] + 1 || live[q].n3 == ns[i] + 1 || live[q].n4 == ns[i] + 1)) other = true;
-        if (!other) midi_send3((uint8_t)(0x80 | live[pad].chan), (uint8_t)ns[i], 0);
-    }
+    bool other = false;
+    for (int q = 0; q < 64; q++)
+        if (q != pad && live[q].on && !live[q].cc && live[q].chan == live[pad].chan && live[q].note == live[pad].note) other = true;
+    if (!other) midi_send3((uint8_t)(0x80 | live[pad].chan), live[pad].note, 0);
 }
 
 /* v0.28 pad release hold-off (the owner: drum pads "retrigger too easily"). The pad contacts are only debounced for
@@ -3986,16 +3805,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (down && overlay_event(idx, pad)) continue;   /* the menu, or lights showing: BROWSER, and the wake-up touch */
-        if (pad >= 0 && !down && mode == MODE_CHORD && slot_held >= 0 && pad == 2 * 16 + (slot_held - CH_DIATONIC)) {   /* v0.40 a user slot let go */
-            if (slot_cap_n) {
-                uint8_t s4[4]; int si = slot_held - CH_DIATONIC;
-                cslot_make(slot_cap, slot_cap_n, s4);
-                memcpy(G.cslot[si], s4, 3); G.cslot4[si] = s4[3]; edited_global();
-                char *so = cat(status_line, "slot "); so = cat_int(so, slot_held - CH_DIATONIC + 1); cat(so, " saved");
-            }
-            slot_held = -1; dirty = true;
-            if (!live[pad].on) continue;
-        }
         if (pad >= 0 && !down && live[pad].on) {    /* a live pad let go: its release counts once it stays up (above) */
             if (pad_hold_ms()) { up_wait |= (uint64_t)1 << pad; up_ms[pad] = ms_ticks; }
             else live_release(pad);
@@ -4163,56 +3972,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (pad >= 0 && mode == MODE_CHORD) {       /* v0.40 CHORD mode (a live pad's release was handled above) */
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            uint8_t vel = accent_on ? LIVE_ACCENT : LIVE_VEL, nt[4];
-            int lv = vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, n = 0, t;
-            if (fire_held(IN_ALT)) { cpick = c >= 8 ? r + 1 : 0; pick_on = true; dirty = true; continue; }   /* v0.48 ALT + tap: pick a keyboard / the chords (nothing plays) */
-            if (c >= 8) {                           /* a keyboard key (the right half: keyboard r + 1) */
-                int nn = kbd_note(r, kbd_deg(c));
-                if (nn < 0 || nn > 127) continue;
-                nt[0] = (uint8_t)nn; n = 1; t = crow_track(r);
-                if (slot_held >= 0 && slot_cap_n < 4) slot_cap[slot_cap_n++] = nt[0];   /* saving a slot: collect */
-            } else if (r < 2 && fire_held(IN_SHIFT)) {   /* SHIFT + the piano = the scales */
-                int i = r == 1 ? c : 8 + c;
-                if (i < KEY_SCALES) { G.key_scale = (uint8_t)(i + 1); touched_global(); dirty = true; }
-                continue;
-            } else if (r == 0 && (c == 0 || c == 7)) {   /* the chord pads an octave down / up */
-                int o2 = ch_oct() + (c == 7 ? 1 : -1);
-                G.ch_oct = (uint8_t)((o2 < -3 ? -3 : o2 > 3 ? 3 : o2) + 8); touched_global();
-                static char om[16]; char *oo = cat(om, "chords "); if (ch_oct() > 0) oo = cat(oo, "+"); cat_int(oo, ch_oct());
-                status_brief(om); continue;
-            } else if (r == 0 && c == 3) {          /* the next inversion */
-                G.ch_inv = (uint8_t)((G.ch_inv + 1) % 4); touched_global();
-                static char im[8]; char *io = cat(im, "inv "); cat_int(io, G.ch_inv);
-                status_brief(im); continue;
-            } else if (r < 2) {                     /* a piano key: the key's root (the high C: chord pads an octave up) */
-                int pc = r == 0 ? PIANO_BLACK[c] : PIANO_WHITE[c];
-                if (pc < 0) continue;
-                G.key_root = (uint8_t)pc; G.root_hi = (uint8_t)(r == 1 && c == 7); touched_global(); dirty = true;
-                continue;
-            } else {                                /* a chord pad: row 3 = slots 1-8, row 4 = the triads */
-                int pc2 = r == 2 ? CH_DIATONIC + c : c;
-                if (pc2 >= CH_DIATONIC && fire_held(IN_SHIFT)) {   /* SHIFT + a slot: cleared */
-                    memset(G.cslot[c], 0, 3); G.cslot4[c] = 0; edited_global();
-                    static char slot_msg[16];       /* v0.40e: a brief message (it stayed on screen for hours) */
-                    char *so = cat(slot_msg, "slot "); so = cat_int(so, c + 1); cat(so, " cleared");
-                    status_brief(slot_msg); continue;
-                }
-                if (pc2 >= CH_DIATONIC) { slot_held = pc2; slot_cap_n = 0; }
-                n = chord_pad_notes(pc2, nt); t = kb_track();
-            }
-            dirty = true;
-            if (!n) continue;
-            uint8_t ch = (uint8_t)(tchan(t) - 1);
-            for (int i = 0; i < n; i++) midi_send3((uint8_t)(0x90 | ch), nt[i], vel);
-            m_cur[mel_cur_index(t)] = nt[0];             /* steps lit by hand on this track get the root */
-            if (rec_arm) for (int i = 0; i < n; i++) record_step(t, nt[i], lv, 0, now, (uint16_t)(pad + 1));   /* one step: the chord (record_step merges) */
-            live[pad].note = nt[0]; live[pad].chan = ch; live[pad].keys = false; live[pad].cc = false;
-            live[pad].n2 = (uint8_t)(n > 1 ? nt[1] + 1 : 0); live[pad].n3 = (uint8_t)(n > 2 ? nt[2] + 1 : 0); live[pad].n4 = (uint8_t)(n > 3 ? nt[3] + 1 : 0); live[pad].on = true;
-            continue;
-        }
         if (pad >= 0 && mode == MODE_UNI) {         /* v0.31 UNIVERSAL: the page's pads (a live pad's release was handled above) */
             uint64_t bit = (uint64_t)1 << pad;
             if (!down) { uni_held &= ~bit; dirty = true; continue; }
@@ -4246,7 +4005,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uni_tog[pg][ly] = (uni_tog[pg][ly] & ~bit) | ((uint64_t)tg << pad);
             midi_sendn(m, n);
             if (rel != UREL_NONE) {                 /* a note / CC hold: its release ends it (live_release), whatever happens meanwhile */
-                live[pad].note = p.num; live[pad].chan = p.ch; live[pad].keys = false; live[pad].n2 = live[pad].n3 = live[pad].n4 = 0;
+                live[pad].note = p.num; live[pad].chan = p.ch;
                 live[pad].cc = rel == UREL_CC; live[pad].off = p.off; live[pad].on = true;
             } else uni_held |= bit;
             dirty = true;
@@ -4257,23 +4016,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             fset_t s = fset();
             int f = *s.top + pad / 16;
             if (f < s.n) fader_set(f, ((pad % 16) * 127 + 7) / 15);
-            continue;
-        }
-        if (pad >= 0 && mode != MODE_STEP) {
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            uint8_t vel = accent_on ? LIVE_ACCENT : LIVE_VEL, note, ch;
-            if (mode == MODE_NOTE) {
-                int kn = kb_note(r, c);
-                if (kn < 0) continue;                /* v0.40: a scale layout past note 127 */
-                note = (uint8_t)kn; ch = (uint8_t)(tchan(kb_track()) - 1);
-                notes_held[note]++;
-                m_cur[mel_cur_index(kb_track())] = note;     /* steps lit by hand on this track get this note */
-                if (rec_arm) record_step(kb_track(), note, vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, 0, now, (uint16_t)(pad + 1));
-            } else continue;
-            midi_send3((uint8_t)(0x90 | ch), note, vel);
-            live[pad].note = note; live[pad].chan = ch; live[pad].keys = mode == MODE_NOTE; live[pad].cc = false; live[pad].n2 = live[pad].n3 = live[pad].n4 = 0; live[pad].on = true;
-            dirty = true;
             continue;
         }
         if (pad >= 0 && song_edit) {                /* song editor */
@@ -4359,7 +4101,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_snapshot_recall();
@@ -4460,8 +4201,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             step_used = !(mode == MODE_STEP && !song_edit && !picker_on());
             if (step_used) set_mode(MODE_STEP);     /* from elsewhere: the steps at once (holding it still jumps) */
             break;
-        case IN_NOTE:                               /* v0.44: on the press again (the key page is gone): the keyboard / CHORD */
-            set_mode(picker_on() ? MODE_NOTE : uni_note_next(mode, note_last, MODE_NOTE, MODE_CHORD));
+        case IN_NOTE:                               /* NOTE/CHORD live modes removed to recover firmware flash */
             break;
         case IN_DRUM:
             if (fire_held(IN_SHIFT)) tap_tempo();
@@ -4492,14 +4232,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (next > last_bar) next = last_bar;
                 play_start_page = (uint8_t)next;
                 dirty = true;
-            } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
-                int s1 = idx == IN_GRID_R ? 1 : -1;
-                if (cpick) kbd_oct_step(cpick - 1, s1); else ch_oct_step(s1);
-                touched_global();
-            } else if (mode == MODE_NOTE) {         /* octave */
-                int b = kb_base() + (idx == IN_GRID_R ? 12 : -12);
-                G.kb_base = (uint8_t)(b < 1 ? 1 : b > 96 ? 96 : b);
-                touched_global();
             } else if (mode == MODE_UNI) {           /* v0.31: page 1-8 (an edit under way ends first) */
                 int np = G.uni_page + (idx == IN_GRID_R ? 1 : -1);
                 if (np >= 0 && np < UNI_PAGES) { if (uni_ed || uni_copy_src >= 0) uni_edit_end(); uni_latch_off(-1); G.uni_page = (uint8_t)np; touched_global(); pop_kind = 3; pop_ms = ms_ticks; }
@@ -4574,8 +4306,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         } else if (mode == MODE_STEP && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0 && !picker_on()) {
             if (rt_track_is_melodic(held_t)) step_vel_turn(d * (fire_held(IN_ALT) ? 10 : 1));  /* M1-M8 retain SELECT = velocity */
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
-        } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
-            if (fire_held(IN_ALT) || pick_on) { mchan_step(cpick ? crow_track(cpick - 1) : kb_track(), d); edited_global(); }
         } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* STACK is a binary per-track setting; no group selector */
             (void)d;
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
@@ -4584,10 +4314,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             held_mute_used = true;
             edited_global();
             char *o = cat(status_line, track_name_rt(rt)); o = cat(o, " ch "); cat_int(o, rt_channel(rt));
-        } else if (mode == MODE_NOTE && fire_held(IN_ALT)) {   /* v0.49b NOTE: ALT + SELECT = the channel NOTE's track goes out on (as DRUM / CHORD) */
-            int t = kb_track(), c = tchan(t) + d;
-            set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
-            edited_global();
         } else if (mode == MODE_UNI && fire_held(UNI_EDIT_BTN)) {
             uni_ed = 2; uni_ed_idx = UNI_SEL_SLOT;  /* v0.49 (a tester's ask): ALT + turn SELECT = edit it (knobs 1-4 set it) */
         } else if (mode == MODE_UNI) {              /* v0.49: SELECT = the page's SELECT knob, if it has one */
@@ -4595,10 +4321,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (uni_knob_get(G.uni_page, UNI_SEL_SLOT, &kn)) midi_sendn(m, uni_knob_turn(kn, &uni_kv[G.uni_page][UNI_SEL_SLOT], d, m));
         } else if (fader_mode()) {
             scroll_faders(d);                       /* SELECT: scroll faders (the DAW page: past its ends = 1E, another bank) */
-        } else if (mode == MODE_NOTE) {             /* v0.49b (the owner, 2026-12-12: v0.45's swap was a mistake) SELECT = which melodic track */
-            int k = G.kb_track % MTRACKS + d;
-            G.kb_track = (uint8_t)(k < 0 ? 0 : k > MTRACKS - 1 ? MTRACKS - 1 : k);
-            touched_global();
         } else {
             scroll_tracks(d);                       /* SELECT: scroll tracks */
         }
