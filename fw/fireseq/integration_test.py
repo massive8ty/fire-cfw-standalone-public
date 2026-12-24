@@ -33,6 +33,8 @@ check("static inline int step_view_track(int row) { int rt = view_top + (VIEW_RO
       "STEP pad rows resolve bottom-to-top in storage-native track order")
 check("static inline int step_view_len(int p, int rt) { return rt_tlen(p, rt); }" in MAIN and "static inline int step_view_pos(int rt, uint32_t g)" in MAIN,
       "STEP length and playhead calculations use the native 56-track index")
+check("if (!l) l = 65 + (v > 0 ? v - 1 : v);" in MAIN and "l < 1 ? 1 : l > 128 ? 128 : l" in MAIN,
+      "CC step locks encode MIDI value 0 as lock 1, preserving lock 0 as no override")
 check("static int step_knob(int t, int s, int k, int v, bool newest)" in MAIN
       and "steps_read(CURPAT, t, s, &sv)" in MAIN and "steps_write(CURPAT, t, s, &sv)" in MAIN,
       "held-step edits read and write the same native track identity")
