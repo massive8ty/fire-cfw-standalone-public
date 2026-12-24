@@ -170,9 +170,21 @@ check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 check("if (is_head && !step_view_muted(t)) R = Gn = B = 7;" in MAIN,
       "muted STEP lanes keep their playback-position LED dim grey")
-check("case IN_STOP:\n            if (fire_held(IN_ALT)) { undo_do(); break; }" in MAIN
-      and "case IN_REC:\n            if (fire_held(IN_ALT)) { undo_do(); break; }" in MAIN
-      and "if (fire_held(IN_SHIFT)) { undo_do(); break; }" not in MAIN,
-      "ALT+STOP and ALT+REC replace the former SHIFT+REC undo shortcut")
+check("case IN_STOP:\n            if (fire_held(IN_ALT)) { undo_do(false); break; }" in MAIN
+      and "case IN_REC:\n            if (fire_held(IN_ALT)) { undo_do(true); break; }" in MAIN
+      and "if (fire_held(IN_SHIFT)) { undo_do" not in MAIN,
+      "ALT+STOP performs undo and ALT+REC performs redo without SHIFT+REC")
+check("static void undo_do(bool redo)" in MAIN and "if (redo != undo_redo)" in MAIN,
+      "undo and redo are explicit directional operations")
+check("int f = pattern_fader_slot((int)ch + 1, rt_cc_number(rt), false, 64);" in MAIN
+      and "fire_lock && v.lock ? (uint8_t)(v.lock - 1) : base" in MAIN
+      and "if (rt_is_cc(rt)) {" in MAIN
+      and "out_cc((uint8_t)(ch - 1), (uint8_t)cc, f >= 0 ? fad_val_get(f) : 64);" in MAIN,
+      "CC p-locks restore the saved fader baseline on unlocked and empty steps")
+check("cond_ok(cond_of(v.cond)" in MAIN and "(!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)])" in MAIN,
+      "CC p-locks respect step conditions and probability before applying a lock")
+check('o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);' in MAIN
+      and "if (mode == MODE_MUTE && pat_live_cc >= 0)" in MAIN,
+      "MUTE bar position remains in the header while live CC feedback uses the top-right overlay")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
