@@ -234,7 +234,7 @@ uint32_t ctl_fader_follow(uint8_t *val, const uint8_t *ch, const uint8_t *cc, in
     return changed;
 }
 
-int ctl_fset_max_topint ctl_fset_max_top(int n, int add_row, int cap, int view)
+int ctl_fset_max_top(int n, int add_row, int cap, int view)
 {
     int rows = n + (add_row && n < cap ? 1 : 0);
     return rows > view ? rows - view : 0;
