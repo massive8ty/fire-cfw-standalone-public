@@ -3210,9 +3210,20 @@ static void fader_set(int f, int v)
    Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
-    uint32_t m = 0;
-    for (int i = 0; i < G.fad_n; i++) if (fad_ch_get(i) == (uint8_t)((st & 15) + 1) && fad_cc_get(i) == (num & 127) && fad_val_get(i) != (val & 127)) { fad_val_set(i, val & 127); if (i >= fad_top && i < fad_top + VIEW_ROWS) m |= 1u << (i - fad_top); }
-    if (m && mode == MODE_FADER) dirty = true; /* m contains only visible rows, relative to fad_top */
+    bool changed = false, visible = false;
+    uint8_t ch = (uint8_t)((st & 15) + 1), cc = (uint8_t)(num & 127), v = (uint8_t)(val & 127);
+    for (int i = 0; i < G.fad_n; i++) {
+        if (fad_ch_get(i) != ch || fad_cc_get(i) != cc || fad_val_get(i) == v) continue;
+        fad_val_set(i, v);
+        changed = true;
+        if (i >= fad_top && i < fad_top + VIEW_ROWS) visible = true;
+    }
+    /* External controller changes are authoritative: update state, never echo the CC back. */
+    if (changed && mode == MODE_FADER && visible) dirty = true;
+    if (changed && mode == MODE_MUTE && (cc == 7 || cc == 2)) {
+        pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
+        dirty = true;
+    }
 }
 static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
 {
@@ -5279,14 +5290,42 @@ static void saver_poll(bool quiet_moment)
     dirty = true;
 }
 
-/* The starting fader bank: 16 volume faders (CC 7) on channels 1-16, rainbow colours, level 100. */
+/* The external 32-knob controller has a fixed, channel-matched FLAME fader bank:
+   1-16 = CC 7 volume on channels 1-16; 17-32 = CC 2 pan on channels 1-16. */
 static void faders_default(void)
 {
-    G.fad_init = 1; G.fad_n = 0;
+    G.fad_init = 1; G.fad_n = 32;
     memset(G.fad_cc, 0, sizeof G.fad_cc); memset(G.fad_ch, 0, sizeof G.fad_ch);
     memset(G.fad_col, 0, sizeof G.fad_col); memset(G.fad_val, 0, sizeof G.fad_val);
     memset(G.fad_cc_ext, 0, sizeof G.fad_cc_ext); memset(G.fad_ch_ext, 0, sizeof G.fad_ch_ext);
     memset(G.fad_col_ext, 0, sizeof G.fad_col_ext); memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
+    for (int i = 0; i < 32; i++) {
+        fad_cc_set(i, (uint8_t)(i < 16 ? 7 : 2));
+        fad_ch_set(i, (uint8_t)(i < 16 ? i + 1 : i - 15));
+        fad_col_set(i, (uint8_t)(i & 15));
+        fad_val_set(i, 100);
+    }
+}
+/* Apply the fixed external-controller assignments to an existing project without
+   disturbing faders 33-112 or the stored values/colours of the first 32 slots. */
+static bool faders_external_layout(void)
+{
+    bool changed = false;
+    for (int i = 0; i < 32; i++) {
+        uint8_t cc = (uint8_t)(i < 16 ? 7 : 2);
+        uint8_t ch = (uint8_t)(i < 16 ? i + 1 : i - 15);
+        if (i >= G.fad_n) {
+            fad_val_set(i, 100);
+            fad_col_set(i, (uint8_t)(i & 15));
+            G.fad_n = (uint8_t)(i + 1);
+            changed = true;
+        }
+        if (fad_cc_get(i) != cc || fad_ch_get(i) != ch) {
+            fad_cc_set(i, cc); fad_ch_set(i, ch);
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 static void set_defaults(void)
@@ -5349,6 +5388,7 @@ static void load_state(void)
             if (fad_ch_get(i) < 1 || fad_ch_get(i) > 16) fad_ch_set(i, 1);
             fad_cc_set(i, fad_cc_get(i) & 127); fad_col_set(i, fad_col_get(i) & 15); fad_val_set(i, fad_val_get(i) & 127);
         }
+        if (faders_external_layout()) global_dirty = true;
         return;
     }
     if (!area_blank() && !store2_erase()) { cat(status_line, "new project err"); return; }
