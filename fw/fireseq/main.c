@@ -2985,7 +2985,7 @@ static void __attribute__((noinline)) render(void)
             fl[r].used = f < s.n ? 1 : f == s.n ? 0 : -1;
             fl[r].num = f + 1; fl[r].cc = f < s.n ? fad_cc_get(f) : 0; fl[r].val = f < s.n ? fad_val_get(f) : 0;
         }
-        scr_fader_rows(fl, 0);
+        scr_faders(fl);
     } else if (mode == MODE_UNI && uni_ed) {        /* v0.31: editing a pad / a knob on the Fire */
         char L[4][20];
         if (uni_ed == 1) {
