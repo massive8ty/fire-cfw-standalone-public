@@ -162,6 +162,18 @@ static void chain_scan(void)
 /* ---------- analog (PA0/PA1 via the PC0-PC2 selector) + raw input pins ---------- */
 
 static uint16_t analog[16];        /* [pos*2 + ch] */
+/* Experimental knob-touch capture. PC4/PC5 are the documented drive candidates;
+ * PC6/PC7 are TIM3_CH1/CH2 capture candidates. This is a diagnostic sweep,
+ * not a claim that the stock Akai waveform has been reproduced. */
+static volatile bool touch_mode;
+static volatile uint16_t touch_half = 500;
+static volatile uint32_t touch_count[2], touch_sum[2], touch_min[2], touch_max[2];
+static volatile uint16_t touch_last[2];
+static volatile uint8_t touch_have[2];
+static uint8_t touch_phase;
+static uint32_t touch_next_report, touch_next_phase;
+static const uint16_t TOUCH_HALF_PERIODS[5] = {500, 250, 125, 62, 31}; /* 1, 2, 4, 8, 16 kHz */
+
 static uint16_t pins_now[4], pins_prev[4];
 /* pins we drive or that belong to USB/SPI/OLED: never reported */
 static const uint16_t PIN_MASK[4] = {
@@ -334,6 +346,94 @@ static uint8_t cin_len(uint8_t cin)
     return len[cin & 0xF];
 }
 
+
+static void touch_start(bool on)
+{
+    if (!on) {
+        touch_mode = false;
+        TIM3->CR1 = 0; TIM3->DIER = 0; TIM3->CCER = 0;
+        NVIC_DisableIRQ(TIM3_IRQn);
+        GPIOC->BSRR = (1u << (4 + 16)) | (1u << (5 + 16));
+        GPIOC->MODER = (GPIOC->MODER & ~((3u << 8) | (3u << 10) | (3u << 12) | (3u << 14)));
+        return;
+    }
+    if (vel_mode) vel_stop();
+    RCC->AHB1ENR |= RCC_AHB1ENR_GPIOCEN;
+    RCC->APB1ENR |= RCC_APB1ENR_TIM3EN;
+    (void)RCC->APB1ENR;
+    /* Drive outputs PC4/PC5; capture inputs PC6/PC7 on AF2 (TIM3_CH1/CH2). */
+    GPIOC->BSRR = (1u << (4 + 16)) | (1u << 5);
+    for (int pin = 4; pin <= 5; pin++) {
+        GPIOC->MODER = (GPIOC->MODER & ~(3u << (2 * pin))) | (1u << (2 * pin));
+        GPIOC->OTYPER &= ~(1u << pin);
+    }
+    for (int pin = 6; pin <= 7; pin++) {
+        GPIOC->MODER = (GPIOC->MODER & ~(3u << (2 * pin))) | (2u << (2 * pin));
+        GPIOC->PUPDR &= ~(3u << (2 * pin));
+        GPIOC->AFR[0] = (GPIOC->AFR[0] & ~(15u << (4 * pin))) | (2u << (4 * pin));
+    }
+    touch_phase = 0; touch_half = TOUCH_HALF_PERIODS[0];
+    for (int k = 0; k < 2; k++) {
+        touch_count[k] = touch_sum[k] = 0; touch_min[k] = 0xFFFFFFFFu; touch_max[k] = 0;
+        touch_last[k] = 0; touch_have[k] = 0;
+    }
+    TIM3->CR1 = 0; TIM3->DIER = 0; TIM3->CCER = 0;
+    TIM3->PSC = 83;                                  /* 84 MHz / 84 = 1 MHz capture clock */
+    TIM3->ARR = 0xFFFFu; TIM3->CNT = 0;
+    TIM3->CCMR1 = 0x0101u;                           /* CH1/CH2 input mapped to TI1/TI2 */
+    TIM3->CCMR2 = (3u << 4) | (3u << 12);            /* CH3/CH4 internal compare-toggle events */
+    TIM3->CCER = (1u << 0) | (1u << 4) | (1u << 8) | (1u << 12)
+               | (1u << 1) | (1u << 3) | (1u << 5) | (1u << 7); /* CH1/2 both-edge capture */
+    TIM3->CCR3 = touch_half; TIM3->CCR4 = touch_half;
+    TIM3->EGR = TIM_EGR_UG; TIM3->SR = 0;
+    TIM3->DIER = TIM_DIER_CC1IE | TIM_DIER_CC2IE | TIM_DIER_CC3IE | TIM_DIER_CC4IE;
+    NVIC_SetPriority(TIM3_IRQn, 3); NVIC_ClearPendingIRQ(TIM3_IRQn); NVIC_EnableIRQ(TIM3_IRQn);
+    touch_next_report = ms_ticks + 100; touch_next_phase = ms_ticks + 2000;
+    touch_mode = true;
+    TIM3->CR1 = TIM_CR1_CEN;
+}
+
+void TIM3_IRQHandler(void)
+{
+    uint32_t sr = TIM3->SR;
+    if (sr & TIM_SR_CC1IF) {
+        uint16_t t = (uint16_t)TIM3->CCR1;
+        if (touch_have[0]) { uint16_t d = (uint16_t)(t - touch_last[0]); touch_count[0]++; touch_sum[0] += d; if (d < touch_min[0]) touch_min[0] = d; if (d > touch_max[0]) touch_max[0] = d; }
+        touch_last[0] = t; touch_have[0] = 1;
+    }
+    if (sr & TIM_SR_CC2IF) {
+        uint16_t t = (uint16_t)TIM3->CCR2;
+        if (touch_have[1]) { uint16_t d = (uint16_t)(t - touch_last[1]); touch_count[1]++; touch_sum[1] += d; if (d < touch_min[1]) touch_min[1] = d; if (d > touch_max[1]) touch_max[1] = d; }
+        touch_last[1] = t; touch_have[1] = 1;
+    }
+    if (sr & TIM_SR_CC3IF) { TIM3->CCR3 += touch_half; GPIOC->ODR ^= (1u << 4); }
+    if (sr & TIM_SR_CC4IF) { TIM3->CCR4 += touch_half; GPIOC->ODR ^= (1u << 5); }
+    TIM3->SR = ~sr;
+}
+
+static void touch_report(void)
+{
+    if (!tud_midi_mounted()) return;
+    uint32_t count[2], sum[2], lo[2], hi[2];
+    __disable_irq();
+    for (int k = 0; k < 2; k++) {
+        count[k] = touch_count[k]; sum[k] = touch_sum[k];
+        lo[k] = touch_min[k]; hi[k] = touch_max[k];
+        touch_count[k] = touch_sum[k] = 0; touch_min[k] = 0xFFFFFFFFu; touch_max[k] = 0;
+    }
+    __enable_irq();
+    uint8_t r[30]; int n = 0;
+    r[n++] = 0xF0; r[n++] = 0x7D; r[n++] = 0x1C; r[n++] = touch_phase;
+    for (int k = 0; k < 2; k++) {
+        put12(r, &n, (int)(count[k] > 4095 ? 4095 : count[k]));
+        put12(r, &n, count[k] ? (int)(sum[k] / count[k]) : 0);
+        put12(r, &n, lo[k] == 0xFFFFFFFFu ? 0 : (int)(lo[k] > 4095 ? 4095 : lo[k]));
+        put12(r, &n, (int)(hi[k] > 4095 ? 4095 : hi[k]));
+    }
+    r[n++] = 0xF7;
+    tud_midi_stream_write(0, r, (uint32_t)n);
+}
+
 static uint8_t sx[80];
 static unsigned sx_len;
 static bool sx_on, dfu_requested, dirty = true, force_report = true;
@@ -366,6 +466,9 @@ static void sysex_done(void)
     if (sx[2] == 0x1A && sx_len == 5) {          /* F0 7D 1A <on> F7: velocity capture mode */
         if (sx[3]) vel_start(); else vel_stop();
         dirty = true;
+    }
+    if (sx[2] == 0x1C && sx_len == 5) {          /* F0 7D 1C <on> F7: experimental TIM3 touch capture */
+        touch_start(sx[3] != 0); force_report = dirty = true;
     }
     if (sx[2] == 0x13 && sx_len == 4 + 2 * CHAIN) {
         for (int i = 0; i < CHAIN; i++) chain_out[i] = (uint8_t)((sx[3 + 2 * i] << 4) | (sx[4 + 2 * i] & 15));
@@ -523,6 +626,19 @@ int main(void)
             if (memcmp(pins_now, pins_prev, sizeof pins_now)) { report_pins(); memcpy(pins_prev, pins_now, sizeof pins_now); }
         }
         if (vel_pad >= 0 && (int32_t)(ms_ticks - vel_at) >= 0) { vel_report(); vel_pad = -1; }
+        if (touch_mode && (int32_t)(ms_ticks - touch_next_report) >= 0) {
+            touch_next_report = ms_ticks + 100; touch_report();
+        }
+        if (touch_mode && (int32_t)(ms_ticks - touch_next_phase) >= 0) {
+            touch_next_phase = ms_ticks + 2000;
+            __disable_irq();
+            touch_phase = (uint8_t)((touch_phase + 1) % 5);
+            touch_half = TOUCH_HALF_PERIODS[touch_phase];
+            TIM3->CCR3 = (uint16_t)(TIM3->CNT + touch_half);
+            TIM3->CCR4 = (uint16_t)(TIM3->CNT + touch_half);
+            TIM3->SR = ~(TIM_SR_CC3IF | TIM_SR_CC4IF);
+            __enable_irq();
+        }
         if (!vel_mode && (int32_t)(ms_ticks - next_analog) >= 0) {   /* analog: 20 per second */
             next_analog = ms_ticks + 50;
             analog_scan();
