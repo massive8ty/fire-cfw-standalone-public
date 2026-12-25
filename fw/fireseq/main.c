@@ -2958,7 +2958,7 @@ static void __attribute__((noinline)) render(void)
             draw_text(90, 0, bank, 1);
         }
     }
-    if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !(mode == MODE_MUTE && mute_cc_view)) {
         char L0[24], L1[24], L2[24], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
@@ -2986,7 +2986,7 @@ static void __attribute__((noinline)) render(void)
             if (rt >= 0) {
                 char heading[24];
                 o = cat(heading, track_name_rt(rt));
-                cat(o, "  CC BANK");
+                o = cat(o, "  CC BANK "); cat_int(o, bank + 1);
                 draw_text(2, 1, heading, 1);
                 draw_hline(0, 127, 10);
                 for (int k = 0; k < 4; k++) {
