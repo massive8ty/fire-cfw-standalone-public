@@ -4885,7 +4885,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     case HC_UCHUNK: uni_host_chunk((uint32_t)h.arg, h.data, h.len); break;
     case HC_UCOMMIT: uni_host_commit((uint32_t)h.arg); break;
     case HC_UCLEAR: uni_host_clear(h.arg); break;
-    case HC_INPUT:    case HC_INPUT: {                                /* 20: remote input (v0.31r, remote.h): answered 20 <sub> <result> <armed> */
+    case HC_INPUT: {                                /* 20: remote input (v0.31r, remote.h): answered 20 <sub> <result> <armed> */
         int res = rin_cmd(&rin, h.arg, h.data, h.len, ms_ticks);
         if (tud_midi_mounted()) {
             uint8_t msg[10] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x20, (uint8_t)(h.arg & 0x7F), (uint8_t)res, rin.armed, 0xF7};
