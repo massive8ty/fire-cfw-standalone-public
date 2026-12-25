@@ -93,6 +93,15 @@ jobs:
           sha256sum fireseq.bin
           arm-none-eabi-size fireseq.elf
 
+      - name: Build isolated touch-pin diagnostic
+        run: |
+          make -C "$GITHUB_WORKSPACE/fw/probe" clean
+          make -C "$GITHUB_WORKSPACE/fw/probe" DEPS="$HOME/fire_fw/deps/tinyusb"
+          test "$(stat -c%s "$GITHUB_WORKSPACE/fw/probe/probe.bin")" -eq 98304
+          tail -c 16 "$GITHUB_WORKSPACE/fw/probe/probe.bin" | grep -q 'EndOfFlashToken'
+          sha256sum "$GITHUB_WORKSPACE/fw/probe/probe.bin"
+          arm-none-eabi-size "$GITHUB_WORKSPACE/fw/probe/probe.elf"
+
       - name: Save build files
         uses: actions/upload-artifact@v4
         with:
@@ -100,5 +109,7 @@ jobs:
           path: |
             /home/runner/fire_fw/fw/fireseq/fireseq.bin
             /home/runner/fire_fw/fw/fireseq/fireseq.elf
+            fw/probe/probe.bin
+            fw/probe/probe.elf
           if-no-files-found: error
           retention-days: 30
