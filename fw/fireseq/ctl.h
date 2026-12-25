@@ -11,24 +11,10 @@
 
 
 /* ---- host protocol (the Pi -> the Fire): F0 7D 'O' 'R' 'C' <cmd> <data...> F7 ---- */
-enum { HC_NONE = -1, HC_HELLO = 0, HC_LEVELS = 1, HC_LIGHTS = 2, HC_CRASH = 6, HC_STATUS = 7, HC_STACK = 8, HC_PEEK = 9, HC_COLORS = 10, HC_SURFACE = 11,
+enum { HC_NONE = -1, HC_HELLO = 0, HC_CRASH = 6, HC_STATUS = 7, HC_STACK = 8, HC_PEEK = 9,
        HC_QUEUE = 13, HC_BARS = 14,
        HC_UBEGIN = 16, HC_UCHUNK = 17, HC_UCOMMIT = 18, HC_UREAD = 19, HC_ULIST = 20, HC_UCLEAR = 21,
-       HC_DAWN = 26, HC_DAWROW = 27, HC_DAWLVL = 28,
-       HC_INPUT = 32,
-       HC_HOSTM = 33, HC_GAMMA = 36, HC_FINEW = 37 };   /* v0.33 ORC mode (hostm.h): 21 <0|1|2> off / on / still here; 24 <10-30> pad curve (22 / 23 are Fire -> host). v0.31r 20: remote input (remote.h): arg = sub-command, data/len = its bytes */
-/* The DAW fader page (v0.31d, see "the DAW fader page" below):
- *   1A <n 0-9>                                the page has n rows (0 = no page)                     arg = n
- *   1B <row 0-8> <R> <G> <B> <level> <name 0-8 bytes>   one row in full                         arg = row, data = R.., len = n - 2
- *   1C <row 0-8> <level>                      a level only                                          arg = row, len = level (clamped to 127)
- * A row >= 9 or an n > 9 is ignored; R / G / B / level above 127 are clamped (a 7-bit frame never has them). */
-/* UNIVERSAL pages (v0.31, uni.h; 14-bit numbers = 2 bytes, high 7 bits first):
- *   10 <page 0-7> <len hi> <len lo>          begin writing a page of len bytes (9 + 6 x entries)   arg = page, len = len
- *   11 <off hi> <off lo> <data 1-24>          the next chunk (24 bytes, the last one may be shorter) arg = offset, data/len
- *   12 <sum hi> <sum lo>                      commit: sum = all its bytes added, 14 bits             arg = sum
- *   13 <page 0-7> <off hi> <off lo>           read 24 bytes of a page from off                       arg = page, len = offset
- *   14                                        the page list
- *   15 <page 0-7>                             clear a page                                           arg = page */
+       HC_INPUT = 32 };                 /* v0.31r remote input: arg = sub-command, data/len = its bytes */
 typedef struct { int cmd; int arg; const uint8_t *data; unsigned len; } ctl_host_t;
 /* p/n = the payload after 7D 'ORC' (cmd + data). cmd = HC_NONE when the length or a value is wrong. */
 ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n);
@@ -141,59 +127,11 @@ int ctl_fader_pad(int col, int level);          /* what pad `col` of a row shows
  * level CHANGED (bit f = fader f); a fader already at that level is not in it. Sends nothing, saves nothing. */
 uint32_t ctl_fader_follow(uint8_t *val, const uint8_t *ch, const uint8_t *cc, int n, int status, int num, int value);
 
-/* ---- fader SETS (v0.31d): the same fader code runs the saved FADERS and the host's DAW page ----
- * A set = n rows of levels, VIEW rows on screen from `top`. The saved FADERS set has one extra row after its last fader
- * (the "+ add" row) while it has fewer than `cap`; the DAW page has none. */
+/* ---- saved FADERS scrolling ----
+ * A set has n faders plus an optional "+ add" row while n is below cap. */
 int ctl_fset_max_top(int n, int add_row, int cap, int view);     /* the largest top (0 when everything fits) */
-/* Scroll by d rows (SELECT turn / SHIFT + PATTERN): *top moves and is clamped to 0..max_top. Returns -1 when d < 0 and the
- * top could not move at all (already at the first row), +1 when d > 0 and it could not move (already at the last), else 0.
- * (The DAW page turns -1 / +1 into 1E: the previous / next bank; FADERS ignores it.) */
+/* Scroll by d rows (SELECT turn / SHIFT + PATTERN): *top moves and is clamped to 0..max_top. Returns -1 / +1 at an edge. */
 int ctl_fset_scroll(int *top, int d, int max_top);
-/* v0.31e: where the DAW page's view goes after it asked for another bank (edge from ctl_fset_scroll): past the bottom
- * (+1) -> the TOP of the new bank, past the top (-1) -> its BOTTOM, so scrolling flows on from track 8 into track 9 (and
- * back). v0.31d left the view where it was: after a bank right the rows on screen were the new bank's LAST strips (often
- * empty), the new tracks sat above, and scrolling up to them asked for the previous bank (the owner, 2026-11-06). */
-int ctl_daw_bank_top(int edge, int max_top);
-/* A new level for row f (tap / knob): clamped to 0-127, stored; returns 1 when it CHANGED (then the caller sends it). */
-int ctl_fset_set(uint8_t *val, int f, int v);
-
-/* ---- the DAW fader page (v0.31d): a second fader set the HOST defines, RAM only (never saved) ----
- * For a Pi bridge to a DAW (REAPER as a Mackie Control surface): up to 8 tracks + the master, each a colour, a name and a
- * level. The host owns the rows: the Fire only moves levels (and says so with 1D) and asks for another bank (1E). */
-#define CTL_DAW_ROWS 9
-#define CTL_DAW_NAME 8
-typedef struct {
-    uint8_t n;                                  /* rows the host defined, 0 = no page */
-    uint8_t val[CTL_DAW_ROWS];                  /* levels 0-127: what the pads + screen show (= fine >> 7) */
-    uint16_t fine[CTL_DAW_ROWS];                /* v0.31f: the full level 0-16383 (Mackie faders are 14-bit) */
-    uint8_t rgb[CTL_DAW_ROWS][3];               /* pad colour, LED brightness 0-7 per channel (ctl_daw_rgb) */
-    char name[CTL_DAW_ROWS][CTL_DAW_NAME + 1];  /* printable ASCII, NUL-terminated, "" = none */
-} ctl_daw_t;
-/* 1A: n rows (0-9, larger is cut to 9); every row from n on is cleared (level 0, dark, no name). */
-void ctl_daw_count(ctl_daw_t *d, int n);
-/* 1B: row (0-8, else nothing) in full from data = R G B levelHi levelLo name... (v0.31f: a 14-bit level, high 7 bits
- * first), len = how many of those bytes (< 5 = nothing).
- * The name is cut to 8 characters; anything outside ASCII 0x20-0x7E becomes '?'. */
-void ctl_daw_row(ctl_daw_t *d, int row, const uint8_t *data, unsigned len);
-/* 1C (v0.31f: <row> <hi> <lo>) / a tap / a knob: a 14-bit level (clamped 0-16383) for a row; val = fine >> 7. Returns 1
- * when it changed. Never sends anything itself. */
-int ctl_daw_level(ctl_daw_t *d, int row, int fine);
-/* v0.31f a pad tap's column level 0-127 -> the 14-bit level (0 -> 0, 127 -> 16383): taps jump exactly as before. */
-int ctl_daw_tap_fine(int level);
-/* v0.31f knob acceleration for the DAW page (full resolution): ms since this knob's last detent -> the 14-bit step per
- * detent. A slow, single click = 1 (the finest REAPER takes); quicker turns take bigger steps, so a full sweep is quick. */
-int ctl_daw_knob_step(uint32_t dt_ms);
-/* The host's colour (0-127 per channel, e.g. REAPER's track colour) -> the pads' 0-7: scaled so the brightest channel is
- * 7 (every row as bright as a FADERS colour, the hue kept); black (no colour set) -> white 6,6,6 (FADERS' white). */
-void ctl_daw_rgb(int r, int g, int b, uint8_t out[3]);
-/* Fire -> host: 1D <row> <hi> <lo> (v0.31f: 14-bit; the user moved a row: tap / knob; never for a level the host set),
- * 10 bytes; 1E <dir> <count> (v0.31f: the page never scrolls itself; SELECT asks the host to move: 00 = up / back,
- * 01 = down / on, count = detents 1-127, e.g. 4 for SHIFT + PATTERN), 9 bytes. */
-#define CTL_DAW_LEVEL_LEN 10
-#define CTL_DAW_BANK_LEN 9
-int ctl_daw_level_msg(uint8_t *out, int row, int fine);
-int ctl_daw_bank_msg(uint8_t *out, int dir, int count);
-
 /* ---- tap tempo (v0.24, the SELECT knob's push) ----
  * the owner: "tap tempo is hard to get right". The rules that make it feel right:
  *   - the tempo is the AVERAGE over the whole window of the last CTL_TAP_MAX taps ((last - first) / intervals), not the last

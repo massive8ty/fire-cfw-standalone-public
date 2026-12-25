@@ -28,7 +28,6 @@ c play_test    $W play_test.c play.c
 c remote_test  $W -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error remote_test.c remote.c
 c store2_test  -O2 -Wall store2_test.c store2.c store.c
 c ledpat_test  $W ledpat_test.c
-c hostm_test   -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error hostm_test.c hostm.c
 c keys_test    -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error keys_test.c keys.c
 # the owner's REAL save areas (read off the Fire): the oldest formats, and his patterns as v0.28 saved them (v2 records).
 # They are personal dumps, not in this repo: without them this step is skipped (read one off your own Fire with
@@ -49,7 +48,6 @@ run host_vu_test  python3 -B host_vu_test.py
 if [ "$1" = "--mut" ]; then
     run steps_mut   python3 -B steps_mutate.py .
     run vel_mut     python3 -B ctl_mutate_v040.py .
-    run fl_mut      python3 -B fl_mutate.py .
     run uni_mut     python3 -B uni_mutate.py .
     run remote_mut  python3 -B remote_mutate.py .
     run host_vu_mut python3 -B host_vu_mutate.py
