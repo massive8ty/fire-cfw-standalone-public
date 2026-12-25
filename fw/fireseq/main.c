@@ -876,6 +876,7 @@ static uint32_t menu_toast_ms;
 /* live play */
 enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE };
 static int mode = MODE_STEP;
+static bool mute_cc_view;                 /* MUTE: KNOB MODE button toggles the four-CC value display */
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
@@ -2977,20 +2978,65 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
-        /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
-        static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
-        char tl[20]; cat(cat(tl, "4 timing: "), TM[G.mute_timing % MT_N]);
-        static char cl[20];                         /* v0.41: the chain, or how to make one */
-        if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
-        else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
-        const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};
-        if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
-            L[0] = "STACK mode";
-            L[1] = "ALT+track: stack on/off";
-            L[2] = "lit = STACK enabled";
-            L[3] = "STACK tracks layer";
+        if (mute_cc_view) {
+            int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
+                     held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+            int bank = *kc_bank(KC_PATTERN) & 3;
+            draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
+            if (rt >= 0) {
+                char heading[24];
+                o = cat(heading, track_name_rt(rt));
+                cat(o, "  CC BANK");
+                draw_text(2, 1, heading, 1);
+                draw_hline(0, 127, 10);
+                for (int k = 0; k < 4; k++) {
+                    int x = k * 32;
+                    int cc = kb_fn(KC_PATTERN, bank, k);
+                    int slot = pattern_fader_slot(rt_channel(rt), cc, false, 64);
+                    int value = slot >= 0 ? fad_val_get(slot) : 64;
+                    char label[12];
+                    o = cat(label, "CC"); cat_int(o, cc);
+                    int tw = (int)strlen(label) * 6;
+                    draw_text(x + (32 - tw) / 2, 17, label, 1);
+                    /* Three large seven-segment digits fit each 32 px column. */
+                    static const uint8_t segs[10] = {63,6,91,79,102,109,125,7,127,111};
+                    int digits[3] = {value / 100, (value / 10) % 10, value % 10};
+                    for (int d = 0; d < 3; d++) {
+                        int dx = x + 3 + d * 9, y = 38;
+                        uint8_t s = segs[digits[d]];
+                        if (s & 1)  draw_fill(dx + 1, y,     dx + 5, y + 1, 1);
+                        if (s & 2)  draw_fill(dx + 6, y + 1, dx + 7, y + 6, 1);
+                        if (s & 4)  draw_fill(dx + 6, y + 8, dx + 7, y + 13, 1);
+                        if (s & 8)  draw_fill(dx + 1, y + 14,dx + 5, y + 15, 1);
+                        if (s & 16) draw_fill(dx,     y + 8, dx + 1, y + 13, 1);
+                        if (s & 32) draw_fill(dx,     y + 1, dx + 1, y + 6, 1);
+                        if (s & 64) draw_fill(dx + 1, y + 7, dx + 5, y + 8, 1);
+                    }
+                    if (k < 3) draw_vline(x + 31, 14, 60);
+                }
+            } else {
+                draw_text(2, 1, "NO TRACK ARMED", 1);
+                draw_hline(0, 127, 10);
+                draw_text(2, 27, "Arm a track or hold", 1);
+                draw_text(2, 38, "a MUTE pad to view", 1);
+                draw_text(2, 49, "its four CC values", 1);
+            }
+        } else {
+            /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
+            static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
+            char tl[20]; cat(cat(tl, "4 timing: "), TM[G.mute_timing % MT_N]);
+            static char cl[20];                         /* v0.41: the chain, or how to make one */
+            if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
+            else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
+            const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};
+            if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
+                L[0] = "STACK mode";
+                L[1] = "ALT+track: stack on/off";
+                L[2] = "lit = STACK enabled";
+                L[3] = "STACK tracks layer";
+            }
+            scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
         }
-        scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
     } else if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) {   /* setting up a fader */
         int f = held_row_t;
         o = cat(buf, "Fader "); cat_int(o, f + 1);
@@ -3720,6 +3766,7 @@ static void mute_apply(uint32_t g)
 static void set_mode(int m)
 {
     if (m == mode) return;
+    if (m != MODE_MUTE) mute_cc_view = false;
     if (mode == MODE_STEP) trkvol_last = trkvol;    /* v0.49b: each mode button reopens the view it was left on */
     if (mode == MODE_MUTE && m != MODE_MUTE) {
         /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
@@ -4428,9 +4475,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next knob bank */
+        if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next bank, or MUTE's CC monitor */
             knob_key = false;
-            if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
+            if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
+            else if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
             else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP && !fader_mode()) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
