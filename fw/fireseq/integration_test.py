@@ -53,12 +53,14 @@ check("for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++)" in MAIN
       and "for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)" in MAIN
       and "record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note))" in MAIN,
       "MIDI IN matching and recording cover T1-T32 and M33-M56")
-check("static int drum_track_for(uint8_t note, uint8_t chan1)" in MAIN
-      and "rt < RT_DRUM_TRACKS" in MAIN and "steps_track_empty(rt)" in MAIN,
-      "DRUM pad recording matches across all 32 drum tracks")
-check("record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note))" in MAIN
-      and "rt_set_track_channel(rt, chan1);" in MAIN,
-      "DRUM pad hits record and assign notes/channels using native track indexes")
+check("for (int d = 0; d < RT_DRUM_TRACKS && rt < 0; d++)" in MAIN
+      and "!rt_is_cc(d) && rt_note(d) == note && rt_channel(d) == channel" in MAIN
+      and "(d < DTRACKS || !steps_track_empty(d) || configured)" in MAIN,
+      "MIDI note recording matches configured non-CC drum tracks across T1-T32")
+check("rt_set_track_note(rt, note);" in MAIN
+      and "rt_set_track_channel(rt, channel);" in MAIN
+      and "record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));" in MAIN,
+      "MIDI note hits assign drum note/channel and record using native track indexes")
 check("uint8_t notes[RT_DRUM_TRACKS] = {0};" in MAIN
       and "rt_set_track_note(rt, notes[rt]);" in MAIN,
       "BROWSER Note Map includes all 32 drum tracks")
