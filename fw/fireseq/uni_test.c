@@ -146,15 +146,15 @@ int main(void)
         uint8_t off[12]; int no = uni_latch_release(L, UNI_BTN_VPAD + 1, off, sizeof off), nb = uni_latch_release(L, UNI_BTN_VPAD, off, sizeof off);
         CHECK(no == 0 && nb == 3 && off[0] == 0x81 && off[1] == 50, "a latched button (SHIFT layer) ends by its own virtual pad, not its neighbour's");
     }
-    /* modes 0-2 = STEP / NOTE / DRUM, 3 FADERS, 4 UNIVERSAL, 5 the DAW page, 6 CHORD (v0.40: UNIVERSAL is PERFORM's 2nd) */
-    CHECK(uni_perform_next(1, 3, 3, 4, 5, 1) == 3 && uni_perform_next(3, 3, 3, 4, 5, 1) == 4 && uni_perform_next(4, 3, 3, 4, 5, 1) == 5
-          && uni_perform_next(5, 3, 3, 4, 5, 1) == 3, "PERFORM with a DAW page: -> FADERS -> UNIVERSAL -> DAW page -> FADERS (v0.49b: a ring)");
-    CHECK(uni_perform_next(0, 3, 3, 4, 5, 0) == 3 && uni_perform_next(3, 3, 3, 4, 5, 0) == 4 && uni_perform_next(4, 3, 3, 4, 5, 0) == 3,
-          "PERFORM with no DAW page: -> FADERS -> UNIVERSAL -> FADERS");
-    CHECK(uni_perform_next(5, 5, 3, 4, 5, 0) == 3 && uni_perform_next(0, 5, 3, 4, 5, 0) == 3 && uni_perform_next(0, 5, 3, 4, 5, 1) == 5,
-          "the DAW page: gone = FADERS (on it, or left last); there = reopened");
-    CHECK(uni_perform_next(6, 4, 3, 4, 5, 1) == 4 && uni_perform_next(0, 4, 3, 4, 5, 0) == 4 && uni_perform_next(2, 3, 3, 4, 5, 1) == 3,
-          "PERFORM from elsewhere: the view left last (UNIVERSAL / FADERS)");
+    /* modes 0-2 = STEP / NOTE / DRUM, 3 FADERS, 4 UNIVERSAL, 5 CHORD */
+    CHECK(uni_perform_next(3, 3, 3, 4) == 4 && uni_perform_next(4, 3, 3, 4) == 3,
+          "PERFORM cycles FADERS -> UNIVERSAL -> FADERS");
+    CHECK(uni_perform_next(0, 3, 3, 4) == 3 && uni_perform_next(2, 4, 3, 4) == 4,
+          "PERFORM from another mode returns to the last FADERS / UNIVERSAL view");
+    CHECK(uni_perform_next(5, 3, 3, 4) == 3 && uni_perform_next(6, 4, 3, 4) == 4,
+          "PERFORM from CHORD or another secondary view returns to the remembered view");
+    CHECK(uni_perform_next(1, 4, 3, 4) == 4 && uni_perform_next(0, 99, 3, 4) == 3,
+          "PERFORM preserves a valid last view and defaults safely to FADERS");
     CHECK(uni_note_next(1, 1, 1, 6) == 6 && uni_note_next(6, 6, 1, 6) == 1 && uni_note_next(0, 1, 1, 6) == 1 && uni_note_next(4, 6, 1, 6) == 6
           && uni_note_next(5, 1, 1, 6) == 1, "NOTE: the keyboard <-> CHORD; from anywhere else (UNIVERSAL too) -> the one left last");
 

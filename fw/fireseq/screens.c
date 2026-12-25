@@ -80,17 +80,14 @@ static void bar(int x0, int x1, int y, int num, int den)
     if (w > 0) draw_fill(x0 + 1, y + 1, x0 + w, y + 6, 1);
 }
 
-void scr_faders(const scr_fader_t f[4]) { scr_fader_rows(f, 0); }
-
-void scr_fader_rows(const scr_fader_t f[4], const char *const name[4])
+void scr_faders(const scr_fader_t f[4])
 {
     char b[24], *o;
     for (int r = 0; r < 4; r++) {
         int y = row_y(r);
         if (f[r].used == 1) {
-            if (name && name[r] && *name[r]) draw_text_n(0, y, name[r], SCR_FADER_NAME, 1);   /* v0.31d the DAW page: the host's name */
-            else if (name) { o = put_str(b, "row "); put_int(o, f[r].num); draw_text(0, y, b, 1); }
-            else { o = put_str(b, "F"); o = put_int(o, f[r].num); o = put_str(o, " CC"); put_int(o, f[r].cc); draw_text(0, y, b, 1); }
+            o = put_str(b, "F"); o = put_int(o, f[r].num); o = put_str(o, " CC"); put_int(o, f[r].cc);
+            draw_text(0, y, b, 1);
             bar(60, 108, y, f[r].val, 127);
             put_int(b, f[r].val);
             draw_text(128 - (int)strlen(b) * 6, y, b, 1);

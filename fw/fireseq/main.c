@@ -4295,7 +4295,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (!down && idx == IN_PERFORM && ms_ticks - perform_down_ms < 300) {   /* a tap: switch between the last FADERS / UNIVERSAL views */
-            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI, MODE_FADER, false);
+            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI);
             set_mode(to);
         }
         if (!down && idx == UNI_EDIT_BTN && mode == MODE_UNI) uni_edit_end();   /* v0.31: ALT let go = the edit is done */

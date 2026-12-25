@@ -31,10 +31,7 @@ void scr_tracks(const char *const name[4], const uint8_t lv[4][16], const uint8_
 /* Faders: up to 4 rows. used 1 = a fader (cc, val), 0 = the "+ add" row, -1 = empty. */
 typedef struct { int used; int num, cc, val; } scr_fader_t;
 void scr_faders(const scr_fader_t f[4]);
-/* v0.31d the DAW page: the same rows with the host's names (at most SCR_FADER_NAME characters, left of the bar at x 60)
- * instead of "F1 CC7"; an empty name shows "row <num>". name = 0 is exactly scr_faders. */
-#define SCR_FADER_NAME 8
-void scr_fader_rows(const scr_fader_t f[4], const char *const name[4]);
+/* Fader rows show the Fire's own fader number, CC and current value. */
 
 /* UNIVERSAL (v0.31): the knob bank's 4 rows: a label ("2C CC74 ch3", at most 13 characters), the value as a bar and a
  * number (used 0 = unassigned: no bar). mark = the row turned last (a bar at its left edge), -1 none. */
