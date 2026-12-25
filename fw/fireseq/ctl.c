@@ -243,7 +243,7 @@ int ctl_fset_max_top(int n, int add_row, int cap, int view)
 int ctl_fset_scroll(int *top, int d, int max_top)
 {
     int t = *top + d;
-    int edge = t < 0 ? -1 : t > max_top ? 1 : 0;
+    int edge = d == 0 ? 0 : (t < 0 ? -1 : t > max_top ? 1 : 0);
     if (t > max_top) t = max_top;
     if (t < 0) t = 0;
     *top = t;
