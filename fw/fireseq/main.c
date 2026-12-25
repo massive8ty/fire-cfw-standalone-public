@@ -67,6 +67,7 @@
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "hostm.h"                                  /* FL Studio USB identity and Akai protocol helpers */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
+#include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -80,7 +81,7 @@
 __attribute__((used)) static const char BUILD_TAG[] = "ORCBUILD=" BUILD_ID_STR;
 /* The release name BROWSER > About shows (v0.35, 2026-11-12: a tester's photo of that page says which build they run).
    Bump it with every release; the build id above changes by itself. */
-#define FW_VERSION "v0.49c"
+#define FW_VERSION "v0.49d"
 #include <math.h>
 #include <stddef.h>
 
@@ -453,6 +454,8 @@ typedef struct {
     /* v0.58: M33-M56 can also be CC tracks; zero CC number means default CC 1. */
     uint8_t rt_m_cc_flags[3];
     uint8_t rt_m_cc_num[RT_MEL_TRACKS];
+    /* v0.59: persistent favourites, one bit for each of the 1,274 CSV category/index entries. */
+    uint8_t patch_favourites[(PATCH_TOTAL + 7) / 8];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -885,6 +888,11 @@ static struct { uint8_t note, chan; bool on, cc; uint8_t off; } live[64];   /* w
    where it reported the surface. Its RAM (colours 192 B + a flag per pad) went to DAW mode. */
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
+/* MUTE patch browser: SAVED is first in the synthesis list; rhythm groups have their own list. */
+static bool patch_view, patch_rhythm_active;
+static uint8_t patch_synth_sel, patch_rhythm_sel;
+static uint16_t patch_index = 1;
+static int patch_target_track = -1;
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -1117,6 +1125,12 @@ static void midi_send3(uint8_t a, uint8_t b, uint8_t c)
     if (!tud_midi_mounted()) return;
     uint8_t m[3] = {a, b, c};
     tud_midi_stream_write(0, m, 3);
+}
+static void midi_send2(uint8_t a, uint8_t b)
+{
+    if (!tud_midi_mounted()) return;
+    uint8_t m[2] = {a, b};
+    tud_midi_stream_write(0, m, 2);
 }
 /* A real-time byte (clock F8, start FA, continue FB, stop FC) as its own USB-MIDI packet, CIN 0xF
    (single byte). TinyUSB's stream_write packs it as CIN 0x5 (SysEx end / system common): Windows
@@ -2625,10 +2639,186 @@ static void __attribute__((noinline)) draw_menu(void)
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
 }
 
+
+/* ---------- MUTE patch browser (ranges generated from the supplied patch CSV) ---------- */
+typedef struct { uint8_t msb, lsb, pc; } patch_value_t;
+static const uint8_t patch_synth_categories[36] = {
+    0,1,2,3,4,6,7,8,9,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38
+};
+static const uint8_t patch_rhythm_categories[3] = {5,10,11};
+static int patch_category(void)
+{
+    if (patch_rhythm_active) return patch_rhythm_categories[patch_rhythm_sel % 3];
+    return patch_synth_sel ? patch_synth_categories[patch_synth_sel - 1] : -1;
+}
+static int patch_count(void)
+{
+    int c = patch_category();
+    if (c < 0) {
+        int n = 0;
+        for (int i = 0; i < PATCH_TOTAL; i++) if (G.patch_favourites[i >> 3] & (1u << (i & 7))) n++;
+        return n;
+    }
+    return patch_category_count[c];
+}
+static bool patch_lookup(int cat_id, int index, patch_value_t *out)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int left = index;
+    for (int i = 0; i < PATCH_RANGE_N; i++) {
+        const patch_range_t *r = &patch_ranges[i];
+        if (r->category != cat_id) continue;
+        int n = (int)r->pc_end - r->pc_start + 1;
+        if (left > n) { left -= n; continue; }
+        out->msb = r->msb; out->lsb = r->lsb;
+        out->pc = (uint8_t)(r->pc_start + left - 1);
+        return true;
+    }
+    return false;
+}
+static bool patch_favourite(int cat_id, int index)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int bit = patch_category_base[cat_id] + index - 1;
+    return (G.patch_favourites[bit >> 3] & (1u << (bit & 7))) != 0;
+}
+static bool patch_favourite_set(int cat_id, int index, bool on)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int bit = patch_category_base[cat_id] + index - 1;
+    uint8_t mask = (uint8_t)(1u << (bit & 7));
+    bool old = (G.patch_favourites[bit >> 3] & mask) != 0;
+    if (old == on) return false;
+    if (on) G.patch_favourites[bit >> 3] |= mask;
+    else G.patch_favourites[bit >> 3] &= (uint8_t)~mask;
+    return true;
+}
+static bool patch_favourite_at(int position, int *cat_id, int *index, patch_value_t *value)
+{
+    if (position < 0) return false;
+    for (int c = 0; c < PATCH_CAT_N; c++) {
+        for (int i = 1; i <= patch_category_count[c]; i++) {
+            if (!patch_favourite(c, i)) continue;
+            if (position-- == 0) {
+                *cat_id = c; *index = i;
+                return patch_lookup(c, i, value);
+            }
+        }
+    }
+    return false;
+}
+static bool patch_selected(int *cat_id, int *index, patch_value_t *value)
+{
+    int c = patch_category();
+    if (c < 0) return patch_favourite_at((int)patch_index - 1, cat_id, index, value);
+    *cat_id = c; *index = patch_index;
+    return patch_lookup(c, patch_index, value);
+}
+static void patch_send_selected(void)
+{
+    int cat_id, index;
+    patch_value_t v;
+    if (patch_target_track < 0 || patch_target_track >= RT_TRACKS ||
+        !patch_selected(&cat_id, &index, &v)) return;
+    uint8_t ch = (uint8_t)(rt_channel(patch_target_track) - 1);
+    midi_send3((uint8_t)(0xB0 | ch), 0, v.msb);
+    midi_send3((uint8_t)(0xB0 | ch), 32, v.lsb);
+    midi_send2((uint8_t)(0xC0 | ch), v.pc);
+}
+static void patch_scroll(int delta)
+{
+    int n = patch_count();
+    if (n <= 0 || !delta) return;
+    int dir = delta > 0 ? 1 : -1;
+    int ticks = delta > 0 ? delta : -delta;
+    while (ticks--) {
+        int next = (int)patch_index + dir;
+        if (next < 1 || next > n) break;
+        patch_index = (uint16_t)next;
+        patch_send_selected();
+    }
+    dirty = true;
+}
+static void patch_category_turn(bool rhythm, int delta)
+{
+    int max = rhythm ? 3 : 37;                      /* SAVED + 36 synthesis groups */
+    int cur = rhythm ? patch_rhythm_sel : patch_synth_sel;
+    int ticks = delta > 0 ? delta : -delta, dir = delta > 0 ? 1 : -1;
+    while (ticks--) {
+        int next = cur + dir;
+        if (next < 0) next = 0;
+        if (next >= max) next = max - 1;
+        cur = next;
+    }
+    if (rhythm) { patch_rhythm_sel = (uint8_t)cur; patch_rhythm_active = true; }
+    else { patch_synth_sel = (uint8_t)cur; patch_rhythm_active = false; }
+    patch_index = 1;
+    dirty = true;
+}
+static void patch_favourite_turn(int delta)
+{
+    int cat_id, index;
+    patch_value_t value;
+    if (!patch_selected(&cat_id, &index, &value)) { status_brief("no saved patches"); return; }
+    bool add = delta > 0;
+    if (patch_favourite_set(cat_id, index, add)) {
+        edited_global();
+        status_brief(add ? "favourite added" : "favourite removed");
+        if (!add && patch_category() < 0) {
+            int n = patch_count();
+            if (!n) patch_index = 0;
+            else if (patch_index > n) patch_index = (uint16_t)n;
+        }
+    } else status_brief(add ? "already saved" : "not saved");
+    dirty = true;
+}
+static void draw_patch_view(void)
+{
+    char ctx[20], status[20], lines_buf[4][24];
+    const char *lines[4] = {lines_buf[0], lines_buf[1], lines_buf[2], lines_buf[3]};
+    int selected_cat = patch_category(), n = patch_count();
+    if (selected_cat < 0) strcpy(ctx, "SAVED");
+    else strcpy(ctx, patch_category_name[selected_cat]);
+    char *o;
+    if (patch_target_track >= 0 && patch_target_track < RT_TRACKS) {
+        o = cat(status, "CH "); cat_int(o, rt_channel(patch_target_track));
+    } else strcpy(status, "NO TRACK");
+    int first = patch_index > 1 ? (int)patch_index - 1 : 1;
+    int selected_row = patch_index ? (int)patch_index - first : 0;
+    for (int row = 0; row < 4; row++) {
+        int ix = first + row;
+        lines_buf[row][0] = 0;
+        if (ix > n || n <= 0) continue;
+        int c, ci;
+        patch_value_t v;
+        bool ok;
+        if (selected_cat < 0) {
+            ok = patch_favourite_at(ix - 1, &c, &ci, &v);
+            if (ok) {
+                o = cat(lines_buf[row], patch_category_name[c]); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*");
+            }
+        } else {
+            c = selected_cat; ci = ix; ok = patch_lookup(c, ci, &v);
+            if (ok) {
+                o = cat(lines_buf[row], "#"); o = cat_int(o, ci);
+                if (patch_favourite(c, ci)) o = cat(o, "*");
+                o = cat(o, " "); o = cat_int(o, v.msb); o = cat(o, "/"); o = cat_int(o, v.lsb);
+                o = cat(o, "/"); cat_int(o, v.pc);
+            }
+        }
+    }
+    if (n <= 0) strcpy(lines_buf[0], "No favourites yet");
+    scr_head_t hd = {"PATCHES", (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0,
+                     playing || ext_playing, unsaved(), ctx, status};
+    scr_header(&hd, false);
+    scr_lines_invert(lines, (uint8_t)(1u << (selected_row > 3 ? 3 : selected_row)));
+}
+
 static void __attribute__((noinline)) render(void)
 {
     char buf[24], *o;
     draw_clear();
+    if (patch_view) { draw_patch_view(); return; }
     if (menu_on) { draw_menu(); return; }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
@@ -3878,6 +4068,19 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         int idx = e & 0x7F;
         bool down = e & 0x80;
         int pad = pad_of_input(idx);
+        if (patch_view) {
+            if (pad >= 0) {
+                if (!down && held_mute_track == patch_target_track) {
+                    held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+                }
+                continue;
+            }
+            if (idx == IN_SELECT && down) {
+                patch_view = false; patch_target_track = -1;
+                status_brief("patches closed"); dirty = true;
+            }
+            continue;
+        }
         if (pad >= 0 && (up_wait >> pad & 1)) {     /* a pad inside its release hold-off */
             if (down) up_wait &= ~((uint64_t)1 << pad);   /* back down: the same hit goes on, nothing sent */
             else up_ms[pad] = ms_ticks;
@@ -4350,6 +4553,16 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
         case IN_SELECT:                             /* v0.48: a push ends an ALT + tap pick (DRUM / CHORD); v0.47 STEP held: jump */
             if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
+            else if (mode == MODE_MUTE) {
+                int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
+                         held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+                if (rt >= 0) {
+                    patch_view = true; patch_target_track = rt; patch_rhythm_active = false;
+                    patch_synth_sel = 0; patch_index = 1;
+                    if (held_mute_track == rt) { held_mute_used = true; held_mute_pending = false; }
+                    dirty = true;
+                }
+            }
             else if (step_mod() && !fader_mode()) { jump_tracks(); step_used = true; }
             else if (mode == MODE_STEP && !song_edit && !trkvol && !picker_on()) {
                 audition_on = !audition_on;
@@ -4369,7 +4582,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     }
     int d = fire_encoder_take();
     if (d) {
-        if (menu_on) menu_turn(d);                  /* the menu: SELECT scrolls / changes the value */
+        if (patch_view) patch_scroll(d);
+        else if (menu_on) menu_turn(d);             /* the menu: SELECT scrolls / changes the value */
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;
@@ -4411,6 +4625,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         int v = fire_knob_take(k);
         if (!v) continue;
         if (menu_on) continue;                      /* the menu uses SELECT only */
+        if (patch_view) {
+            if (k == 0) patch_category_turn(false, v);
+            else if (k == 1) patch_category_turn(true, v);
+            else if (k == 2) patch_favourite_turn(v);
+            else patch_scroll(v);
+            continue;
+        }
         if (mode == MODE_MUTE && k == 0 && mute_pat_pending >= 0 && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
             pat_recolour(mute_pat_pending, v);
             mute_pat_recolour_used = true;
