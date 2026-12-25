@@ -2981,7 +2981,7 @@ static void __attribute__((noinline)) render(void)
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
                      held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
-            int bank = *kc_bank(KC_PATTERN) & 3;
+            int bank = 0;                         /* MUTE has one fixed CC bank */
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
                 char heading[24];
@@ -4836,7 +4836,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true; edited_global();
             continue;
         }
-        int kc = kctx(), b = *kc_bank(kc) & 3, f = kb_fn(kc, b, k);   /* nothing held: the knob does what its section's bank says */
+        int kc = kctx(), b = (kc == KC_PATTERN && mode == MODE_MUTE) ? 0 : (*kc_bank(kc) & 3), f = kb_fn(kc, b, k);   /* MUTE uses its single bank; other sections retain bank selection */
         if (kc == KC_PATTERN && b >= (G.pat_knob_banks ? G.pat_knob_banks : 2)) continue;
         if (f == KB_SWING) {
             int s = G.swing + v;
