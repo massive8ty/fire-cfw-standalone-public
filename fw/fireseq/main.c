@@ -4803,7 +4803,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, R, sizeof R);
         }
         break;
-    case HC_CRASH:    case HC_CRASH:                                  /* the last crash on record (06), and clear it (06 01) */
+    case HC_CRASH:                                  /* the last crash on record (06), and clear it (06 01) */
         if (tud_midi_mounted()) {
             uint8_t msg[CRASH_REPLY_LEN + 2];
             msg[0] = 0xF0;
@@ -4833,7 +4833,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, msg, sizeof msg);
         }
         break;
-    case HC_STACK:    case HC_STACK:                                  /* the stack around the last fault (08) */
+    case HC_STACK:                                  /* the stack around the last fault (08) */
         if (tud_midi_mounted()) {
             static uint8_t msg[CRASH_STACK_REPLY_LEN + 2];
             int ok = crash_boot.valid && crash_snap.magic == SNAP_MAGIC;
