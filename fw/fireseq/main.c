@@ -65,7 +65,6 @@
 #include "ctl.h"                                    /* the control decisions (tested on the host: ctl_test.c) */
 #include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
-#include "hostm.h"                                  /* FL Studio USB identity and Akai protocol helpers */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
 
@@ -372,7 +371,7 @@ typedef struct {
     uint8_t pad_hold;                               /* v0.28: index into PAD_HOLD_MS, how long a live pad must stay up before its release counts */
     uint8_t pad_hold_v28;                           /* v0.28: 1 = pad_hold has been set up (an older save reads 0 -> the default) */
     uint8_t reserved_daw_proto;                     /* reserved: preserve saved-settings byte layout */
-    uint8_t start_as;                               /* v0.39f: USB_FLAME / USB_FL, the identity at power-up (0 = what an older save reads) */
+    uint8_t reserved_start_as;                      /* retired FL Studio selector; retained for save-layout compatibility */
     uint8_t reserved3[1];
     /* v0.14: 32 patterns, each with a colour (appended) */
     uint8_t pat_col[32];                            /* colour 0-15 + 1, 0 = default (pattern number mod 16) */
@@ -2310,11 +2309,9 @@ typedef struct {
 static crash_info_t crash_boot;                     /* (defined with the crash code below; the About page reads it) */
 static void menu_save_now(void);
 static void set_mode(int m);
-static void menu_edit_done(const mitem_t *m);       /* v0.39f (Start as) */
 static int menu_knob;                               /* Knobs page: the knob being set up (0-3) */
 static int menu_kc;                                 /* Knobs page: the section being set up (the one the pads were in when the menu opened) */
 static const char *const NM_AUTOSAVE[2] = {"on", "off"};   /* autosave_off = 0 means ON */
-static const char *const NM_STARTAS[2] = {"FLAME", "FL Studio"};   /* v0.39f: = USB_FLAME / USB_FL */
 static const char *const NM_MARKS[2] = {"on", "off"};   /* mark_off 0 = marks on */
 static const char *const NM_SPACING[3] = {"every beat", "every bar", "beat+bar"};
 static const char *const NM_KMODE[2] = {"relative", "absolute"};
@@ -2331,7 +2328,6 @@ static const mitem_t MENU[] = {
     {"MIDI In ch",   0, MK_ENUM,  17, &G.midi_in_ch, .names = NM_MIDI_IN},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
-    {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
     {"Playing",     0, MK_SUB,    2, 0, {0}},
     {"Note Map",    0, MK_SUB,    1, 0, {0}},
     {"Knobs",       0, MK_SUB,    3, 0, {0}},
@@ -2570,29 +2566,12 @@ static void menu_push(void)                         /* SELECT pushed */
     if (m->kind == MK_ACT) m->act();
     else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
-    else { menu_edit = !menu_edit; if (!menu_edit) menu_edit_done(m); }
-}
-
-static bool flm;                                    /* v0.39f: this power-up is FL Studio mode (see "FL Studio mode" below) */
-static uint8_t start_as_boot;                       /* G.start_as as saved (loaded at power-up, updated when the menu saves a new one) */
-static bool ident_restart;                          /* the menu changed Start as: restart once the setting is saved */
-/* v0.39f: an edit of Start as just ended. A new default is saved; a choice that is not what is RUNNING now restarts the
-   Fire as it (the main loop resets once nothing is left unsaved). v0.39g: compared with usb_ident, not the saved
-   default: after BROWSER at plug-in borrowed FLAME, picking the saved FL Studio again must still switch (the owner
-   2026-11-30: "i couldn't go back"). Turning the knob alone never restarts: only finishing the edit. */
-static void menu_edit_done(const mitem_t *m)
-{
-    if (m->v != &G.start_as) return;
-    G.start_as &= 1;
-    if (G.start_as != start_as_boot) { save_force = true; edited_global(); start_as_boot = G.start_as; }   /* a new default (saved even
-                                                       with AUTOSAVE off: the restart waits for it) */
-    ident_restart = G.start_as != usb_ident;        /* not what is running now: restart as it */
-    if (ident_restart) menu_toast_set(G.start_as == USB_FL ? "restart: FL Studio" : "restart: FLAME");
+    else menu_edit = !menu_edit;
 }
 
 static void menu_back(void)                         /* BROWSER: finish an edit, else up a page, else close */
 {
-    if (menu_edit) { menu_edit = false; menu_edit_done(menu_it(menu_sel)); }
+    if (menu_edit) menu_edit = false;
     else if (menu_grp) {
         int from = menu_grp;
         menu_grp = MENU_PARENT[from < MENU_PAGES ? from : 0]; menu_sel = 0;
@@ -4002,57 +3981,11 @@ static void pads_up_due(void)
 }
 
 /* ---------- FL Studio mode (v0.39f, hostm.h) ----------
-   Selected at power-up (G.start_as, or the alternate identity while BROWSER is held during plug-in),
+   Selected at power-up in the removed FL Studio compatibility mode,
    the Fire presents itself as Akai firmware does (usb_descriptors.c) and speaks its protocol so FL Studio's
    native Fire script can control it. Fire controls are sent as Akai notes / CCs; pad, screen and button
    feedback comes from FL Studio. The sequencer remains stopped and does not process clock, transport or
    MIDI-in recording in this mode. Read-only / test SysEx commands remain available via flm_host_ok. */
-static bool flm_flush;                               /* FL Studio changed the screen: send fb when the OLED is free */
-static void flm_send3(uint8_t a, uint8_t b, uint8_t c)
-{
-    if (!tud_midi_mounted()) return;
-    uint8_t m[3] = {a, b, c};
-    tud_midi_stream_write(0, m, sizeof m);
-}
-static void flm_begin(void)
-{
-    led_dual = 1;                                   /* FL Studio pad colours use the calibrated curve on both LED slots */
-    leds_clear();
-    hm_reset();
-    draw_clear();
-    draw_text(0, 0, "FL Studio", 2);
-    draw_text(0, 22, "waiting for FL Studio", 1);
-    draw_text(0, 38, "FLAME: hold BROWSER", 1);
-    draw_text(0, 47, "while you plug the", 1);
-    draw_text(0, 56, "Fire in", 1);
-    flm_flush = true;
-}
-/* our SysEx in FL Studio mode: reading and testing only, nothing that takes the Fire */
-static bool flm_host_ok(uint8_t cmd)
-{
-    return cmd == HC_HELLO || cmd == HC_CRASH || cmd == HC_STATUS || cmd == HC_STACK || cmd == HC_PEEK || cmd == HC_INPUT;
-}
-
-/* FL Studio mode: forward Fire controls using Akai's native input protocol. */
-static void __attribute__((noinline)) akai_events(void)
-{
-    rin_tick(&rin, ms_ticks);                       /* remote input (20) remains available in FL Studio mode */
-    int e;
-    uint8_t m[3];
-    while ((e = fire_event()) >= 0) {
-        if (hm_fl_input(e, m)) flm_send3(m[0], m[1], m[2]);
-    }
-    int d = fire_encoder_take();
-    if (d) flm_send3(0xB0, HM_FL_SELECT_CC, hm_rel(d));
-    for (int k = 0; k < 4; k++) {
-        d = fire_knob_take(k);
-        if (d) flm_send3(0xB0, (uint8_t)(HM_FL_KNOB_CC + k), hm_rel(d));
-    }
-    /* Keep the FL Studio LED timing calibrated to the measured short-slot duration. */
-    if (t4_gap_us) { int w = (int)((t4_gap_us * 256u + 250u) / 500u); if (w != hm_weight()) hm_set_weight(w); }
-}
-
-
 /* a knob function's name, and the menu's list of them (swing, tempo, pad velocity, CC 1-127) */
 static void kb_fn_name(char *o, int f)
 {
@@ -4991,7 +4924,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     }
 #endif
     ctl_host_t h = ctl_host_parse(p, n);
-    if (flm && !flm_host_ok((uint8_t)h.cmd)) return;   /* v0.39f: FL Studio mode: nothing may take the Fire from FL */
     switch (h.cmd) {
     case HC_HELLO:
         if (tud_midi_mounted()) {
@@ -5172,8 +5104,6 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
     }
     if (b == 0xFB) { ext_playing = true; dirty = true; return; }
     if (b == 0xFC) { stop(false); return; }
-    if (flm && (hm_byte(b) & HM_OLED_DONE)) flm_flush = true;   /* v0.39f FL Studio mode: Akai-format colours / bitmaps, any length
-                                                       (v0.49b: host mode's arrive on port 3, midi_task) */
     if (b == 0xF0) { sx_on = true; sx_len = 0; }
     if (sx_on) {
         if (sx_len < sizeof sx) sx[sx_len++] = b;
@@ -5196,13 +5126,6 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
     while (tud_midi_packet_read(pkt)) {
         /* Normal FLAME mode has one MIDI cable: sequencer MIDI and host SysEx share it. */
         uint8_t n = len[pkt[0] & 0xF];
-        if (flm) {                                  /* v0.39f FL Studio mode: a button light (CC), else only SysEx (colours, screen,
-                                                       DFU, our read-only commands): no clock, transport, notes or CCs for the sequencer */
-            uint8_t cin = pkt[0] & 0xF;
-            if (cin == 0xB) hm_cc(pkt[2], pkt[3]);
-            else if (cin >= 0x4 && cin <= 0x7) for (uint8_t i = 0; i < n; i++) midi_in_byte(pkt[1 + i], now);
-            continue;
-        }
         uint8_t cin = pkt[0] & 0xF;
         if (cin == 0xB) fader_follow(pkt[1], pkt[2], pkt[3]);   /* v0.31c: a CC (USB-MIDI packets always carry its status) */
         if (cin == 0x9) record_in(pkt[1] & 0xF, pkt[2], pkt[3], now);   /* v0.39m: a note-on: REC takes it (record_in) */
@@ -5473,25 +5396,13 @@ int main(void)
     NVIC_SetPriority(OTG_FS_IRQn, 2);
     oled_init();
     fire_hw_init();
-    hm_init(fb, led_level, led_fine, LED_FRAMES);   /* v0.33 ORC mode's decoders (nothing shows until it is on) */
     load_state();
     bank_view_apply();                          /* v0.47 the track view of the bank it starts on */
-    {   /* v0.39f: which identity USB shows. Decided BEFORE tusb_init: the computer reads the names once, at plug-in.
-           BROWSER held while plugging in = the other one, this time only (the way back from FL Studio mode,
-           where every button is FL's). 60 ms = ~120 passes of the button chain (TIM4, started by fire_hw_init). */
-        uint32_t t0 = ms_ticks;
-        while (ms_ticks - t0 < 60) IWDG->KR = 0xAAAA;
-        start_as_boot = (uint8_t)(G.start_as & 1);
-        bool other = fire_held(IN_BROWSER);
-        usb_ident = (uint8_t)(start_as_boot ^ (other ? 1u : 0u));
-        flm = usb_ident == USB_FL;
-        while (fire_event() >= 0) {}                /* the held buttons' presses belong to this choice, not to the first screen */
-    }
+    /* Always enumerate as the standard FLAME USB-MIDI device. */
     tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO};
     tusb_init(0, &dev_init);
     /* USB enumeration test: retain the original Jamison v0.49b TinyUSB startup.
        The post-tusb_init GCCFG override is intentionally omitted for this diagnostic build. */
-    if (flm) flm_begin();
     if (!G.pad_hold_v28) { G.pad_hold = PAD_HOLD_DEFAULT; G.pad_hold_v28 = 1; }   /* v0.28: a save from before the hold-off (or none) gets 20 ms */
     G.pad_hold %= 6;
     G.uni_page %= UNI_PAGES; G.uni_bank &= 3;       /* v0.31 */
@@ -5579,7 +5490,7 @@ int main(void)
         batch_flush();
 
         crash_stage(ST_EVENTS);
-        if (flm) akai_events(); else handle_events(now);
+        handle_events(now);
 
         crash_stage(ST_GATES);
         /* (v0.31r: the idle light start that lived here is gone with the shows; nothing lights the pads by itself) */
@@ -5615,17 +5526,15 @@ int main(void)
         if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + 150; dirty = true; }   /* pulses + blinks */
         status_brief_tick();                        /* v0.37d: "DAW off" goes after 2 s */
         crash_stage(ST_PAINT);
-        if (dirty && !flm) paint();
+        if (dirty) paint();
         crash_stage(ST_RENDER);
         oled_busy();
-        if (flm) { if (flm_flush && oled_flush()) flm_flush = false; }
-        else if (dirty && (int32_t)(ms_ticks - next_draw) >= 0) {
+        if (dirty && (int32_t)(ms_ticks - next_draw) >= 0) {
             render();
             if (oled_flush()) { dirty = false; next_draw = ms_ticks + 33; }
         }
 
         crash_stage(ST_TAIL);
-        if (ident_restart && !unsaved() && !global_dirty) NVIC_SystemReset();   /* v0.39f: Start as changed + saved: come back as it */
         if (dfu_requested && !dfu_at) dfu_at = ms_ticks + 50;
         if (dfu_at && (int32_t)(ms_ticks - dfu_at) >= 0) reboot_to_dfu();
     }
