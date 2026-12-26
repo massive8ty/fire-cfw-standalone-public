@@ -1137,6 +1137,7 @@ static bool sonicell_effect_type_receive(const uint8_t *message,unsigned length)
     sonicell_effect_type_valid[section]=true;
     sonicell_effect_type_requested[section]=false;
     sonicell_effect_param_request_bank(section);
+    dirty = true;
     return true;
 }
 static void sonicell_effect_param_receive(const uint8_t *message,unsigned length)
@@ -1146,33 +1147,7 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
         sonicell_effect_params[section][parameter]=(int16_t)value;
         sonicell_effect_param_valid[section][parameter]=true;
         sonicell_effect_param_requested[section][parameter]=false;
-    }
-}
-
-
-static void sonicell_effect_param_request_bank(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT || !tud_midi_mounted())return;
-    unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
-    for(unsigned k=0;k<4u;k++){
-        unsigned parameter=bank*4u+k;
-        if(sonicell_effect_param_valid[section][parameter])continue;
-        uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t n=sonicell_effect_param_request_build(request,sizeof request,0x10u,section,parameter);
-        if(n)midi_sendn(request,(int)n);
-    }
-}
-static void sonicell_effect_param_invalidate(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT)return;
-    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)sonicell_effect_param_valid[section][p]=false;
-}
-static void sonicell_effect_param_receive(const uint8_t *message,unsigned length)
-{
-    unsigned section,parameter; int32_t value;
-    if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
-        sonicell_effect_params[section][parameter]=(int16_t)value;
-        sonicell_effect_param_valid[section][parameter]=true;
+        dirty = true;
     }
 }
 
