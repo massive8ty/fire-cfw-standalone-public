@@ -6,11 +6,13 @@ size_t sonicell_dt1_build(uint8_t *out, size_t capacity, uint8_t device_id,
 {
     size_t i;
     unsigned sum = 0;
-    size_t total = data_length + 14u;
+    size_t total;
+
+    if (data_length > (size_t)-1 - 13u) return 0u;
+    total = data_length + 13u;
 
     if (!out || !address || device_id > 0x7fu ||
-        (data_length != 0u && !data) || total < data_length ||
-        capacity < total) return 0u;
+        (data_length != 0u && !data) || capacity < total) return 0u;
 
     for (i = 0; i < 4u; ++i) {
         if (address[i] > 0x7fu) return 0u;
