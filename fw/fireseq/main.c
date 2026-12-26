@@ -1045,14 +1045,12 @@ static void midi_send3(uint8_t a, uint8_t b, uint8_t c)
     if (!tud_midi_mounted()) return;
     uint8_t m[3] = {a, b, c};
     (void)tud_midi_stream_write(0, m, 3);
-    tud_midi_stream_flush(0);
 }
 static void midi_send2(uint8_t a, uint8_t b)
 {
     if (!tud_midi_mounted()) return;
     uint8_t m[2] = {a, b};
     (void)tud_midi_stream_write(0, m, 2);
-    tud_midi_stream_flush(0);
 }
 /* A real-time byte (clock F8, start FA, continue FB, stop FC) as its own USB-MIDI packet, CIN 0xF
    (single byte). TinyUSB's stream_write packs it as CIN 0x5 (SysEx end / system common): Windows
@@ -1100,7 +1098,7 @@ static struct {                                     /* a host page write (10 / 1
 } uw;
 static char *cat(char *o, const char *str);
 static bool compact_all(void);
-static void midi_sendn(const uint8_t *m, int n) { if (n > 0 && m && tud_midi_mounted()) { (void)tud_midi_stream_write(0, m, (uint32_t)n); tud_midi_stream_flush(0); } }
+static void midi_sendn(const uint8_t *m, int n) { if (n > 0 && m && tud_midi_mounted()) (void)tud_midi_stream_write(0, m, (uint32_t)n); }
 
 static void sonicell_effect_type_request(unsigned section)
 {
@@ -4436,18 +4434,23 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
             unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
             size_t n = 0u;
-            if(!sonicell_effect_type_valid[section]) {
-                sonicell_effect_type_request(section);
-                cat(status_line,"Waiting for SonicCell effect type readback");
-            } else {
-                n = sonicell_effect_type_turn(sonicell_effect_types, section, d, sysex, sizeof sysex, 0x10u);
+            /* Outbound-first: initialise a local shadow and send a complete DT1
+               effect-type command for every SELECT encoder movement. */
+            if (!sonicell_effect_type_valid[section]) {
+                sonicell_effect_types[section] = 0u;
+                sonicell_effect_type_valid[section] = true;
             }
+            n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
+                                          sysex, sizeof sysex, 0x10u);
             if (n) {
                 midi_sendn(sysex, (int)n);
-                sonicell_effect_param_invalidate(section);
-                sonicell_effect_param_request_bank(section);
+                for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+                    sonicell_effect_params[section][p] = 0;
+                    sonicell_effect_param_valid[section][p] = true;
+                    sonicell_effect_param_requested[section][p] = false;
+                }
             }
-            if(sonicell_effect_type_valid[section]) {
+            {
                 char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
                 cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
             }
@@ -4495,10 +4498,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
             unsigned parameter=(unsigned)sonicell_effect_param_banks[section]*4u+(unsigned)k;
-            if(!sonicell_effect_type_valid[section] || parameter>=SONICELL_EFFECT_PARAM_COUNT || !sonicell_effect_param_valid[section][parameter]) {
-                sonicell_effect_param_request_bank(section);
-                cat(status_line,"Waiting for SonicCell parameter readback");
-                continue;
+            if (!sonicell_effect_type_valid[section]) {
+                sonicell_effect_types[section] = 0u;
+                sonicell_effect_type_valid[section] = true;
+            }
+            if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
+            if (!sonicell_effect_param_valid[section][parameter]) {
+                sonicell_effect_params[section][parameter] = 0;
+                sonicell_effect_param_valid[section][parameter] = true;
             }
             int32_t next=(int32_t)sonicell_effect_params[section][parameter]+(int32_t)v*128;
             if(next<SONICELL_EFFECT_PARAM_MIN)next=SONICELL_EFFECT_PARAM_MIN;
