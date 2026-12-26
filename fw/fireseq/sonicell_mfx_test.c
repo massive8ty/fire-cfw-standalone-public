@@ -48,7 +48,7 @@ int main(void)
         uint8_t types[SONICELL_SECTION_COUNT] = {0,0,0,0};
         uint8_t msg[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
         for (unsigned section=0; section<SONICELL_SECTION_COUNT; ++section) {
-            uint8_t maximum = section == SONICELL_SECTION_CHORUS ? 3u : 78u;
+            uint8_t maximum = section == SONICELL_SECTION_CHORUS ? 3u : 65u;
             assert(sonicell_effect_type_build(msg,sizeof msg,0x10,section,maximum)==sizeof msg);
             assert(memcmp(msg+7,addresses[section],4u)==0);
             assert(msg[11]==maximum && msg[13]==0xf7);

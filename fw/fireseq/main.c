@@ -866,6 +866,75 @@ static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static const char *const sonicell_mfx_names[66] = {
+    "THRU", /* 00 */
+    "EQUALIZER", /* 01 */
+    "SPECTRUM", /* 02 */
+    "ISOLATOR", /* 03 */
+    "LOW BOOST", /* 04 */
+    "SUPER FILTER", /* 05 */
+    "STEP FILTER", /* 06 */
+    "ENHANCER", /* 07 */
+    "AUTO WAH", /* 08 */
+    "HUMANIZER", /* 09 */
+    "SPEAKER SIM", /* 10 */
+    "PHASER", /* 11 */
+    "STEP PHASER", /* 12 */
+    "MLT STG PHASER", /* 13 */
+    "INFINITE PHASER", /* 14 */
+    "RING MOD", /* 15 */
+    "STEP RING MOD", /* 16 */
+    "TREMOLO", /* 17 */
+    "AUTO PAN", /* 18 */
+    "STEP PAN", /* 19 */
+    "SLICER", /* 20 */
+    "ROTARY", /* 21 */
+    "VK ROTARY", /* 22 */
+    "CHORUS", /* 23 */
+    "FLANGER", /* 24 */
+    "STEP FLANGER", /* 25 */
+    "HEXA-CHORUS", /* 26 */
+    "TREMOLO CHO", /* 27 */
+    "SPACE-D", /* 28 */
+    "3D CHORUS", /* 29 */
+    "3D FLANGER", /* 30 */
+    "3D STEP FLN", /* 31 */
+    "2BAND CHORUS", /* 32 */
+    "2BAND FLANGER", /* 33 */
+    "2BAND STEP FLN", /* 34 */
+    "OVERDRIVE", /* 35 */
+    "DISTORTION", /* 36 */
+    "VS OVERDRIVE", /* 37 */
+    "VS DISTORTION", /* 38 */
+    "GUITAR AMP", /* 39 */
+    "COMPRESSOR", /* 40 */
+    "LIMITER", /* 41 */
+    "GATE", /* 42 */
+    "DELAY", /* 43 */
+    "LONG DELAY", /* 44 */
+    "SERIAL DELAY", /* 45 */
+    "MOD DELAY", /* 46 */
+    "3TAP PAN DLY", /* 47 */
+    "4TAP PAN DLY", /* 48 */
+    "MULTI TAP DLY", /* 49 */
+    "REVERSE DLY", /* 50 */
+    "SHUFFLE DLY", /* 51 */
+    "3D DELAY", /* 52 */
+    "TIME CTRL DLY", /* 53 */
+    "LONG T CTRL", /* 54 */
+    "TAPE ECHO", /* 55 */
+    "LOFI NOISE", /* 56 */
+    "LOFI COMP", /* 57 */
+    "LOFI RADIO", /* 58 */
+    "TELEPHONE", /* 59 */
+    "PHONOGRAPH", /* 60 */
+    "PITCH SHIFT", /* 61 */
+    "2VOI PCH SHIFT", /* 62 */
+    "STEP PCH SHIFT", /* 63 */
+    "REVERB", /* 64 */
+    "GATED REVERB" /* 65 */
+};
+
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
@@ -1985,13 +2054,14 @@ static void paint_picker(void)
 /* DRUM routing matrix: columns are Parts 1-16; rows are L/R, MFX1, MFX2, MFX3. */
 static void paint_drum(void)
 {
+    /* Physical rows top-to-bottom: L/R white, MFX3 blue, MFX2 green, MFX1 red. */
     static const uint8_t route_rgb[SONICELL_ROUTE_COUNT][3] = {
-        {6, 6, 6}, {7, 1, 0}, {0, 6, 1}, {0, 2, 7}
+        {7, 0, 0}, {0, 7, 0}, {0, 0, 7}, {7, 7, 7}
     };
     for (int part = 0; part < SONICELL_PART_COUNT; ++part) {
         int selected = sonicell_part_route_get(G.sonicell_part_route, (unsigned)part);
         for (int route = 0; route < SONICELL_ROUTE_COUNT; ++route) {
-            int k = route == selected ? 7 : 1;
+            int k = route == selected ? 7 : 0;
             const uint8_t *rgb = route_rgb[route];
             int physical_row = route == SONICELL_ROUTE_LR ? 0 : 4 - route;
             led_set(led_pad(physical_row, part, 0), (rgb[0] * k + 6) / 7);
@@ -2089,7 +2159,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_CHANNEL, uni_ed_kpage == 0 ? 5 : 0); led_set(LED_MIXER, uni_ed_kpage == 1 ? 5 : 0);
         led_set(LED_USER1, 0); led_set(LED_USER2, 0);
     } else {                                        /* otherwise: the free-knob bank, 1-4 (UNIVERSAL: its own) */
-        int kb = (mode == MODE_UNI ? G.uni_bank : *kc_bank(kctx())) & 3;
+        int kb = (mode == MODE_DRUM ? sonicell_effect_param_banks[sonicell_section_get(sonicell_selected_section)] : (mode == MODE_UNI ? G.uni_bank : *kc_bank(kctx()))) & 3;
         led_set(LED_CHANNEL, kb == 0 ? 5 : 0); led_set(LED_MIXER, kb == 1 ? 5 : 0);
         led_set(LED_USER1, kb == 2 ? 5 : 0); led_set(LED_USER2, kb == 3 ? 5 : 0);
     }
@@ -2726,17 +2796,28 @@ static void __attribute__((noinline)) render(void)
         char heading[24] = {0}, value[16];
         char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
         if (section == SONICELL_SECTION_CHORUS && sonicell_effect_type_valid[section]) cat(h, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
-        else if (sonicell_effect_type_valid[section]) { h = cat(h, "Effect "); cat_int(h, sonicell_effect_type_get(sonicell_effect_types, section)); }
+        else if (sonicell_effect_type_valid[section]) { unsigned type = sonicell_effect_type_get(sonicell_effect_types, section); h = cat(h, type < 66u ? sonicell_mfx_names[type] : "UNKNOWN"); }
         else cat(h, "Reading effect...");
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 12);
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
-            char label[3] = {(char)('0' + (parameter + 1u) / 10u), (char)('0' + (parameter + 1u) % 10u), 0};
-            draw_text(2, 19 + (int)k * 11, label, 1);
-            if (sonicell_effect_param_valid[section][parameter]) { value[0] = 0; cat_int(value, sonicell_effect_params[section][parameter]); }
-            else strcpy(value, "--");
-            draw_text(126 - (int)strlen(value) * 6, 19 + (int)k * 11, value, 1);
+            int y = 17 + (int)k * 12, scaled = 0;
+            char label[4] = {'P', 0, 0, 0};
+            if (parameter < 9u) label[1] = (char)('1' + parameter);
+            else { label[1] = (char)('1' + parameter / 10u); label[2] = (char)('0' + (parameter + 1u) % 10u); }
+            draw_text(1, y, label, 1);
+            if (sonicell_effect_param_valid[section][parameter]) {
+                int raw = sonicell_effect_params[section][parameter];
+                scaled = ((raw - SONICELL_EFFECT_PARAM_MIN) * 100 + 20000) / 40000;
+                if (scaled < 0) scaled = 0;
+                if (scaled > 100) scaled = 100;
+                value[0] = 0; cat_int(value, scaled);
+            } else strcpy(value, "--");
+            draw_rect(18, y, 99, y + 7);
+            if (sonicell_effect_param_valid[section][parameter] && scaled > 0)
+                draw_fill(19, y + 1, 19 + (scaled * 79) / 100, y + 6, 1);
+            draw_text(104, y, value, 1);
         }
         return;
     }

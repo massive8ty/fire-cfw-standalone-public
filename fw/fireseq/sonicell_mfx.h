@@ -7,7 +7,7 @@
 
 /* Four DT1 messages that assign all SonicCell Performance effects to PFM (source 0). */
 #define SONICELL_EFFECT_TYPE_MESSAGE_MAX 14u
-#define SONICELL_MFX_TYPE_MAX 78u
+#define SONICELL_MFX_TYPE_MAX 65u
 #define SONICELL_CHORUS_TYPE_MAX 3u
 #define SONICELL_EFFECT_PARAM_COUNT 16u
 #define SONICELL_EFFECT_PARAM_BANKS 4u
