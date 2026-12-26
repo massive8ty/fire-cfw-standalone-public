@@ -1086,7 +1086,7 @@ static void pat_recolour(int p, int d)
 static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <= 127 ? G.pad_vel : 100; }   /* v0.42 */
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
-static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on(); }
+static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP  && !trkvol && !picker_on(); }
 
 #define NOFFS 129
 #define PREVIEW (NOFFS - 1)   /* one separate off slot for the edit preview */
@@ -1737,7 +1737,7 @@ static void play_step(uint32_t g, uint32_t now)
     batch_flush();
     if (bar_msgs && tud_midi_mounted()) {
         uint8_t bm[CTL_BAR_LEN];
-        if (ctl_bar_msg(bm, g, PAGE, CURPAT, song_active() ? song_slot : CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
+        if (ctl_bar_msg(bm, g, PAGE, CURPAT, CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
     }
     has_played = true;
     first_step_pending = false;
@@ -1870,7 +1870,7 @@ static void paint_mute(void)
                 p += mute_pat_page * 8;
                 if (pat_empty(p)) R = Gn = B = 0;
                 else if (p == CURPAT) R = Gn = B = 7;
-                else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;
+                else if (p == queued_pat && blink) R = Gn = B = 5;
                 else pat_rgb(p, in_chain(p) ? 4 : 1, &R, &Gn, &B);
             }
             led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
@@ -3603,7 +3603,7 @@ static void pattern_step(int dir, bool copy)
    or a knob can't edit some other step. */
 static void check_hold(void)
 {
-    if (held_t >= 0 && (view_top != hold_view || page != hold_page || CURPAT != hold_pat || song_edit != hold_songed)) {
+    if (held_t >= 0 && (view_top != hold_view || page != hold_page || CURPAT != hold_pat)) {
         hold_clear(); dirty = true;
     }
 }
@@ -3883,11 +3883,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (pad >= 32) continue;
             int p = pad;                            /* row 0 = 1-16, row 1 = 17-32 */
             picker_sel = p; picker_used = true; chain_n = 0;   /* (v0.41: ends a chain) */
-            if (!song_active()) {
-                if (playing || ext_playing) queued_pat = p == CURPAT ? -1 : p;
-                else { CURPAT = (uint8_t)p; queued_pat = -1; }
-                touched_global();
-            }
+            if (playing || ext_playing) queued_pat = p == CURPAT ? -1 : p;
+            else { CURPAT = (uint8_t)p; queued_pat = -1; }
+            touched_global();
             dirty = true;
             continue;
         }
@@ -4117,8 +4115,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (f < s.n) fader_set(f, ((pad % 16) * 127 + 7) / 15);
             continue;
         }
-        if (pad >= 0 && song_edit) {                /* song editor */
-         if (pad >= 0) {
+        if (pad >= 0) {
             int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
             if (!down) {                            /* release: a lit step tapped (not edited) turns off */
@@ -4148,7 +4145,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int hi = ctl_hold_add(&hold, pad, t, s, was_lit);
                 if (hi >= 0) {                      /* v0.40: joins the pads already held (all full: lit, not held) */
                     hold.e[hi].at = ms_ticks;       /* v0.49a: held CTL_TAP_MS = a look, its release keeps the step */
-                    hold_view = view_top; hold_page = page; hold_pat = CURPAT; hold_songed = song_edit;
+                    hold_view = view_top; hold_page = page; hold_pat = CURPAT;
                     hold_sync();
                 }
                 if (was_lit) { dirty = true; continue; }
@@ -4506,10 +4503,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (k == 0) { pat_recolour(picker_sel, v); picker_used = true; }
             continue;
         }
-        if (song_edit && k == 0) {                  /* song editor: knob 1 = the selected slot's pattern colour */
-            if (SONG_PAT[song_sel]) pat_recolour(SONG_PAT[song_sel] - 1, v);
-            continue;
-        }
         if (mode == MODE_STEP && trkvol && held_row < 0) {   /* knob k = row k's track volume, fine */
             rt_trk_level_set(step_view_track(k), rt_track_level(step_view_track(k)) + v);
             continue;
@@ -4743,7 +4736,7 @@ static bool sx_on;
      01 / 02           (the PI VU bars' levels / on-off until v0.35: accepted and ignored since v0.36)
      03 / 04 / 05      (light speed / a show / scrolling text until v0.31: ignored like any unknown command)
      06 [1]            the last crash on record (cause, PC, LR, stage ...: crash.h); 06 01 also clears it
-     0D <0-31>         queue a pattern (song mode: a slot) for the next bar, like PATTERN up / down (v0.30, ctl.h)
+     0D <0-31>         queue a pattern for the next bar, like PATTERN up / down (v0.30, ctl.h)
      0E <0|1>          bar messages (0F, Fire -> host) off / on; off at power-on (v0.30, ctl.h)
      10-15             UNIVERSAL pages (v0.31): write (begin / chunk / commit), read, list, clear (ctl.h, uni.h, USER_GUIDE)
    Anything else is ignored. 07-0C: USER_GUIDE "The host protocol". Version 2 = v0.30 (0D / 0E / 0F), 3 = v0.31 (10-15),
