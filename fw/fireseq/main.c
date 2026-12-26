@@ -1309,6 +1309,24 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
 {
     unsigned section,parameter; int32_t value;
     if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
+        sonicell_mfx_param_info_t info;
+        if (!sonicell_effect_type_valid[section] ||
+            !sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0])
+            return; /* Do not attach a response to an effect schema we have not identified. */
+        if (sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) {
+            bool in_range = true;
+            if (info.discrete_count) {
+                in_range = false;
+                for (unsigned i=0; i<info.discrete_count; ++i)
+                    if (value == info.discrete_values[i]) { in_range = true; break; }
+            } else if (value < info.minimum || value > info.maximum) in_range = false;
+            if (!in_range) {
+                sonicell_effect_param_valid[section][parameter] = false;
+                sonicell_effect_param_requested[section][parameter] = false;
+                dirty = true;
+                return; /* A native value outside Roland's documented range is not safe to edit. */
+            }
+        }
         sonicell_effect_params[section][parameter]=(int16_t)value;
         sonicell_effect_param_valid[section][parameter]=true;
         sonicell_effect_param_requested[section][parameter]=false;
@@ -2839,21 +2857,28 @@ static void __attribute__((noinline)) render(void)
         draw_hline(0, 127, 12);
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
-            int y = 17 + (int)k * 12, scaled = 0;
+            int y = 15 + (int)k * 12, scaled = 0;
             const char *label = sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter);
+            sonicell_mfx_param_info_t info;
+            bool native = sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
             if (!label[0]) continue; /* effects expose only their real, catalogued parameters */
             draw_text(0, y, label, 1);
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
-                scaled = ((raw - SONICELL_EFFECT_PARAM_MIN) * 100 + 20000) / 40000;
-                if (scaled < 0) scaled = 0;
-                if (scaled > 100) scaled = 100;
-                value[0] = 0; cat_int(value, scaled);
+                if (native) {
+                    (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
+                    scaled = sonicell_mfx_param_percent(&info, raw);
+                } else {
+                    scaled = ((raw - SONICELL_EFFECT_PARAM_MIN) * 100 + 20000) / 40000;
+                    if (scaled < 0) scaled = 0;
+                    if (scaled > 100) scaled = 100;
+                    value[0] = 0; cat_int(value, scaled);
+                }
             } else strcpy(value, "--");
-            draw_rect(38, y, 105, y + 7);
+            draw_rect(0, y + 8, 127, y + 11);
             if (sonicell_effect_param_valid[section][parameter] && scaled > 0)
-                draw_fill(39, y + 1, 39 + (scaled * 65) / 100, y + 6, 1);
-            draw_text(110, y, value, 1);
+                draw_fill(1, y + 9, 1 + (scaled * 125) / 100, y + 10, 1);
+            draw_text(78, y, value, 1);
         }
         return;
     }
@@ -4558,12 +4583,17 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
             int32_t current = sonicell_effect_params[section][parameter];
-            /* Small native values (e.g. enum/filter choices) move one at a time;
-               larger signed/continuous values retain a coarser relative increment. */
-            int32_t increment = (current >= -127 && current <= 127) ? 1 : 128;
-            int32_t next = current + (int32_t)v * increment;
-            if(next<SONICELL_EFFECT_PARAM_MIN)next=SONICELL_EFFECT_PARAM_MIN;
-            if(next>SONICELL_EFFECT_PARAM_MAX)next=SONICELL_EFFECT_PARAM_MAX;
+            sonicell_mfx_param_info_t info;
+            bool native = sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
+            int32_t next;
+            if (native) next = sonicell_mfx_param_adjust(&info, current, v);
+            else {
+                /* Uncatalogued parameters retain the conservative legacy transport step. */
+                int32_t increment = (current >= -127 && current <= 127) ? 1 : 128;
+                next = current + (int32_t)v * increment;
+                if(next<SONICELL_EFFECT_PARAM_MIN)next=SONICELL_EFFECT_PARAM_MIN;
+                if(next>SONICELL_EFFECT_PARAM_MAX)next=SONICELL_EFFECT_PARAM_MAX;
+            }
             if(next!=current) {
                 uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
                 size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,next);
@@ -4580,8 +4610,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     sonicell_effect_param_requested[section][parameter] = false;
                 }
             }
+            char display[24];
+            if (native) (void)sonicell_mfx_param_format(&info, next, display, sizeof display);
+            else { display[0]=0; cat_int(display, next); }
             char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
-            o=cat(o," "); cat_int(o,next);
+            o=cat(o," "); cat(o,display);
             dirty=true;
             continue;
         }
