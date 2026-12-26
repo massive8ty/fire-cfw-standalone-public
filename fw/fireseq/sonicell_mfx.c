@@ -415,7 +415,8 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
 {
     const int16_t *values;const char *const *labels;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%"};
-    if(!info||!out||!capacity)return false;out[0]='\0';
+    if(!info||!out||!capacity)return false;
+    out[0]='\0';
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count)){mfx_append(out,capacity,used,"?");return true;}
         for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,labels[i]);return true;}
@@ -441,7 +442,9 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
         int next=(int)index+delta;if(next<0)next=0;if(next>=(int)count)next=(int)count-1;return values[next];
     }
     int64_t next=(int64_t)raw+(int64_t)delta*(info->step>0?info->step:1);
-    if(next<info->minimum)next=info->minimum;if(next>info->maximum)next=info->maximum;return (int32_t)next;
+    if(next<info->minimum)next=info->minimum;
+    if(next>info->maximum)next=info->maximum;
+    return (int32_t)next;
 }
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
@@ -452,6 +455,7 @@ int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw
         return 0;
     }
     if(info->maximum<=info->minimum)return 0;
-    if(raw<info->minimum)raw=info->minimum;if(raw>info->maximum)raw=info->maximum;
+    if(raw<info->minimum)raw=info->minimum;
+    if(raw>info->maximum)raw=info->maximum;
     return (int)(((int64_t)(raw-info->minimum)*100+(info->maximum-info->minimum)/2)/(info->maximum-info->minimum));
 }
