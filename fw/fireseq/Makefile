@@ -13,12 +13,12 @@ CPU     := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
 # -flto (v0.40e): the compiler optimises across every file at once; 5.6 KB smaller, measured 2026-12-01 (main.c marks
 #   __stack_chk_guard `used`, which LTO otherwise drops: it is only referenced by the stack protector's own code)
 # Keep aggregates intact for size (GCC 14.2, measured with LTO).
-CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-inline-functions-called-once \
+CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables \
            -DSTM32F401xC -DCFG_TUSB_MCU=OPT_MCU_STM32F4 \
            -I. -I$(TUSB) -I$(ST)/Include -I$(CMSIS)
 # -flto-partition=one: one piece, so private names stay as they are (split, LTO renames them `x.lto_priv.0` and the Pi
 #   tools that look a variable up in the ELF by name, fire_vdd.py / v040_live_check.py / pattern_snap.py ..., miss it)
-LDFLAGS := $(CPU) -Os -fno-tree-sra -flto -flto-partition=one -fno-inline-functions-called-once -T fire_app.ld -Wl,--gc-sections -Wl,-Map=fireseq.map \
+LDFLAGS := $(CPU) -Os -fno-tree-sra -flto -flto-partition=one -T fire_app.ld -Wl,--gc-sections -Wl,-Map=fireseq.map \
            --specs=nano.specs --specs=nosys.specs
 
 SRC := main.c roland_sysex.c sonicell_mfx.c sonicell_parts.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c uni.c compact.c remote.c keys.c \
