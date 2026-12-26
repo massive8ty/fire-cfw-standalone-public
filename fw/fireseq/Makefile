@@ -9,11 +9,11 @@ OBJCOPY := arm-none-eabi-objcopy
 SIZE    := arm-none-eabi-size
 
 CPU     := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
-# -fstack-protector-strong: a buffer overrun is caught at the function's return (crash cause "stack smash", main.c)
+# -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables: a buffer overrun is caught at the function's return (crash cause "stack smash", main.c)
 # -flto (v0.40e): the compiler optimises across every file at once; 5.6 KB smaller, measured 2026-12-01 (main.c marks
 #   __stack_chk_guard `used`, which LTO otherwise drops: it is only referenced by the stack protector's own code)
 # Keep aggregates intact for size (GCC 14.2, measured with LTO).
-CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -fstack-protector-strong \
+CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-function-declaration -ffunction-sections -fdata-sections -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables \
            -DSTM32F401xC -DCFG_TUSB_MCU=OPT_MCU_STM32F4 \
            -I. -I$(TUSB) -I$(ST)/Include -I$(CMSIS)
 # -flto-partition=one: one piece, so private names stay as they are (split, LTO renames them `x.lto_priv.0` and the Pi
@@ -21,7 +21,7 @@ CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-func
 LDFLAGS := $(CPU) -Os -fno-tree-sra -flto -flto-partition=one -T fire_app.ld -Wl,--gc-sections -Wl,-Map=fireseq.map \
            --specs=nano.specs --specs=nosys.specs
 
-SRC := main.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c uni.c compact.c remote.c hostm.c keys.c \
+SRC := main.c roland_sysex.c sonicell_mfx.c sonicell_parts.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c uni.c compact.c remote.c keys.c \
        $(ST)/Source/Templates/system_stm32f4xx.c \
        $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c \
        $(TUSB)/device/usbd.c \
@@ -33,7 +33,7 @@ ASM := $(ST)/Source/Templates/gcc/startup_stm32f401xc.s
 # stripped so a PC-copied CRLF file hashes like its LF twin). Same sources -> same image; test files don't count.
 # A crash record carries it, and host_crash.py refuses to symbolise a crash against an ELF with another id.
 BUILD_ID := $(shell cat $(filter-out $(DEPS)/%,$(SRC)) $(sort $(wildcard *.h)) fire_app.ld | tr -d '\r' | md5sum | cut -c1-8)
-CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR=\"$(BUILD_ID)\"
+CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR='"$(BUILD_ID)"'
 
 all: fireseq.bin
 

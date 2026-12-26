@@ -162,12 +162,11 @@ int uni_knob_turn(uni_knob_t k, uint8_t *val, int d, uint8_t m[3])
     m[0] = (uint8_t)(0xB0 | (k.ch & 15)); m[1] = k.cc & 127; m[2] = (uint8_t)v; return 3;
 }
 
-int uni_perform_next(int mode, int last, int m_fader, int m_uni, int m_daw, int has_daw)
+int uni_perform_next(int mode, int last, int m_fader, int m_uni)
 {
     if (mode == m_fader) return m_uni;
-    if (mode == m_uni) return has_daw ? m_daw : m_fader;
-    if (mode == m_daw) return m_fader;
-    return last == m_uni || (last == m_daw && has_daw) ? last : m_fader;   /* v0.49b: from elsewhere = the view left last */
+    if (mode == m_uni) return m_fader;
+    return last == m_uni ? m_uni : m_fader;
 }
 
 int uni_note_next(int mode, int last, int m_note, int m_second)

@@ -366,7 +366,7 @@ uint32_t steps_record_copy(int p, uint8_t *dst)
 {
     uint32_t len = steps_record_len(p), at = ST_REC_HDR;
     steps_record_read(p, 0, dst, ST_REC_HDR);       /* the head + lengths + maps (small) */
-    for (int t = 0; t < ST_TRACKS; t++) {           /* the entries, a block at a time (undo's snapshot: no byte loop) */
+    for (int t = 0; t < ST_TRACKS; t++) {           /* the entries, a block at a time (no byte loop) */
         int k = blk(p, t);
         if (!used_blk(k)) continue;
         uint32_t dl = (uint32_t)(off[k + 1] - off[k]) - ST_MAPB;

@@ -19,7 +19,7 @@ c() {     # c <name> <gcc args...>: build a host test, then run it
     else printf '%-14s FAIL  (does not build: %s)\n' "$name" "$(head -1 "$T/$name.err")"; fail=1; fi
 }
 W="-O1 -Wall -Wextra -I."
-c ctl_test     $W ctl_test.c ctl.c
+c sonicell_parts_test $W sonicell_parts_test.c sonicell_parts.c roland_sysex.c\nc roland_sysex_test $W roland_sysex_test.c roland_sysex.c\nc ctl_test     $W ctl_test.c ctl.c
 c uni_test     $W -DUNI_TEST -fsanitize=bounds -fsanitize-undefined-trap-on-error uni_test.c uni.c
 c crash_test   $W crash_test.c crash.c
 c screens_test $W screens_test.c screens.c draw.c
@@ -28,7 +28,6 @@ c play_test    $W play_test.c play.c
 c remote_test  $W -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error remote_test.c remote.c
 c store2_test  -O2 -Wall store2_test.c store2.c store.c
 c ledpat_test  $W ledpat_test.c
-c hostm_test   -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error hostm_test.c hostm.c
 c keys_test    -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error keys_test.c keys.c
 # the owner's REAL save areas (read off the Fire): the oldest formats, and his patterns as v0.28 saved them (v2 records).
 # They are personal dumps, not in this repo: without them this step is skipped (read one off your own Fire with
@@ -49,7 +48,6 @@ run host_vu_test  python3 -B host_vu_test.py
 if [ "$1" = "--mut" ]; then
     run steps_mut   python3 -B steps_mutate.py .
     run vel_mut     python3 -B ctl_mutate_v040.py .
-    run fl_mut      python3 -B fl_mutate.py .
     run uni_mut     python3 -B uni_mutate.py .
     run remote_mut  python3 -B remote_mutate.py .
     run host_vu_mut python3 -B host_vu_mutate.py

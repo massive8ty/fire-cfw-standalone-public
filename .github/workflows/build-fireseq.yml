@@ -1,9 +1,9 @@
-
+ 
 name: Build Akai Fire firmware
 
 on:
   push:
-    branches: [main, fix/usb-device-enumeration-test, feature/mute-step-controls, feature/56-track-stack-implementation, fix/56-track-build-size, feature/56-track-runtime-state, feature/56-track-groups-stack, feature/56-cross-pattern-copy, feature/56-mute-step-ui, feature/56-track-complete-integration, fix/step-mute-hardware-feedback, fix/mute-mode-colours-and-restore, fix/step-gate-mute-launch-snapshot]
+    branches: [main, fix/usb-device-enumeration-test, feature/mute-step-controls, feature/56-track-stack-implementation, fix/56-track-build-size, feature/56-track-runtime-state, feature/56-track-groups-stack, feature/56-cross-pattern-copy, feature/56-mute-step-ui, feature/56-track-complete-integration, feature/112-cc-faders-proven-usb, fix/step-mute-hardware-feedback, fix/mute-mode-colours-and-restore, fix/step-gate-mute-launch-snapshot]
   workflow_dispatch:
 
 permissions:
@@ -33,15 +33,12 @@ jobs:
       - name: Download TinyUSB and STM32F4 dependencies
         run: |
           mkdir -p "$HOME/fire_fw/deps"
-          # Match Jamison's successful public v0.49b release build.
-          # Pin TinyUSB and its STM32F4/CMSIS dependencies to immutable commits.
+          # Restore the exact TinyUSB revision used by the USB-enumeration diagnostic
+          # and the successful public v0.49b baseline: 9beae8daa59b67bcf401eea3310c21827cf2105d.
+          # Pin the two STM32F4/CMSIS dependencies exactly as that diagnostic did.
           git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          # Last TinyUSB DWC2 device-driver revision before the October 2026
-          # changes; use as a conservative, reproducible compatibility baseline.
-          git -C "$HOME/fire_fw/deps/tinyusb" checkout 9beae8daa59b67bcf401eea3310c21827cf2105d
-          # Fetch only the two headers/source trees used by this firmware.
-          # These immutable revisions are the STM32F4 and CMSIS_5 pins in
-          # get_deps.py at TinyUSB 9beae8daa59b67bcf401eea3310c21827cf2105d.
+          git -C "$HOME/fire_fw/deps/tinyusb" checkout --detach 9beae8daa59b67bcf401eea3310c21827cf2105d
+
           git init "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4"
           git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" fetch --depth 1 https://github.com/STMicroelectronics/cmsis_device_f4.git 3c77349ce04c8af401454cc51f85ea9a50e34fc1
           git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" checkout --detach FETCH_HEAD
@@ -74,10 +71,14 @@ jobs:
           /tmp/fireseq-remote-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/ledpat_test.c -lm -o /tmp/fireseq-ledpat-test
           /tmp/fireseq-ledpat-test
-          gcc -O2 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/hostm_test.c fw/fireseq/hostm.c -lm -o /tmp/fireseq-hostm-test
-          /tmp/fireseq-hostm-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
           /tmp/fireseq-store2-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/roland_sysex_test.c fw/fireseq/roland_sysex.c -o /tmp/fireseq-roland-sysex-test
+          /tmp/fireseq-roland-sysex-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_mfx_test.c fw/fireseq/sonicell_mfx.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-mfx-test
+          /tmp/sonicell-mfx-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_parts_test.c fw/fireseq/sonicell_parts.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-parts-test
+          /tmp/sonicell-parts-test
           python3 -B fw/fireseq/integration_test.py
           python3 -B fw/fireseq/menu_render.py /tmp/fireseq-menu-render
           python3 -B fw/fireseq/host_vu_test.py
@@ -96,6 +97,15 @@ jobs:
           sha256sum fireseq.bin
           arm-none-eabi-size fireseq.elf
 
+      - name: Build isolated touch-pin diagnostic
+        run: |
+          make -C "$GITHUB_WORKSPACE/fw/probe" clean
+          make -C "$GITHUB_WORKSPACE/fw/probe" DEPS="$HOME/fire_fw/deps/tinyusb"
+          test "$(stat -c%s "$GITHUB_WORKSPACE/fw/probe/probe.bin")" -eq 98304
+          tail -c 16 "$GITHUB_WORKSPACE/fw/probe/probe.bin" | grep -q 'EndOfFlashToken'
+          sha256sum "$GITHUB_WORKSPACE/fw/probe/probe.bin"
+          arm-none-eabi-size "$GITHUB_WORKSPACE/fw/probe/probe.elf"
+
       - name: Save build files
         uses: actions/upload-artifact@v4
         with:
@@ -103,5 +113,7 @@ jobs:
           path: |
             /home/runner/fire_fw/fw/fireseq/fireseq.bin
             /home/runner/fire_fw/fw/fireseq/fireseq.elf
+            fw/probe/probe.bin
+            fw/probe/probe.elf
           if-no-files-found: error
           retention-days: 30

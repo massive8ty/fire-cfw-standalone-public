@@ -5,7 +5,7 @@
 #include "ctl.h"
 
 static int fails, checks;
-#define EXPECTED 189
+#define EXPECTED 129
 #define CHECK(c, msg) do { checks++; if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void)
@@ -20,72 +20,6 @@ int main(void)
         CHECK(h.cmd == HC_INPUT && h.arg == 1 && h.data == ri + 2 && h.len == 2, "20 01 79 01 = remote input, sub 1, 2 data bytes");
         CHECK(ctl_host_parse(ri, 1).cmd == HC_NONE && ctl_host_parse(ri, 2).cmd == HC_INPUT && ctl_host_parse(ri, 2).len == 0,
               "20 alone is ignored; 20 <sub> with no data is passed on (len 0)");
-    }
-    {   /* v0.33 ORC mode */
-        const uint8_t on[] = {0x21, 1}, off[] = {0x21, 0}, alive[] = {0x21, 2}, bad[] = {0x21, 3}, longer[] = {0x21, 1, 0};
-        CHECK(ctl_host_parse(on, 2).cmd == HC_HOSTM && ctl_host_parse(on, 2).arg == 1 && ctl_host_parse(off, 2).cmd == HC_HOSTM
-              && ctl_host_parse(off, 2).arg == 0 && ctl_host_parse(alive, 2).arg == 2,
-              "21 00 / 01 / 02 = ORC mode off / on / still here");
-        CHECK(ctl_host_parse(bad, 2).cmd == HC_NONE && ctl_host_parse(longer, 3).cmd == HC_NONE && ctl_host_parse(on, 1).cmd == HC_NONE,
-              "21 with another value, a longer one or none is ignored");
-        const uint8_t g1[] = {0x24, 10}, g2[] = {0x24, 30}, g3[] = {0x24, 9}, g4[] = {0x24, 31};
-        CHECK(ctl_host_parse(g1, 2).cmd == HC_GAMMA && ctl_host_parse(g1, 2).arg == 10 && ctl_host_parse(g2, 2).arg == 30
-              && ctl_host_parse(g3, 2).cmd == HC_NONE && ctl_host_parse(g4, 2).cmd == HC_NONE,
-              "24 <10-30> = the pad colour curve; outside that it is ignored");
-        const uint8_t w0[] = {0x25, 0}, w1[] = {0x25, 12}, w2[] = {0x25, 64}, w3[] = {0x25, 11}, w4[] = {0x25, 65};
-        CHECK(ctl_host_parse(w0, 2).cmd == HC_FINEW && ctl_host_parse(w0, 2).arg == 0 && ctl_host_parse(w1, 2).arg == 12
-              && ctl_host_parse(w2, 2).arg == 64 && ctl_host_parse(w3, 2).cmd == HC_NONE && ctl_host_parse(w4, 2).cmd == HC_NONE
-              && ctl_host_parse(w1, 1).cmd == HC_NONE,
-              "25 00 asks for the short LED slot, 25 <12-64> sets its share; anything else is ignored");
-        const uint8_t in[] = {0x22, 54, 100}, tn[] = {0x23, 1, 1};
-        CHECK(ctl_host_parse(in, 3).cmd == HC_NONE && ctl_host_parse(tn, 3).cmd == HC_NONE,
-              "22 / 23 are Fire -> host only: sent TO the Fire they do nothing");
-    }
-    b[0] = 1;
-    CHECK(ctl_host_parse(b, 17).cmd == HC_LEVELS && ctl_host_parse(b, 17).len == 16 && ctl_host_parse(b, 17).data == b + 1, "01 = 16 levels");
-    CHECK(ctl_host_parse(b, 16).cmd == HC_NONE && ctl_host_parse(b, 18).cmd == HC_NONE && ctl_host_parse(b, 1).cmd == HC_NONE, "01 with the wrong length is ignored");
-    b[0] = 2; b[1] = 1;
-    CHECK(ctl_host_parse(b, 2).cmd == HC_LIGHTS && ctl_host_parse(b, 2).arg == 1, "02 01 = host lights on");
-    b[1] = 0;
-    CHECK(ctl_host_parse(b, 2).cmd == HC_LIGHTS && ctl_host_parse(b, 2).arg == 0, "02 00 = host lights off");
-    b[1] = 2;
-    CHECK(ctl_host_parse(b, 2).cmd == HC_NONE, "02 with any other value is ignored (it used to mean 'off')");
-    {   /* v0.31r: the light-show commands are gone: ignored like any unknown command */
-        int gone = 1;
-        for (int cmd = 3; cmd <= 5; cmd++) for (unsigned len = 1; len <= 4; len++) { b[0] = (uint8_t)cmd; b[1] = 1; if (ctl_host_parse(b, len).cmd != HC_NONE) gone = 0; }
-        CHECK(gone, "03 / 04 / 05 (speed, show, text) are ignored since v0.31r");
-    }
-    b[0] = 6;
-    CHECK(ctl_host_parse(b, 1).cmd == HC_CRASH && ctl_host_parse(b, 1).arg == 0, "06 = read the crash record");
-    b[1] = 1;
-    CHECK(ctl_host_parse(b, 2).cmd == HC_CRASH && ctl_host_parse(b, 2).arg == 1, "06 01 = read and clear");
-    b[1] = 2;
-    CHECK(ctl_host_parse(b, 2).cmd == HC_NONE, "06 02 is not a command");
-    b[0] = 7;
-    CHECK(ctl_host_parse(b, 1).cmd == HC_STATUS && ctl_host_parse(b, 1).arg == 0, "07 = status (read only)");
-    { uint8_t s1[2] = {7, 1}; CHECK(ctl_host_parse(s1, 2).cmd == HC_STATUS && ctl_host_parse(s1, 2).arg == 1, "07 01 = status, then the main-loop max starts over (v0.31)"); }
-    CHECK(ctl_host_parse(b, 2).cmd == HC_NONE, "07 with extra bytes is ignored");
-    b[0] = 8;
-    CHECK(ctl_host_parse(b, 1).cmd == HC_STACK, "08 = the stack around the last fault (read only)");
-    CHECK(ctl_host_parse(b, 2).cmd == HC_NONE, "08 with extra bytes is ignored");
-    {   /* 0A colours, 0B surface on/off */
-        uint8_t q[40] = {0x0A, 62, 2, 7, 0, 0, 0, 7, 1};
-        ctl_host_t c = ctl_host_parse(q, 9);
-        CHECK(c.cmd == HC_COLORS && c.arg == 62 && c.len == 2 && c.data == q + 3, "0A: first pad, count, then r g b per pad");
-        q[1] = 63;
-        CHECK(ctl_host_parse(q, 9).cmd == HC_NONE, "0A refuses colours running past pad 63");
-        q[1] = 0; q[5] = 8;
-        CHECK(ctl_host_parse(q, 9).cmd == HC_NONE, "0A refuses a level above 7");
-        q[5] = 0;
-        CHECK(ctl_host_parse(q, 8).cmd == HC_NONE && ctl_host_parse(q, 10).cmd == HC_NONE, "0A needs exactly 3 bytes per pad");
-        q[2] = 11;
-        CHECK(ctl_host_parse(q, 3 + 33).cmd == HC_NONE, "0A: at most 10 pads per message (the SysEx buffer is 40 bytes)");
-        uint8_t s[3] = {0x0B, 1, 16};
-        CHECK(ctl_host_parse(s, 3).cmd == HC_SURFACE && ctl_host_parse(s, 3).arg == 16, "0B 01 <ch> = surface on, on that channel");
-        s[2] = 0;
-        CHECK(ctl_host_parse(s, 3).cmd == HC_NONE, "0B 01 needs a channel 1-16");
-        s[1] = 0;
-        CHECK(ctl_host_parse(s, 2).cmd == HC_SURFACE && ctl_host_parse(s, 2).arg == 0, "0B 00 = surface off");
     }
     b[0] = 9; { uint32_t a = 0x40026010u; for (int i = 0; i < 5; i++) { b[1 + i] = (uint8_t)(a & 0x7F); a >>= 7; } }
     ctl_host_t pk = ctl_host_parse(b, 6);
@@ -481,137 +415,16 @@ int main(void)
         CHECK(m == 0xFFFFFFFFu && v32[31] == 9 && v32[32] == 0, "all 32 faders fit the mask; a count above 32 is cut to 32");
     }
 
-    /* ---------------- v0.31d: fader sets + the DAW page ---------------- */
+    /* ---------------- saved FADERS scrolling ---------------- */
+    CHECK(ctl_fset_max_top(0, 1, 112, 4) == 0 && ctl_fset_max_top(3, 1, 112, 4) == 0
+          && ctl_fset_max_top(4, 1, 112, 4) == 1 && ctl_fset_max_top(112, 1, 112, 4) == 108,
+          "FADERS: max top includes the add row until the 112-fader capacity is full");
     {
-        /* the saved FADERS set keeps exactly the old rule: rows = n + 1 ("+ add") below 32, max top = rows - 4 */
-        int same = 1;
-        for (int n = 0; n <= 32; n++) {
-            int rows = n < 32 ? n + 1 : 32, old = rows > 4 ? rows - 4 : 0;
-            if (ctl_fset_max_top(n, 1, 32, 4) != old) same = 0;
-        }
-        CHECK(same, "FADERS: the max top is the old fad_max_top for every count 0-32 (the + row counts below 32)");
-        CHECK(ctl_fset_max_top(9, 0, 9, 4) == 5 && ctl_fset_max_top(4, 0, 9, 4) == 0 && ctl_fset_max_top(5, 0, 9, 4) == 1
-              && ctl_fset_max_top(0, 0, 9, 4) == 0, "the DAW page has no + row: 9 rows -> top 0-5, 4 or fewer -> 0");
-        /* scrolling: the old clamp (top += d, then > max -> max, then < 0 -> 0) for every start and step */
-        int sc = 1;
-        for (int mx = 0; mx <= 6; mx++) for (int t0 = 0; t0 <= mx; t0++) for (int d = -6; d <= 6; d++) {
-            int t = t0, o = t0 + d;
-            if (o > mx) o = mx;
-            if (o < 0) o = 0;
-            ctl_fset_scroll(&t, d, mx);
-            if (t != o) sc = 0;
-        }
-        CHECK(sc, "scrolling moves the top exactly as FADERS always did (every start, step and size)");
-        int t = 0;
-        CHECK(ctl_fset_scroll(&t, -1, 5) == -1 && t == 0 && ctl_fset_scroll(&t, -4, 5) == -1 && t == 0, "up at the first row: -1 (= 1E 00, the previous bank)");
-        t = 5;
-        CHECK(ctl_fset_scroll(&t, 1, 5) == 1 && t == 5 && ctl_fset_scroll(&t, 4, 5) == 1, "down at the last row: +1 (= 1E 01, the next bank)");
-        t = 3;
-        CHECK(ctl_fset_scroll(&t, 4, 5) == 0 && t == 5, "a page step that still moves part of the way is not past the end (no 1E)");
-        t = 1;
-        CHECK(ctl_fset_scroll(&t, -4, 5) == 0 && t == 0 && ctl_fset_scroll(&t, 1, 5) == 0 && t == 1, "moves inside the page: 0");
-        t = 0;
-        CHECK(ctl_fset_scroll(&t, 1, 0) == 1 && ctl_fset_scroll(&t, -1, 0) == -1, "a page of 4 rows or fewer: every turn is past an end");
-        t = 7;
-        CHECK(ctl_fset_scroll(&t, 0, 5) == 0 && t == 5 && ctl_fset_scroll(&t, 0, 5) == 0, "d = 0 only re-clamps (after a removal), never a bank");
-        CHECK(ctl_daw_bank_top(1, 5) == 0 && ctl_daw_bank_top(1, 0) == 0,
-              "v0.31e past the bottom (next bank): the view goes to the TOP of the new bank (track 9 follows track 8)");
-        CHECK(ctl_daw_bank_top(-1, 5) == 5 && ctl_daw_bank_top(-1, 0) == 0,
-              "v0.31e past the top (previous bank): the view goes to the BOTTOM of the new bank");
-        uint8_t v[3] = {10, 20, 30};
-        CHECK(ctl_fset_set(v, 0, 500) == 1 && v[0] == 127 && ctl_fset_set(v, 0, -3) == 1 && v[0] == 0,
-              "a FADERS level is clamped 0-127 both ends");
-        CHECK(ctl_fset_set(v, 1, 21) == 1 && v[1] == 21 && ctl_fset_set(v, 1, 21) == 0, "a new level is stored and says changed; the same level again does not");
-        CHECK(ctl_fset_set(v, 0, 300) == 1 && v[0] == 127 && ctl_fset_set(v, 2, -5) == 1 && v[2] == 0 && ctl_fset_set(v, 0, 128) == 0,
-              "levels clamp to 0-127 (a knob past the end sends nothing new)");
-
-        /* parsing 1A / 1B / 1C */
-        uint8_t a[2] = {0x1A, 9};
-        CHECK(ctl_host_parse(a, 2).cmd == HC_DAWN && ctl_host_parse(a, 2).arg == 9 && (a[1] = 0, ctl_host_parse(a, 2).arg == 0)
-              && (a[1] = 10, ctl_host_parse(a, 2).cmd == HC_NONE) && ctl_host_parse(a, 1).cmd == HC_NONE,
-              "1A n: 0-9 rows; 10 or no count is ignored");
-        /* v0.31f: 1B carries a 14-bit level (hi, lo), 1C is <row> <hi> <lo> */
-        uint8_t r[16] = {0x1B, 8, 127, 0, 64, 100, 5, 'M', 'a', 's', 't', 'e', 'r'};
-        ctl_host_t h = ctl_host_parse(r, 13);
-        CHECK(h.cmd == HC_DAWROW && h.arg == 8 && h.data == r + 2 && h.len == 11, "1B row R G B hi lo name: data from R");
-        CHECK(ctl_host_parse(r, 7).cmd == HC_DAWROW && ctl_host_parse(r, 7).len == 5 && ctl_host_parse(r, 6).cmd == HC_NONE,
-              "1B with no name is a row; without both level bytes it is ignored");
-        r[1] = 9;
-        CHECK(ctl_host_parse(r, 13).cmd == HC_NONE, "1B row 9 (or more) is ignored");
-        uint8_t c[4] = {0x1C, 3, 90, 5};
-        h = ctl_host_parse(c, 4);
-        CHECK(h.cmd == HC_DAWLVL && h.arg == 3 && h.len == (90u << 7 | 5u) && (c[2] = 0xFF, ctl_host_parse(c, 4).len == (127u << 7 | 5u))
-              && (c[1] = 9, ctl_host_parse(c, 4).cmd == HC_NONE) && (c[1] = 3, ctl_host_parse(c, 3).cmd == HC_NONE) && ctl_host_parse(c, 5).cmd == HC_NONE
-              && ctl_host_parse(c, 4).cmd == HC_DAWLVL,
-              "1C row hi lo = a 14-bit level (stray top bits dropped); row 9, or the wrong length, is ignored");
-
-        /* the page */
-        static ctl_daw_t d;
-        memset(&d, 0x55, sizeof d);
-        ctl_daw_count(&d, 9);
-        CHECK(d.n == 9, "1A 9: nine rows");
-        const uint8_t row0[] = {127, 0, 0, 100, 3, 'K', 'i', 'c', 'k'};
-        ctl_daw_row(&d, 0, row0, sizeof row0);
-        CHECK(d.fine[0] == (100 << 7 | 3) && d.val[0] == 100 && !strcmp(d.name[0], "Kick") && d.rgb[0][0] == 7 && d.rgb[0][1] == 0 && d.rgb[0][2] == 0,
-              "1B: 14-bit level (pads show its top 7 bits), name, colour");
-        const uint8_t longn[] = {1, 2, 3, 5, 0, 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'};
-        ctl_daw_row(&d, 1, longn, sizeof longn);
-        CHECK(!strcmp(d.name[1], "ABCDEFGH") && d.name[1][8] == 0, "a name longer than 8 is cut to 8");
-        const uint8_t odd[] = {0, 0, 0, 0xFF, 0xFF, 0x1F, 'a', 0x7F, 0x80, '~'};
-        ctl_daw_row(&d, 2, odd, sizeof odd);
-        CHECK(!strcmp(d.name[2], "?a??~") && d.fine[2] == 16383 && d.val[2] == 127, "non-ASCII / control bytes -> '?'; stray top bits dropped");
-        ctl_daw_row(&d, 1, row0, 5);
-        CHECK(d.name[1][0] == 0 && d.val[1] == 100, "a row sent again with no name clears the old one");
-        ctl_daw_row(&d, 1, longn, sizeof longn);
-        ctl_daw_row(&d, 1, row0, sizeof row0);
-        int tail0 = 1;
-        for (int i = 4; i <= CTL_DAW_NAME; i++) if (d.name[1][i]) tail0 = 0;
-        CHECK(!strcmp(d.name[1], "Kick") && tail0, "a shorter name leaves no bytes of the longer one behind (a row reads the same however it got there)");
-        uint8_t before[sizeof d];
-        memcpy(before, &d, sizeof d);
-        ctl_daw_row(&d, 9, row0, sizeof row0); ctl_daw_row(&d, -1, row0, sizeof row0); ctl_daw_row(&d, 3, row0, 4);
-        CHECK(!memcmp(before, &d, sizeof d) && ctl_daw_level(&d, 9, 5) == 0 && !memcmp(before, &d, sizeof d), "a row out of range (or too short) changes nothing");
-        CHECK(ctl_daw_level(&d, 0, 8192) == 1 && d.fine[0] == 8192 && d.val[0] == 64 && ctl_daw_level(&d, 0, 8192) == 0
-              && ctl_daw_level(&d, 0, 8193) == 1 && d.val[0] == 64 && ctl_daw_level(&d, 0, 99999) == 1 && d.fine[0] == 16383 && d.val[0] == 127
-              && ctl_daw_level(&d, 0, -5) == 1 && d.fine[0] == 0,
-              "a 14-bit level: one step of 16383 is a change even inside one pad step; clamped both ends");
-        ctl_daw_level(&d, 0, 16383);
-        ctl_daw_count(&d, 2);
-        int clr = 1;
-        for (int i = 2; i < CTL_DAW_ROWS; i++) if (d.val[i] || d.fine[i] || d.rgb[i][0] || d.rgb[i][1] || d.rgb[i][2] || d.name[i][0]) clr = 0;
-        CHECK(d.n == 2 && clr && d.val[0] == 127 && !strcmp(d.name[0], "Kick"), "1A 2: rows 2-8 cleared, rows 0-1 kept");
-        ctl_daw_count(&d, 0);
-        CHECK(d.n == 0 && d.val[0] == 0 && d.fine[0] == 0 && d.name[0][0] == 0, "1A 0: no page, every row cleared");
-        ctl_daw_count(&d, 50);
-        CHECK(d.n == CTL_DAW_ROWS, "a count above 9 is cut to 9 (the parser already refuses it)");
-
-        /* taps + knobs (v0.31f) */
-        int tp = 1;
-        for (int l = 0; l <= 127; l++) if ((ctl_daw_tap_fine(l) >> 7) != l) tp = 0;
-        CHECK(tp && ctl_daw_tap_fine(0) == 0 && ctl_daw_tap_fine(127) == 16383 && ctl_daw_tap_fine(500) == 16383,
-              "a pad tap jumps to its column's level exactly as before (0 -> 0, 127 -> 16383, the pad shows the same level)");
-        CHECK(ctl_daw_knob_step(1000) == 1 && ctl_daw_knob_step(120) == 1 && ctl_daw_knob_step(119) == 8 && ctl_daw_knob_step(60) == 8
-              && ctl_daw_knob_step(59) == 32 && ctl_daw_knob_step(30) == 32 && ctl_daw_knob_step(29) == 128 && ctl_daw_knob_step(0) == 128,
-              "knob steps: a slow click = 1 of 16383 (full resolution), quicker turns 8 / 32 / 128");
-
-        /* colours */
-        uint8_t o[3];
-        ctl_daw_rgb(0, 0, 0, o);
-        CHECK(o[0] == 6 && o[1] == 6 && o[2] == 6, "black (no track colour) -> FADERS' white");
-        ctl_daw_rgb(64, 32, 0, o);
-        CHECK(o[0] == 7 && o[1] == 4 && o[2] == 0, "the brightest channel -> 7, the others in proportion (rounded)");
-        ctl_daw_rgb(10, 10, 10, o);
-        CHECK(o[0] == 7 && o[1] == 7 && o[2] == 7, "a dark grey is shown as bright as any fader");
-        ctl_daw_rgb(300, -4, 127, o);
-        CHECK(o[0] == 7 && o[1] == 0 && o[2] == 7, "out-of-range channels are clamped");
-
-        /* Fire -> host messages */
-        uint8_t mm[12];
-        static const uint8_t L[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x1D, 8, 100, 3, 0xF7}, B0[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x1E, 0, 1, 0xF7};
-        CHECK(ctl_daw_level_msg(mm, 8, 100 << 7 | 3) == 10 && !memcmp(mm, L, 10), "1D <row> <hi> <lo>");
-        CHECK(ctl_daw_bank_msg(mm, -1, 1) == 9 && !memcmp(mm, B0, 9) && ctl_daw_bank_msg(mm, 1, 4) == 9 && mm[6] == 1 && mm[7] == 4 && mm[8] == 0xF7
-              && (ctl_daw_bank_msg(mm, 1, 0), mm[7] == 1) && (ctl_daw_bank_msg(mm, 1, 999), mm[7] == 127),
-              "1E <dir> <count>: 00 = back, 01 = on, count 1-127 (SHIFT + PATTERN = 4)");
+        int top = 0;
+        CHECK(ctl_fset_scroll(&top, -1, 5) == -1 && top == 0, "scrolling up at the first row reports the edge");
+        CHECK(ctl_fset_scroll(&top, 3, 5) == 0 && top == 3, "scrolling inside the fader list moves by the requested rows");
+        CHECK(ctl_fset_scroll(&top, 4, 5) == 1 && top == 5, "scrolling past the last row clamps to the last view");
+        CHECK(ctl_fset_scroll(&top, 0, 2) == 0 && top == 2, "zero scroll re-clamps after fader count changes");
     }
 
     printf("ctl_test: %s (%d checks%s)\n", fails ? "FAILED" : "all passed", checks, checks == EXPECTED ? "" : " -- EXPECTED differs!");

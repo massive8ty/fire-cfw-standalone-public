@@ -7,22 +7,9 @@ ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n)
     if (!p || !n) return h;
     switch (p[0]) {
     case 0x00: if (n == 1) h.cmd = HC_HELLO; break;
-    case 0x01: if (n == 17) { h.cmd = HC_LEVELS; h.data = p + 1; h.len = 16; } break;
-    case 0x02: if (n == 2 && p[1] < 2) { h.cmd = HC_LIGHTS; h.arg = p[1]; } break;
     case 0x06: if (n == 1 || (n == 2 && p[1] < 2)) { h.cmd = HC_CRASH; h.arg = n == 2 ? p[1] : 0; } break;
     case 0x07: if (n == 1 || (n == 2 && p[1] == 1)) { h.cmd = HC_STATUS; h.arg = n == 2; } break;   /* 07 01: + reset the loop max */
     case 0x08: if (n == 1) h.cmd = HC_STACK; break;
-    case 0x0A:
-        if (n >= 3 && p[1] < 64 && p[2] >= 1 && p[2] <= CTL_SURF_MAX && p[1] + p[2] <= 64 && n == 3u + 3u * p[2]) {
-            int ok = 1;
-            for (unsigned i = 3; i < n; i++) if (p[i] > 7) ok = 0;
-            if (ok) { h.cmd = HC_COLORS; h.arg = p[1]; h.data = p + 3; h.len = p[2]; }
-        }
-        break;
-    case 0x0B:
-        if (n == 2 && p[1] == 0) { h.cmd = HC_SURFACE; h.arg = 0; }
-        else if (n == 3 && p[1] == 1 && p[2] >= 1 && p[2] <= 16) { h.cmd = HC_SURFACE; h.arg = p[2]; }
-        break;
     case 0x0D: if (n == 2 && p[1] < 32) { h.cmd = HC_QUEUE; h.arg = p[1]; } break;
     case 0x0E: if (n == 2 && p[1] < 2) { h.cmd = HC_BARS; h.arg = p[1]; } break;
     case 0x10: if (n == 4 && p[1] < 8 && p[2] < 128 && p[3] < 128) { h.cmd = HC_UBEGIN; h.arg = p[1]; h.len = (unsigned)(p[2] << 7 | p[3]); } break;
@@ -37,13 +24,7 @@ ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n)
     case 0x13: if (n == 4 && p[1] < 8 && p[2] < 128 && p[3] < 128) { h.cmd = HC_UREAD; h.arg = p[1]; h.len = (unsigned)(p[2] << 7 | p[3]); } break;
     case 0x14: if (n == 1) h.cmd = HC_ULIST; break;
     case 0x15: if (n == 2 && p[1] < 8) { h.cmd = HC_UCLEAR; h.arg = p[1]; } break;
-    case 0x1A: if (n == 2 && p[1] <= CTL_DAW_ROWS) { h.cmd = HC_DAWN; h.arg = p[1]; } break;   /* v0.31d the DAW page */
-    case 0x1B: if (n >= 7 && p[1] < CTL_DAW_ROWS) { h.cmd = HC_DAWROW; h.arg = p[1]; h.data = p + 2; h.len = n - 2; } break;
-    case 0x1C: if (n == 4 && p[1] < CTL_DAW_ROWS) { h.cmd = HC_DAWLVL; h.arg = p[1]; h.len = (unsigned)((p[2] & 0x7F) << 7 | (p[3] & 0x7F)); } break;   /* v0.31f 14-bit */
     case 0x20: if (n >= 2) { h.cmd = HC_INPUT; h.arg = p[1]; h.data = p + 2; h.len = n - 2; } break;   /* v0.31r remote input: remote.c checks the rest */
-    case 0x21: if (n == 2 && p[1] <= 2) { h.cmd = HC_HOSTM; h.arg = p[1]; } break;   /* v0.33 ORC mode off / on / still here */
-    case 0x24: if (n == 2 && p[1] >= 10 && p[1] <= 30) { h.cmd = HC_GAMMA; h.arg = p[1]; } break;   /* v0.33 pad colour curve x 10 */
-    case 0x25: if (n == 2 && (p[1] == 0 || (p[1] >= 12 && p[1] <= 64))) { h.cmd = HC_FINEW; h.arg = p[1]; } break;   /* v0.34 the short LED slot: ask (0) / set its share */
     case 0x09:
         if (n == 6) {
             uint32_t a = 0;
@@ -253,7 +234,6 @@ uint32_t ctl_fader_follow(uint8_t *val, const uint8_t *ch, const uint8_t *cc, in
     return changed;
 }
 
-/* ---- fader sets + the DAW page (v0.31d) ---- */
 int ctl_fset_max_top(int n, int add_row, int cap, int view)
 {
     int rows = n + (add_row && n < cap ? 1 : 0);
@@ -262,88 +242,11 @@ int ctl_fset_max_top(int n, int add_row, int cap, int view)
 
 int ctl_fset_scroll(int *top, int d, int max_top)
 {
-    int was = *top, t = was + d;
+    int t = *top + d;
+    int edge = d == 0 ? 0 : (t < 0 ? -1 : t > max_top ? 1 : 0);
     if (t > max_top) t = max_top;
     if (t < 0) t = 0;
     *top = t;
-    if (d && t == was) return d < 0 ? -1 : 1;
-    return 0;
-}
-
-int ctl_daw_bank_top(int edge, int max_top)
-{
-    return edge > 0 ? 0 : max_top;
-}
-
-int ctl_fset_set(uint8_t *val, int f, int v)
-{
-    v = v < 0 ? 0 : v > 127 ? 127 : v;
-    if (val[f] == v) return 0;
-    val[f] = (uint8_t)v;
-    return 1;
-}
-
-void ctl_daw_count(ctl_daw_t *d, int n)
-{
-    if (n < 0) n = 0;
-    if (n > CTL_DAW_ROWS) n = CTL_DAW_ROWS;
-    d->n = (uint8_t)n;
-    for (int r = n; r < CTL_DAW_ROWS; r++) {
-        d->val[r] = 0; d->fine[r] = 0; d->rgb[r][0] = d->rgb[r][1] = d->rgb[r][2] = 0;
-        for (int i = 0; i <= CTL_DAW_NAME; i++) d->name[r][i] = 0;
-    }
-}
-
-void ctl_daw_rgb(int r, int g, int b, uint8_t out[3])
-{
-    int c[3] = {r, g, b}, mx = 0;
-    for (int i = 0; i < 3; i++) { c[i] = c[i] < 0 ? 0 : c[i] > 127 ? 127 : c[i]; if (c[i] > mx) mx = c[i]; }
-    for (int i = 0; i < 3; i++) out[i] = (uint8_t)(mx ? (c[i] * 7 + mx / 2) / mx : 6);
-}
-
-void ctl_daw_row(ctl_daw_t *d, int row, const uint8_t *data, unsigned len)
-{
-    if (row < 0 || row >= CTL_DAW_ROWS || len < 5) return;
-    ctl_daw_rgb(data[0], data[1], data[2], d->rgb[row]);
-    ctl_daw_level(d, row, (data[3] & 0x7F) << 7 | (data[4] & 0x7F));
-    unsigned k = len - 5;
-    if (k > CTL_DAW_NAME) k = CTL_DAW_NAME;
-    for (unsigned i = 0; i < k; i++) { uint8_t ch = data[5 + i]; d->name[row][i] = (char)(ch >= 0x20 && ch <= 0x7E ? ch : '?'); }
-    for (unsigned i = k; i <= CTL_DAW_NAME; i++) d->name[row][i] = 0;
-}
-
-int ctl_daw_level(ctl_daw_t *d, int row, int fine)
-{
-    if (row < 0 || row >= CTL_DAW_ROWS) return 0;
-    fine = fine < 0 ? 0 : fine > 16383 ? 16383 : fine;
-    if (d->fine[row] == fine) return 0;
-    d->fine[row] = (uint16_t)fine;
-    d->val[row] = (uint8_t)(fine >> 7);
-    return 1;
-}
-
-int ctl_daw_tap_fine(int level)
-{
-    level = level < 0 ? 0 : level > 127 ? 127 : level;
-    return (level * 16383 + 63) / 127;
-}
-
-int ctl_daw_knob_step(uint32_t dt_ms)
-{
-    return dt_ms >= 120 ? 1 : dt_ms >= 60 ? 8 : dt_ms >= 30 ? 32 : 128;
-}
-
-int ctl_daw_level_msg(uint8_t *out, int row, int fine)
-{
-    out[0] = 0xF0; out[1] = 0x7D; out[2] = 0x4F; out[3] = 0x52; out[4] = 0x43; out[5] = 0x1D;
-    out[6] = (uint8_t)(row & 0x7F); out[7] = (uint8_t)((fine >> 7) & 0x7F); out[8] = (uint8_t)(fine & 0x7F); out[9] = 0xF7;
-    return CTL_DAW_LEVEL_LEN;
-}
-
-int ctl_daw_bank_msg(uint8_t *out, int dir, int count)
-{
-    out[0] = 0xF0; out[1] = 0x7D; out[2] = 0x4F; out[3] = 0x52; out[4] = 0x43; out[5] = 0x1E;
-    out[6] = (uint8_t)(dir > 0 ? 1 : 0); out[7] = (uint8_t)(count < 1 ? 1 : count > 127 ? 127 : count); out[8] = 0xF7;
-    return CTL_DAW_BANK_LEN;
+    return edge;
 }
 

@@ -519,7 +519,7 @@ int main(void)
         memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
     }
 
-    /* v0.29: the bulk copy (undo's snapshot) is byte for byte the record a save writes */
+    /* v0.29: the bulk record copy is byte for byte the record a save writes */
     {
         int same = 1;
         static uint8_t fast[ST_REC_HDR + ST_POOL];
@@ -533,7 +533,7 @@ int main(void)
             uint32_t len = read_record(p), n = steps_record_copy(p, fast);
             if (n != len || memcmp(fast, rec, len)) same = 0;
         }
-        CHECK(same, "steps_record_copy == steps_record_read for every pattern (undo snapshots = save records)");
+        CHECK(same, "steps_record_copy == steps_record_read for every pattern");
         steps_clear_all();
     }
 

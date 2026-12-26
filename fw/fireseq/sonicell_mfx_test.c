@@ -1,0 +1,209 @@
+#include "sonicell_mfx.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    static const uint8_t expected_addresses[4][4] = {
+        {0x10, 0x00, 0x00, 0x30},
+        {0x10, 0x00, 0x00, 0x31},
+        {0x10, 0x00, 0x00, 0x32},
+        {0x10, 0x00, 0x00, 0x33}
+    };
+    uint8_t out[SONICELL_SOURCE_MESSAGES_MAX];
+    size_t n = sonicell_mfx_sources_build(out, sizeof out, 0x10);
+    assert(n == sizeof out);
+
+    for (size_t i = 0; i < 4u; ++i) {
+        const uint8_t *m = out + i * 14u;
+        assert(m[0] == 0xf0 && m[1] == 0x41 && m[2] == 0x10);
+        assert(m[5] == 0x25 && m[6] == 0x12);
+        assert(memcmp(m + 7, expected_addresses[i], 4u) == 0);
+        assert(m[11] == 0x00); /* PFM */
+        assert(m[12] == (uint8_t)((128u - ((0x10u + expected_addresses[i][3]) & 0x7fu)) & 0x7fu));
+        assert(m[13] == 0xf7);
+    }
+    assert(sonicell_mfx_sources_build(out, sizeof out - 1u, 0x10) == 0u);
+    assert(sonicell_mfx_sources_build(out, sizeof out, 0x80) == 0u);
+    {
+        uint8_t selected = SONICELL_SECTION_MFX1;
+        assert(sonicell_section_get(selected) == SONICELL_SECTION_MFX1);
+        for (unsigned button = 0; button < SONICELL_SECTION_COUNT; ++button) {
+            assert(sonicell_section_select(&selected, button));
+            assert(sonicell_section_get(selected) == (sonicell_section_t)button);
+        }
+        assert(!sonicell_section_select(&selected, 4));
+        assert(selected == SONICELL_SECTION_CHORUS);
+        assert(!sonicell_section_select(NULL, 0));
+        assert(sonicell_section_get(0xff) == SONICELL_SECTION_MFX1);
+    }
+
+    {
+        static const uint8_t addresses[4][4] = {
+            {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
+            {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
+        };
+        uint8_t types[SONICELL_SECTION_COUNT] = {0,0,0,0};
+        uint8_t msg[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+        for (unsigned section=0; section<SONICELL_SECTION_COUNT; ++section) {
+            uint8_t maximum = section == SONICELL_SECTION_CHORUS ? 3u : 65u;
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,section,maximum)==sizeof msg);
+            assert(memcmp(msg+7,addresses[section],4u)==0);
+            assert(msg[11]==maximum && msg[13]==0xf7);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,section,(uint8_t)(maximum+1u))==0u);
+            assert(sonicell_effect_type_turn(types,section,-1,msg,sizeof msg,0x10)==sizeof msg);
+            assert(sonicell_effect_type_get(types,section)==maximum);
+            assert(sonicell_effect_type_turn(types,section,1,msg,sizeof msg,0x10)==sizeof msg);
+            assert(sonicell_effect_type_get(types,section)==0u);
+            assert(memcmp(msg+7,addresses[section],4u)==0);
+            assert(((unsigned)msg[7]+msg[8]+msg[9]+msg[10]+msg[11]+msg[12])%128u==0u);
+        }
+        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_MFX1,66,msg,sizeof msg,0x10)==sizeof msg);
+        assert(sonicell_effect_type_get(types,SONICELL_SECTION_MFX1)==0u);
+        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_CHORUS,5,msg,sizeof msg,0x10)==sizeof msg);
+        assert(sonicell_effect_type_get(types,SONICELL_SECTION_CHORUS)==1u);
+        assert(sonicell_effect_type_turn(types,4,1,msg,sizeof msg,0x10)==0u);
+        assert(sonicell_effect_type_turn(NULL,0,1,msg,sizeof msg,0x10)==0u);
+        assert(sonicell_effect_type_turn(types,0,1,msg,sizeof msg-1u,0x10)==0u);
+        assert(sonicell_effect_type_build(msg,sizeof msg,0x10,4,0)==0u);
+    }
+
+
+    {
+        static const uint8_t expected[4][4]={{0x10,0,0x02,0x11},{0x10,0,0x08,0x11},{0x10,0,0x0a,0x11},{0x10,0,0x04,0x04}};
+        uint8_t msg[SONICELL_EFFECT_PARAM_MESSAGE_MAX],rq[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        for(unsigned section=0;section<4;section++){
+            uint8_t addr[4]; unsigned ps=99,pi=99; int32_t value=99999;
+            assert(sonicell_effect_param_address(section,0,addr)); assert(memcmp(addr,expected[section],4)==0);
+            assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,0,0)==17u);
+            assert(msg[11]==8 && msg[12]==0 && msg[13]==0 && msg[14]==0);
+            assert(sonicell_effect_param_request_build(rq,sizeof rq,0x10,section,0)==17u);
+            assert(rq[6]==0x11 && memcmp(rq+7,expected[section],4)==0);
+            assert(sonicell_effect_param_request_build(rq,sizeof rq-1u,0x10,section,0)==0u);
+            for(int32_t v=-20000;v<=20000;v+=40000){
+                assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,15,v)==17u);
+                assert(sonicell_effect_param_response_parse(msg,17u,&ps,&pi,&value));
+                assert(ps==section && pi==15u && value==v);
+            }
+        }
+        assert(!sonicell_effect_param_address(4,0,(uint8_t[4]){0}));
+        assert(sonicell_effect_param_build(msg,sizeof msg,0x10,0,0,20001)==0u);
+        assert(sonicell_effect_param_build(msg,sizeof msg,0x10,16,0,0)==0u);
+        assert(!sonicell_effect_param_response_parse(msg,17u,NULL,NULL,NULL));
+    }
+
+
+    {
+        static const uint8_t addresses[4][4]={{0x10,0,0x02,0},{0x10,0,0x08,0},{0x10,0,0x0a,0},{0x10,0,0x04,0}};
+        uint8_t rq[SONICELL_EFFECT_PARAM_REQUEST_MAX],msg[14],type=0xff; unsigned section=99;
+        for(unsigned s=0;s<4;s++){
+            assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,s)==17u);
+            assert(rq[6]==0x11 && memcmp(rq+7,addresses[s],4u)==0);
+            assert(rq[11]==0 && rq[12]==0 && rq[13]==0 && rq[14]==1 && rq[16]==0xf7);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,s,s==SONICELL_SECTION_CHORUS?3u:65u)==14u);
+            assert(sonicell_effect_type_response_parse(msg,sizeof msg,&section,&type));
+            assert(section==s && type==(s==SONICELL_SECTION_CHORUS?3u:65u));
+        }
+        assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,4)==0u);
+        assert(sonicell_effect_type_request_build(rq,sizeof rq-1u,0x10,0)==0u);
+        assert(!sonicell_effect_type_response_parse(msg,sizeof msg,NULL,&type));
+    }
+
+
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(1, 2, &info)); /* EQ Mid1 Freq */
+        assert(info.minimum == 200 && info.maximum == 8000);
+        assert(sonicell_mfx_param_percent(&info, 200) == 0);
+        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "1000 Hz") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
+        assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
+
+        assert(sonicell_mfx_param_info(5, 7, &info)); /* Super Filter Rate */
+        assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
+        assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
+        assert(strcmp(value, "0.05 Hz") == 0);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "10.00 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(5, 0, &info));
+        assert(sonicell_mfx_param_format(&info, 2, value, sizeof value));
+        assert(strcmp(value, "HPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
+        assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
+
+        assert(sonicell_mfx_param_info(23, 2, &info)); /* Chorus pre-delay */
+        assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
+        assert(strcmp(value, "2.0 ms") == 0);
+        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
+
+        assert(!sonicell_mfx_param_info(66, 0, &info));
+        assert(!sonicell_mfx_param_info(5, 16, &info));
+        assert(!sonicell_mfx_param_info(5, 0, NULL));
+    }
+
+
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(1, 2, &info));
+        assert(info.minimum == 200 && info.maximum == 8000);
+        assert(sonicell_mfx_param_percent(&info, 200) == 0);
+        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "1000 Hz") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
+        assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
+
+        assert(sonicell_mfx_param_info(5, 7, &info));
+        assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
+        assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
+        assert(strcmp(value, "0.05 Hz") == 0);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "10.00 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(5, 0, &info));
+        assert(sonicell_mfx_param_format(&info, 2, value, sizeof value));
+        assert(strcmp(value, "HPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
+        assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
+
+        assert(sonicell_mfx_param_info(23, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
+        assert(strcmp(value, "2.0 ms") == 0);
+        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
+
+        assert(sonicell_mfx_param_info(4, 0, &info));
+        assert(info.minimum == 50 && info.maximum == 125);
+        assert(sonicell_mfx_param_format(&info, 80, value, sizeof value));
+        assert(strcmp(value, "80 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(3, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, -60));
+        assert(!sonicell_mfx_param_value_valid(&info, -61));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "+4 dB") == 0);
+
+        assert(sonicell_mfx_param_info(9, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "u") == 0);
+        assert(sonicell_mfx_param_info(10, 1, &info));
+        assert(sonicell_mfx_param_format(&info, 3, value, sizeof value));
+        assert(strcmp(value, "3") == 0);
+
+        assert(sonicell_mfx_param_info(23, 8, &info));
+        assert(sonicell_mfx_param_format(&info, 35, value, sizeof value));
+        assert(strcmp(value, "D65:35W") == 0);
+        assert(!sonicell_mfx_param_info(66, 0, &info));
+        assert(!sonicell_mfx_param_info(5, 16, &info));
+        assert(!sonicell_mfx_param_info(5, 0, NULL));
+    }
+
+    puts("SonicCell Performance source/section/type/parameter tests: OK");
+    return 0;
+}

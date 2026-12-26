@@ -10,7 +10,7 @@
  * a small PATCH held in RAM until it is saved: the save writes the page record with the patches applied (uni_patched_*).
  *
  * All pages together are kept within UNI_BUDGET bytes: a compaction (erase + rewrite of the save area) must hold them in
- * RAM for a moment, and the only RAM free for that is the undo buffers + the MIDI batch buffer (main.c). */
+ * RAM for a moment, using the dedicated compaction scratch + MIDI batch buffer (main.c). */
 #ifndef UNI_H
 #define UNI_H
 #include <stdint.h>
@@ -82,12 +82,8 @@ int uni_latch_release(uni_latch_t L[UNI_LATCH_MAX], int pad, uint8_t *out, int c
 /* A knob turned d detents: *val moves (0-127, kept), the message to send in m; returns its length (0 = nothing:
  * unassigned, or already at the end). Pitch bend: val 64 = centre, sent as 14 bits. */
 int uni_knob_turn(uni_knob_t k, uint8_t *val, int d, uint8_t m[3]);
-/* v0.38 (the owner 2026-11-13: "one secondary function across the board"): every mode button's second tap is its own
- * second view. v0.49b (the owner 2026-12-12: "return to where you left off ... extremely helpful"): PERFORM tapped from
- * any other mode -> `last` (the one of FADERS / UNIVERSAL / the DAW page left last; the DAW page only while has_daw, else
- * FADERS); inside, a ring FADERS -> UNIVERSAL -> the DAW page (while has_daw) -> FADERS, left by another mode button like
- * NOTE and STEP. (v0.40-v0.49a: any mode -> FADERS, the end of the ring went back to where PERFORM was first pressed.) */
-int uni_perform_next(int mode, int last, int m_fader, int m_uni, int m_daw, int has_daw);
+/* PERFORM: switch FADERS <-> UNIVERSAL; from another mode return to the last of those two views. */
+int uni_perform_next(int mode, int last, int m_fader, int m_uni);
 /* NOTE tapped: the keyboard (m_note) <-> its second view (CHORD); from anywhere else -> `last` of the two (v0.49b; was:
  * always the keyboard). */
 int uni_note_next(int mode, int last, int m_note, int m_second);

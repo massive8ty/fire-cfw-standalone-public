@@ -1,6 +1,6 @@
 /* The save area's clean-up (v0.31): erase sector 5 and rewrite what counts: the settings record, every pattern that has
  * something, and the UNIVERSAL pages. The pages live only in flash, so they are first copied into RAM the caller lends
- * (main.c: the undo buffers + the MIDI batch buffer). Pure on top of store2 + uni: compact_test.c runs THIS code against
+ * (main.c: dedicated compaction scratch + the MIDI batch buffer). Pure on top of store2 + uni: compact_test.c runs THIS code against
  * a real save area read off the Fire. */
 #ifndef COMPACT_H
 #define COMPACT_H
