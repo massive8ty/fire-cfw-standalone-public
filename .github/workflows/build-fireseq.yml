@@ -77,7 +77,6 @@ jobs:
           /tmp/fireseq-roland-sysex-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_mfx_test.c fw/fireseq/sonicell_mfx.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-mfx-test
           /tmp/sonicell-mfx-test
-          /tmp/sonicell-mfx-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_parts_test.c fw/fireseq/sonicell_parts.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-parts-test
           /tmp/sonicell-parts-test
           python3 -B fw/fireseq/integration_test.py
