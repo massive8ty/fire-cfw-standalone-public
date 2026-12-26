@@ -1202,6 +1202,10 @@ static bool sonicell_effect_type_receive(const uint8_t *message,unsigned length)
 {
     unsigned section; uint8_t type;
     if(!sonicell_effect_type_response_parse(message,length,&section,&type))return false;
+    /* A different effect type has a different parameter schema. Never reuse
+       the previous effect's cached values or let a stale response drive a knob. */
+    if (sonicell_effect_type_valid[section] && sonicell_effect_types[section] != type)
+        sonicell_effect_param_invalidate(section);
     sonicell_effect_types[section]=type;
     sonicell_effect_type_valid[section]=true;
     sonicell_effect_type_requested[section]=false;
@@ -4524,12 +4528,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
                                           sysex, sizeof sysex, 0x10u);
             if (n) {
+                /* Do not invent zero-valued parameters after changing an effect.
+                   Wait for the SonicCell's type and parameter readback instead. */
                 midi_sendn(sysex, (int)n);
-                for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-                    sonicell_effect_params[section][p] = 0;
-                    sonicell_effect_param_valid[section][p] = true;
-                    sonicell_effect_param_requested[section][p] = false;
-                }
+                sonicell_effect_type_valid[section] = false;
+                sonicell_effect_type_requested[section] = false;
+                sonicell_effect_param_invalidate(section);
+                sonicell_effect_type_request(section);
             }
             {
                 char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
@@ -4579,24 +4584,42 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
             unsigned parameter=(unsigned)sonicell_effect_param_banks[section]*4u+(unsigned)k;
-            if (!sonicell_effect_type_valid[section]) {
-                sonicell_effect_types[section] = 0u;
-                sonicell_effect_type_valid[section] = true;
-            }
             if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
-            if (!sonicell_effect_param_valid[section][parameter]) {
-                sonicell_effect_params[section][parameter] = 0;
-                sonicell_effect_param_valid[section][parameter] = true;
+            /* Never write against a guessed effect type or a fabricated zero.
+               The SonicCell readback is the only source of the starting value. */
+            if (!sonicell_effect_type_valid[section] ||
+                !sonicell_effect_param_valid[section][parameter]) {
+                sonicell_effect_param_request_bank(section);
+                cat(status_line, "FX waiting for readback");
+                dirty = true;
+                continue;
             }
-            int32_t next=(int32_t)sonicell_effect_params[section][parameter]+(int32_t)v*128;
+            int32_t current = sonicell_effect_params[section][parameter];
+            /* Small native values (e.g. enum/filter choices) move one at a time;
+               larger signed/continuous values retain a coarser relative increment. */
+            int32_t increment = (current >= -127 && current <= 127) ? 1 : 128;
+            int32_t next = current + (int32_t)v * increment;
             if(next<SONICELL_EFFECT_PARAM_MIN)next=SONICELL_EFFECT_PARAM_MIN;
             if(next>SONICELL_EFFECT_PARAM_MAX)next=SONICELL_EFFECT_PARAM_MAX;
-            if(next!=sonicell_effect_params[section][parameter]) {
+            if(next!=current) {
                 uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
                 size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,next);
-                if(n){midi_sendn(message,(int)n);sonicell_effect_params[section][parameter]=(int16_t)next;}
+                if(n) {
+                    midi_sendn(message,(int)n);
+                    /* Mark the shadow unknown until the device confirms the write.
+                       Immediately request readback so the next move starts from reality. */
+                    sonicell_effect_param_valid[section][parameter] = false;
+                    sonicell_effect_param_requested[section][parameter] = false;
+                    uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+                    size_t rn = sonicell_effect_param_request_build(request,sizeof request,0x10u,section,parameter);
+                    if (rn) {
+                        midi_sendn(request,(int)rn);
+                        sonicell_effect_param_requested[section][parameter] = true;
+                    }
+                }
             }
-            char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u); o=cat(o," "); cat_int(o,next);
+            char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
+            o=cat(o," "); cat_int(o,next);
             dirty=true;
             continue;
         }
