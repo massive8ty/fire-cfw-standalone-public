@@ -900,22 +900,6 @@ static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
     if (!id || id >= sizeof sonicell_mfx_param_offsets / sizeof sonicell_mfx_param_offsets[0]) return "";
     return sonicell_mfx_param_pool + sonicell_mfx_param_offsets[id];
 }
-static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
-{
-    static char fallback[4];
-    if (type < 66u && parameter < SONICELL_EFFECT_PARAM_COUNT) {
-        uint8_t id = sonicell_mfx_param_map[type][parameter];
-        if (id && id < sizeof sonicell_mfx_param_labels / sizeof sonicell_mfx_param_labels[0])
-            return sonicell_mfx_param_labels[id];
-    }
-    fallback[0] = 'P';
-    fallback[1] = (char)('1' + parameter / 10u);
-    fallback[2] = (char)('0' + (parameter + 1u) % 10u);
-    if (parameter < 9u) { fallback[1] = (char)('1' + parameter); fallback[2] = 0; }
-    fallback[3] = 0;
-    return fallback;
-}
-
 static const char *const sonicell_mfx_names[66] = {
     "THRU", /* 00 */
     "EQUALIZER", /* 01 */
