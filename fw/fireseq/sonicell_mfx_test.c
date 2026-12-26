@@ -147,6 +147,63 @@ int main(void)
         assert(!sonicell_mfx_param_info(5, 0, NULL));
     }
 
+
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(1, 2, &info));
+        assert(info.minimum == 200 && info.maximum == 8000);
+        assert(sonicell_mfx_param_percent(&info, 200) == 0);
+        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "1000 Hz") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
+        assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
+
+        assert(sonicell_mfx_param_info(5, 7, &info));
+        assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
+        assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
+        assert(strcmp(value, "0.05 Hz") == 0);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "10.00 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(5, 0, &info));
+        assert(sonicell_mfx_param_format(&info, 2, value, sizeof value));
+        assert(strcmp(value, "HPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
+        assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
+
+        assert(sonicell_mfx_param_info(23, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
+        assert(strcmp(value, "2.0 ms") == 0);
+        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
+
+        assert(sonicell_mfx_param_info(4, 0, &info));
+        assert(info.minimum == 50 && info.maximum == 125);
+        assert(sonicell_mfx_param_format(&info, 80, value, sizeof value));
+        assert(strcmp(value, "80 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(3, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, -60));
+        assert(!sonicell_mfx_param_value_valid(&info, -61));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "+4 dB") == 0);
+
+        assert(sonicell_mfx_param_info(9, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "u") == 0);
+        assert(sonicell_mfx_param_info(10, 1, &info));
+        assert(sonicell_mfx_param_format(&info, 3, value, sizeof value));
+        assert(strcmp(value, "3") == 0);
+
+        assert(sonicell_mfx_param_info(23, 8, &info));
+        assert(sonicell_mfx_param_format(&info, 35, value, sizeof value));
+        assert(strcmp(value, "D65:35W") == 0);
+        assert(!sonicell_mfx_param_info(66, 0, &info));
+        assert(!sonicell_mfx_param_info(5, 16, &info));
+        assert(!sonicell_mfx_param_info(5, 0, NULL));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }

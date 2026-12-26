@@ -888,6 +888,16 @@ static const uint16_t sonicell_mfx_param_offsets[250] = {
 };
 #define MFX_L(x) ((uint8_t)(x))
 static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
+    [1] = {MFX_L(1),MFX_L(2),MFX_L(3),MFX_L(4),MFX_L(5),MFX_L(6),MFX_L(7),MFX_L(8),MFX_L(9),MFX_L(10),MFX_L(11)},
+    [2] = {MFX_L(12),MFX_L(13),MFX_L(14),MFX_L(15),MFX_L(16),MFX_L(17),MFX_L(18),MFX_L(19),MFX_L(20),MFX_L(11)},
+    [3] = {MFX_L(21),MFX_L(22),MFX_L(23),MFX_L(24),MFX_L(25),MFX_L(26),MFX_L(27),MFX_L(28),MFX_L(29),MFX_L(11)},
+    [4] = {MFX_L(30),MFX_L(31),MFX_L(32),MFX_L(61),MFX_L(62),MFX_L(11)},
+    [5] = {MFX_L(33),MFX_L(34),MFX_L(35),MFX_L(36),MFX_L(37),MFX_L(38),MFX_L(39),MFX_L(40),MFX_L(41),MFX_L(42),MFX_L(11)},
+    [6] = {MFX_L(68),MFX_L(69),MFX_L(70),MFX_L(71),MFX_L(72),MFX_L(73),MFX_L(74),MFX_L(75),MFX_L(76),MFX_L(77),MFX_L(78),MFX_L(79),MFX_L(80),MFX_L(81),MFX_L(82),MFX_L(83)},
+    [7] = {MFX_L(45),MFX_L(58),MFX_L(61),MFX_L(62),MFX_L(11)},
+    [8] = {MFX_L(33),MFX_L(43),MFX_L(44),MFX_L(45),MFX_L(46),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(61),MFX_L(62),MFX_L(11)},
+    [9] = {MFX_L(48),MFX_L(49),MFX_L(50),MFX_L(51),MFX_L(40),MFX_L(41),MFX_L(52),MFX_L(53),MFX_L(43),MFX_L(61),MFX_L(62),MFX_L(64),MFX_L(11)},
+    [10] = {MFX_L(54),MFX_L(55),MFX_L(56),MFX_L(57),MFX_L(11)},
     [11] = {MFX_L(59),MFX_L(43),MFX_L(40),MFX_L(41),MFX_L(46),MFX_L(36),MFX_L(60),MFX_L(58),MFX_L(61),MFX_L(62),MFX_L(11)},
     [12] = {MFX_L(59),MFX_L(43),MFX_L(40),MFX_L(41),MFX_L(46),MFX_L(36),MFX_L(60),MFX_L(63),MFX_L(58),MFX_L(61),MFX_L(62),MFX_L(11)},
     [13] = {MFX_L(59),MFX_L(43),MFX_L(40),MFX_L(41),MFX_L(36),MFX_L(58),MFX_L(64),MFX_L(61),MFX_L(62),MFX_L(11)},
@@ -949,7 +959,7 @@ static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
 /* Effects without a complete supported map remain blank. Step-sequence effects expose
    their 16 editable step slots here; sequence-wide controls beyond those slots are not
    represented by the current 16-parameter UI buffer. */
-static const uint8_t sonicell_mfx_param_count[66] = {[1] = 11u, [2] = 10u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 8u, [10] = 5u, [11] = 11u, [12] = 12u, [13] = 10u, [14] = 8u, [15] = 7u, [16] = 16u, [17] = 6u, [18] = 6u, [19] = 16u, [20] = 16u, [21] = 11u, [22] = 16u, [23] = 10u, [24] = 11u, [25] = 11u, [26] = 8u, [27] = 8u, [28] = 8u, [29] = 11u, [30] = 12u, [31] = 12u, [32] = 11u, [33] = 13u, [34] = 15u, [35] = 6u, [36] = 6u, [37] = 8u, [38] = 8u, [39] = 16u, [40] = 6u, [41] = 7u, [42] = 7u, [43] = 11u, [44] = 9u, [45] = 15u, [46] = 16u, [47] = 12u, [48] = 14u, [49] = 16u, [50] = 16u, [51] = 11u, [52] = 13u, [53] = 9u, [54] = 9u, [55] = 14u, [56] = 16u, [57] = 8u, [58] = 7u, [59] = 4u, [60] = 13u, [61] = 8u, [62] = 16u, [63] = 16u, [64] = 8u, [65] = 7u };
+static const uint8_t sonicell_mfx_param_count[66] = {[1] = 11u, [2] = 10u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 13u, [10] = 5u, [11] = 11u, [12] = 12u, [13] = 10u, [14] = 8u, [15] = 7u, [16] = 16u, [17] = 6u, [18] = 6u, [19] = 16u, [20] = 16u, [21] = 11u, [22] = 16u, [23] = 10u, [24] = 11u, [25] = 11u, [26] = 8u, [27] = 8u, [28] = 8u, [29] = 11u, [30] = 12u, [31] = 12u, [32] = 11u, [33] = 13u, [34] = 15u, [35] = 6u, [36] = 6u, [37] = 8u, [38] = 8u, [39] = 16u, [40] = 6u, [41] = 7u, [42] = 7u, [43] = 11u, [44] = 9u, [45] = 15u, [46] = 16u, [47] = 12u, [48] = 14u, [49] = 16u, [50] = 16u, [51] = 11u, [52] = 13u, [53] = 9u, [54] = 9u, [55] = 14u, [56] = 16u, [57] = 8u, [58] = 7u, [59] = 4u, [60] = 13u, [61] = 8u, [62] = 16u, [63] = 16u, [64] = 8u, [65] = 7u };
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     if (type >= 66u || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
@@ -1315,11 +1325,7 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
             return; /* Do not attach a response to an effect schema we have not identified. */
         if (sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) {
             bool in_range = true;
-            if (info.discrete_count) {
-                in_range = false;
-                for (unsigned i=0; i<info.discrete_count; ++i)
-                    if (value == info.discrete_values[i]) { in_range = true; break; }
-            } else if (value < info.minimum || value > info.maximum) in_range = false;
+            in_range = sonicell_mfx_param_value_valid(&info, value);
             if (!in_range) {
                 sonicell_effect_param_valid[section][parameter] = false;
                 sonicell_effect_param_requested[section][parameter] = false;

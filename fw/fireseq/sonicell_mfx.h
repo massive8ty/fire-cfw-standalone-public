@@ -43,26 +43,35 @@ bool sonicell_effect_param_response_parse(const uint8_t *message, size_t length,
 
 typedef enum {
     SONICELL_MFX_FMT_INTEGER = 0,
-    SONICELL_MFX_FMT_DECIMAL,
-    SONICELL_MFX_FMT_UNIT
+    SONICELL_MFX_FMT_DECIMAL
 } sonicell_mfx_format_t;
 
+typedef enum {
+    SONICELL_MFX_UNIT_NONE = 0,
+    SONICELL_MFX_UNIT_DB,
+    SONICELL_MFX_UNIT_HZ,
+    SONICELL_MFX_UNIT_MS,
+    SONICELL_MFX_UNIT_DEG,
+    SONICELL_MFX_UNIT_PERCENT,
+    SONICELL_MFX_UNIT_BALANCE,
+    SONICELL_MFX_UNIT_PAN
+} sonicell_mfx_unit_t;
+
 typedef struct {
-    int32_t minimum;
-    int32_t maximum;
-    int32_t step;
-    int32_t scale;
+    int16_t minimum;
+    int16_t maximum;
+    int16_t step;
+    uint16_t scale;
     uint8_t decimals;
-    sonicell_mfx_format_t format;
-    const char *unit;
-    const int16_t *discrete_values;
-    const char *const *discrete_labels;
-    uint8_t discrete_count;
+    uint8_t format;
+    uint8_t unit;
+    uint8_t discrete_id;
 } sonicell_mfx_param_info_t;
 
-/* Metadata uses Roland's displayed/native units. Values are in the SysEx
-   parameter domain; scale converts fixed-point values to displayed units. */
+/* Compact, shared Roland-native metadata. Numeric values are stored in the
+   documented unit (or fixed-point scale); discrete_id selects a shared list. */
 bool sonicell_mfx_param_info(unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
+bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info, int32_t raw);
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info, int32_t raw, char *out, size_t capacity);
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info, int32_t raw, int delta);
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info, int32_t raw);
