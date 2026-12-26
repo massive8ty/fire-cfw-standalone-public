@@ -912,13 +912,13 @@ static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
     [22] = {MFX_L(65),MFX_L(93),MFX_L(84),MFX_L(85),MFX_L(94),MFX_L(95),MFX_L(87),MFX_L(88),MFX_L(89),MFX_L(96),MFX_L(97),MFX_L(91),MFX_L(98),MFX_L(61),MFX_L(62),MFX_L(11)},
     [23] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
     [24] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
-    [25] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
+    [25] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(63),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
     [26] = {MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(101),MFX_L(102),MFX_L(103),MFX_L(67),MFX_L(11)},
     [27] = {MFX_L(99),MFX_L(104),MFX_L(105),MFX_L(106),MFX_L(107),MFX_L(108),MFX_L(67),MFX_L(11)},
     [28] = {MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
     [29] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(109),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
     [30] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(109),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
-    [31] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(109),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
+    [31] = {MFX_L(33),MFX_L(35),MFX_L(99),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(100),MFX_L(63),MFX_L(109),MFX_L(61),MFX_L(62),MFX_L(67),MFX_L(11)},
     [32] = {MFX_L(110),MFX_L(111),MFX_L(112),MFX_L(113),MFX_L(114),MFX_L(116),MFX_L(117),MFX_L(118),MFX_L(119),MFX_L(67),MFX_L(11)},
     [33] = {MFX_L(110),MFX_L(111),MFX_L(112),MFX_L(113),MFX_L(114),MFX_L(115),MFX_L(116),MFX_L(117),MFX_L(118),MFX_L(119),MFX_L(120),MFX_L(67),MFX_L(11)},
     [34] = {MFX_L(110),MFX_L(111),MFX_L(112),MFX_L(113),MFX_L(114),MFX_L(115),MFX_L(121),MFX_L(116),MFX_L(117),MFX_L(118),MFX_L(119),MFX_L(120),MFX_L(122),MFX_L(67),MFX_L(11)},
@@ -959,7 +959,7 @@ static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
 /* Effects without a complete supported map remain blank. Step-sequence effects expose
    their 16 editable step slots here; sequence-wide controls beyond those slots are not
    represented by the current 16-parameter UI buffer. */
-static const uint8_t sonicell_mfx_param_count[66] = {[1] = 11u, [2] = 10u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 13u, [10] = 5u, [11] = 11u, [12] = 12u, [13] = 10u, [14] = 8u, [15] = 7u, [16] = 16u, [17] = 6u, [18] = 6u, [19] = 16u, [20] = 16u, [21] = 11u, [22] = 16u, [23] = 10u, [24] = 11u, [25] = 11u, [26] = 8u, [27] = 8u, [28] = 8u, [29] = 11u, [30] = 12u, [31] = 12u, [32] = 11u, [33] = 13u, [34] = 15u, [35] = 6u, [36] = 6u, [37] = 8u, [38] = 8u, [39] = 16u, [40] = 6u, [41] = 7u, [42] = 7u, [43] = 11u, [44] = 9u, [45] = 15u, [46] = 16u, [47] = 12u, [48] = 14u, [49] = 16u, [50] = 16u, [51] = 11u, [52] = 13u, [53] = 9u, [54] = 9u, [55] = 14u, [56] = 16u, [57] = 8u, [58] = 7u, [59] = 4u, [60] = 13u, [61] = 8u, [62] = 16u, [63] = 16u, [64] = 8u, [65] = 7u };
+static const uint8_t sonicell_mfx_param_count[66] = {[1] = 11u, [2] = 10u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 13u, [10] = 5u, [11] = 11u, [12] = 12u, [13] = 10u, [14] = 8u, [15] = 7u, [16] = 16u, [17] = 6u, [18] = 6u, [19] = 16u, [20] = 16u, [21] = 11u, [22] = 16u, [23] = 10u, [24] = 11u, [25] = 12u, [26] = 8u, [27] = 8u, [28] = 8u, [29] = 11u, [30] = 12u, [31] = 13u, [32] = 11u, [33] = 13u, [34] = 15u, [35] = 6u, [36] = 6u, [37] = 8u, [38] = 8u, [39] = 16u, [40] = 6u, [41] = 7u, [42] = 7u, [43] = 11u, [44] = 9u, [45] = 15u, [46] = 16u, [47] = 12u, [48] = 14u, [49] = 16u, [50] = 16u, [51] = 11u, [52] = 13u, [53] = 9u, [54] = 9u, [55] = 14u, [56] = 16u, [57] = 8u, [58] = 7u, [59] = 4u, [60] = 13u, [61] = 8u, [62] = 16u, [63] = 16u, [64] = 8u, [65] = 7u };
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     if (type >= 66u || parameter >= SONICELL_EFFECT_PARAM_COUNT ||

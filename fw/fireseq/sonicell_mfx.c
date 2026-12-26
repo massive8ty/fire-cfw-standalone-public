@@ -165,7 +165,7 @@ enum {
     DISC_FILTER_SLOPE, DISC_ON_OFF, DISC_WAVE, DISC_LOW_BOOST_WIDTH,
     DISC_SIMPLE_FILTER, DISC_POLARITY, DISC_PHASER_MODE, DISC_INFINITE_MODE,
     DISC_VOWEL, DISC_SPEAKER, DISC_MIC, DISC_SLOW_FAST, DISC_INVERSE_SYNCHRO,
-    DISC_LEGATO_SLASH
+    DISC_LEGATO_SLASH, DISC_OUTPUT_MODE
 };
 static const int16_t d_eq_low_freq[]={200,400};
 static const char *const l_eq_low_freq[]={"200 Hz","400 Hz"};
@@ -203,6 +203,8 @@ static const int16_t d_inverse_synchro[]={0,1};
 static const char *const l_inverse_synchro[]={"INVERSE","SYNCHRO"};
 static const int16_t d_legato_slash[]={0,1};
 static const char *const l_legato_slash[]={"LEGATO","SLASH"};
+static const int16_t d_output_mode[]={0,1};
+static const char *const l_output_mode[]={"SPEAKER","PHONES"};
 
 static bool mfx_discrete_list(uint8_t id,const int16_t **values,const char *const **labels,uint8_t *count)
 {
@@ -227,6 +229,7 @@ static bool mfx_discrete_list(uint8_t id,const int16_t **values,const char *cons
     MFX_LIST(DISC_SLOW_FAST,d_slow_fast,l_slow_fast);
     MFX_LIST(DISC_INVERSE_SYNCHRO,d_inverse_synchro,l_inverse_synchro);
     MFX_LIST(DISC_LEGATO_SLASH,d_legato_slash,l_legato_slash);
+    MFX_LIST(DISC_OUTPUT_MODE,d_output_mode,l_output_mode);
     default:return false;
     }
 #undef MFX_LIST
@@ -276,7 +279,7 @@ static const sonicell_mfx_param_info_t mfx_auto_wah_info[11]={
 static const sonicell_mfx_param_info_t mfx_humanizer_info[13]={
  MFX_ENUM(DISC_ON_OFF),MI,MFX_ENUM(DISC_VOWEL),MFX_ENUM(DISC_VOWEL),RATE10,MI,
  MFX_ENUM(DISC_ON_OFF),MI,MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- DB15,DB15,MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),MI
+ DB15,DB15,MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),MI
 };
 static const sonicell_mfx_param_info_t mfx_speaker_info[5]={
  MFX_ENUM(DISC_SPEAKER),MFX_ENUM(DISC_MIC),MI,MI,MI
@@ -293,15 +296,15 @@ static const sonicell_mfx_param_info_t mfx_step_phaser_info[12]={
 };
 static const sonicell_mfx_param_info_t mfx_multi_phaser_info[10]={
  MFX_INFO(1,4,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),MI,RATE10,MI,MI,MI,
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),DB15,DB15,MI
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),DB15,DB15,MI
 };
 static const sonicell_mfx_param_info_t mfx_infinite_phaser_info[8]={
  MFX_ENUM(DISC_INFINITE_MODE),MFX_INFO(-100,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MI,MI,MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),DB15,DB15,MI
+ MI,MI,MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),DB15,DB15,MI
 };
 static const sonicell_mfx_param_info_t mfx_ring_mod_info[7]={
  MI,MI,MFX_ENUM(DISC_POLARITY),DB15,DB15,
- MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),MI
+ MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),MI
 };
 static const sonicell_mfx_param_info_t mfx_step_ring_mod_info[16]={
  MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI
@@ -313,22 +316,22 @@ static const sonicell_mfx_param_info_t mfx_auto_pan_info[6]={
  MFX_ENUM(DISC_WAVE),RATE10,MI,DB15,DB15,MI
 };
 static const sonicell_mfx_param_info_t mfx_step_pan_info[16]={
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
- MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE)
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN),
+ MFX_INFO(-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN)
 };
 static const sonicell_mfx_param_info_t mfx_slicer_info[16]={
  MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI,MI
@@ -344,13 +347,27 @@ static const sonicell_mfx_param_info_t mfx_vk_rotary_info[16]={
 static const sonicell_mfx_param_info_t mfx_chorus_info[10]={
  MFX_ENUM(DISC_SIMPLE_FILTER),MFX_INFO(200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
  MS100,RATE10,MI,MFX_INFO(0,180,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DEG),
- DB15,DB15,MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),MI
+ DB15,DB15,MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),MI
 };
 static const sonicell_mfx_param_info_t mfx_flanger_info[11]={
  MFX_ENUM(DISC_SIMPLE_FILTER),MFX_INFO(200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
  MS100,RATE10,MI,MFX_INFO(0,180,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DEG),
  MFX_INFO(-98,98,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),DB15,DB15,
- MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),MI
+ MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),MI
+};
+static const sonicell_mfx_param_info_t mfx_step_flanger_info[12]={
+ MFX_ENUM(DISC_SIMPLE_FILTER),MFX_INFO(200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
+ MS100,RATE10,MI,MFX_INFO(0,180,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DEG),
+ MFX_INFO(-98,98,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),
+ MFX_INFO(10,2000,1,100,2,SONICELL_MFX_FMT_DECIMAL,SONICELL_MFX_UNIT_HZ),
+ DB15,DB15,MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),MI
+};
+static const sonicell_mfx_param_info_t mfx_3d_step_flanger_info[13]={
+ MFX_ENUM(DISC_SIMPLE_FILTER),MFX_INFO(200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
+ MS100,RATE10,MI,MFX_INFO(0,180,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DEG),
+ MFX_INFO(-98,98,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),
+ MFX_INFO(10,2000,1,100,2,SONICELL_MFX_FMT_DECIMAL,SONICELL_MFX_UNIT_HZ),
+ MFX_ENUM(DISC_OUTPUT_MODE),DB15,DB15,MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),MI
 };
 #undef MFX_INFO
 #undef MFX_ENUM
@@ -376,7 +393,8 @@ bool sonicell_mfx_param_info(unsigned effect_type,unsigned parameter,sonicell_mf
     case 19:table=mfx_step_pan_info;count=16;break; case 20:table=mfx_slicer_info;count=16;break;
     case 21:table=mfx_rotary_info;count=11;break; case 22:table=mfx_vk_rotary_info;count=16;break;
     case 23:table=mfx_chorus_info;count=10;break; case 24:table=mfx_flanger_info;count=11;break;
-    case 25:table=mfx_flanger_info;count=11;break;
+    case 25:table=mfx_step_flanger_info;count=12;break;
+    case 31:table=mfx_3d_step_flanger_info;count=13;break;
     default:return false;
     }
     if(parameter>=count)return false;
@@ -414,7 +432,7 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
     const int16_t *values;const char *const *labels;uint8_t count;size_t used=0;
-    static const char *const units[]={"","dB","Hz","ms","deg","%"};
+    static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
     out[0]='\0';
     if(info->discrete_id){
@@ -430,7 +448,20 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
         if(info->decimals){used=mfx_append(out,capacity,used,".");int32_t divisor=info->scale/10;
             for(unsigned i=0;i<info->decimals;i++){int32_t digit=divisor>0?fraction/divisor:0;char d[2]={(char)('0'+(digit%10)),0};used=mfx_append(out,capacity,used,d);if(divisor>1)fraction%=divisor;divisor/=10;}}
     }else used=mfx_append_i32(out,capacity,used,raw);
-    if(info->unit&&info->unit<sizeof units/sizeof units[0]){used=mfx_append(out,capacity,used," ");(void)mfx_append(out,capacity,used,units[info->unit]);}
+    if(info->unit==SONICELL_MFX_UNIT_BALANCE) {
+        used=mfx_append(out,capacity,used,"D");
+        used=mfx_append_i32(out,capacity,used,100-raw);
+        used=mfx_append(out,capacity,used,":");
+        used=mfx_append_i32(out,capacity,used,raw);
+        (void)mfx_append(out,capacity,used,"W");
+    } else if(info->unit==SONICELL_MFX_UNIT_PAN) {
+        if(raw<0){used=mfx_append(out,capacity,used,"L");(void)mfx_append_i32(out,capacity,used,-raw);}
+        else if(raw>0){used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used,"R");}
+        else (void)mfx_append(out,capacity,used,"0");
+    } else if(info->unit&&info->unit<sizeof units/sizeof units[0]){
+        used=mfx_append(out,capacity,used," ");
+        (void)mfx_append(out,capacity,used,units[info->unit]);
+    }
     return true;
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
