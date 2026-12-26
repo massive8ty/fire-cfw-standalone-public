@@ -861,16 +861,18 @@ static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 /* Compact SonicCell MFX parameter-name lookup. IDs share short labels across effects;
    each effect stores only 16 one-byte dictionary indexes. Empty slots fall back to P1-P16. */
-static const char *const sonicell_mfx_param_labels[] = {
-    "", "LFREQ", "LGAIN", "M1FQ", "M1GN", "M1Q", "M2FQ", "M2GN", "M2Q",
-    "HFREQ", "HGAIN", "LEVEL", "BAND1", "BAND2", "BAND3", "BAND4",
-    "BAND5", "BAND6", "BAND7", "BAND8", "Q", "BSTLOW", "BSTMID",
-    "BSTHIGH", "AP LOW", "AP Lvl", "AP MID", "AP M Lv", "LB SW",
-    "LB LVL", "BOOSTF", "BOOSTG", "BSTWID", "FILTER", "SLOPE",
-    "CUTOFF", "RESO", "F GAIN", "MOD SW", "MOD WAVE", "RATE",
-    "DEPTH", "ATTACK", "MANUAL", "PEAK", "SENS", "POLAR", "PHASE",
-    "DRIVE", "VOWEL1", "VOWEL2", "IN SYNC", "IN THR", "SPKR", "MICSET",
-    "MIC LVL", "DIR LVL"
+/* Packed, deduplicated parameter-name pool. ID 0 is reserved for an unused slot. */
+static const char sonicell_mfx_param_pool[] =
+    "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW\0AP Lvl\0AP MID\0AP M Lv\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0";
+static const uint16_t sonicell_mfx_param_offsets[57] = {
+    0, 1, 7, 13, 18, 23, 27, 32,
+    37, 41, 47, 53, 59, 65, 71, 77,
+    83, 89, 95, 101, 107, 109, 116, 123,
+    131, 138, 145, 152, 160, 166, 173, 180,
+    187, 194, 201, 207, 214, 219, 226, 233,
+    242, 247, 253, 260, 267, 272, 277, 283,
+    289, 295, 302, 309, 317, 324, 329, 336,
+    344
 };
 #define MFX_L(x) ((uint8_t)(x))
 static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
@@ -886,6 +888,18 @@ static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
     [10] = {MFX_L(54),MFX_L(55),MFX_L(56),MFX_L(57),MFX_L(11)}
 };
 #undef MFX_L
+
+/* Number of real, currently catalogued labels for each effect. Uncatalogued
+ * effects remain zero until their manual-verified batch is added. */
+static const uint8_t sonicell_mfx_param_count[66] = { [1] = 11u, [2] = 9u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 8u, [10] = 5u };
+static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
+{
+    if (type >= 66u || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
+        parameter >= sonicell_mfx_param_count[type]) return "";
+    uint8_t id = sonicell_mfx_param_map[type][parameter];
+    if (!id || id >= sizeof sonicell_mfx_param_offsets / sizeof sonicell_mfx_param_offsets[0]) return "";
+    return sonicell_mfx_param_pool + sonicell_mfx_param_offsets[id];
+}
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     static char fallback[4];
@@ -2785,6 +2799,7 @@ static void __attribute__((noinline)) render(void)
             unsigned parameter = bank * 4u + k;
             int y = 17 + (int)k * 12, scaled = 0;
             const char *label = sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter);
+            if (!label[0]) continue; /* effects expose only their real, catalogued parameters */
             draw_text(0, y, label, 1);
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
