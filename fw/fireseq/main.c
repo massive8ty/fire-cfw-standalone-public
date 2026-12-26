@@ -859,6 +859,49 @@ static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+/* Compact SonicCell MFX parameter-name lookup. IDs share short labels across effects;
+   each effect stores only 16 one-byte dictionary indexes. Empty slots fall back to P1-P16. */
+static const char *const sonicell_mfx_param_labels[] = {
+    "", "LFREQ", "LGAIN", "M1FQ", "M1GN", "M1Q", "M2FQ", "M2GN", "M2Q",
+    "HFREQ", "HGAIN", "LEVEL", "BAND1", "BAND2", "BAND3", "BAND4",
+    "BAND5", "BAND6", "BAND7", "BAND8", "Q", "BSTLOW", "BSTMID",
+    "BSTHIGH", "AP LOW", "AP Lvl", "AP MID", "AP M Lv", "LB SW",
+    "LB LVL", "BOOSTF", "BOOSTG", "BSTWID", "FILTER", "SLOPE",
+    "CUTOFF", "RESO", "F GAIN", "MOD SW", "MOD WAVE", "RATE",
+    "DEPTH", "ATTACK", "MANUAL", "PEAK", "SENS", "POLAR", "PHASE",
+    "DRIVE", "VOWEL1", "VOWEL2", "IN SYNC", "IN THR", "SPKR", "MICSET",
+    "MIC LVL", "DIR LVL"
+};
+#define MFX_L(x) ((uint8_t)(x))
+static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
+    [1] = {MFX_L(1),MFX_L(2),MFX_L(3),MFX_L(4),MFX_L(5),MFX_L(6),MFX_L(7),MFX_L(8),MFX_L(9),MFX_L(10),MFX_L(11)},
+    [2] = {MFX_L(13),MFX_L(14),MFX_L(15),MFX_L(16),MFX_L(17),MFX_L(18),MFX_L(19),MFX_L(20),MFX_L(11)},
+    [3] = {MFX_L(21),MFX_L(22),MFX_L(23),MFX_L(24),MFX_L(25),MFX_L(26),MFX_L(27),MFX_L(28),MFX_L(29),MFX_L(11)},
+    [4] = {MFX_L(30),MFX_L(31),MFX_L(32),MFX_L(2),MFX_L(10),MFX_L(11)},
+    [5] = {MFX_L(33),MFX_L(34),MFX_L(35),MFX_L(36),MFX_L(37),MFX_L(38),MFX_L(39),MFX_L(40),MFX_L(41),MFX_L(42),MFX_L(11)},
+    [6] = {MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0)},
+    [7] = {MFX_L(45),MFX_L(46),MFX_L(2),MFX_L(10),MFX_L(11)},
+    [8] = {MFX_L(33),MFX_L(43),MFX_L(44),MFX_L(45),MFX_L(46),MFX_L(47),MFX_L(40),MFX_L(41),MFX_L(2),MFX_L(10),MFX_L(11)},
+    [9] = {MFX_L(48),MFX_L(49),MFX_L(50),MFX_L(51),MFX_L(40),MFX_L(41),MFX_L(52),MFX_L(53)},
+    [10] = {MFX_L(54),MFX_L(55),MFX_L(56),MFX_L(57),MFX_L(11)}
+};
+#undef MFX_L
+static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
+{
+    static char fallback[4];
+    if (type < 66u && parameter < SONICELL_EFFECT_PARAM_COUNT) {
+        uint8_t id = sonicell_mfx_param_map[type][parameter];
+        if (id && id < sizeof sonicell_mfx_param_labels / sizeof sonicell_mfx_param_labels[0])
+            return sonicell_mfx_param_labels[id];
+    }
+    fallback[0] = 'P';
+    fallback[1] = (char)('1' + parameter / 10u);
+    fallback[2] = (char)('0' + (parameter + 1u) % 10u);
+    if (parameter < 9u) { fallback[1] = (char)('1' + parameter); fallback[2] = 0; }
+    fallback[3] = 0;
+    return fallback;
+}
+
 static const char *const sonicell_mfx_names[66] = {
     "THRU", /* 00 */
     "EQUALIZER", /* 01 */
@@ -2741,10 +2784,8 @@ static void __attribute__((noinline)) render(void)
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
             int y = 17 + (int)k * 12, scaled = 0;
-            char label[4] = {'P', 0, 0, 0};
-            if (parameter < 9u) label[1] = (char)('1' + parameter);
-            else { label[1] = (char)('1' + parameter / 10u); label[2] = (char)('0' + (parameter + 1u) % 10u); }
-            draw_text(1, y, label, 1);
+            const char *label = sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter);
+            draw_text(0, y, label, 1);
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
                 scaled = ((raw - SONICELL_EFFECT_PARAM_MIN) * 100 + 20000) / 40000;
@@ -2752,10 +2793,10 @@ static void __attribute__((noinline)) render(void)
                 if (scaled > 100) scaled = 100;
                 value[0] = 0; cat_int(value, scaled);
             } else strcpy(value, "--");
-            draw_rect(18, y, 99, y + 7);
+            draw_rect(38, y, 105, y + 7);
             if (sonicell_effect_param_valid[section][parameter] && scaled > 0)
-                draw_fill(19, y + 1, 19 + (scaled * 79) / 100, y + 6, 1);
-            draw_text(104, y, value, 1);
+                draw_fill(39, y + 1, 39 + (scaled * 65) / 100, y + 6, 1);
+            draw_text(110, y, value, 1);
         }
         return;
     }
