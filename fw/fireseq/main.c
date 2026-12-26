@@ -855,7 +855,7 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE };
+enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;                 /* MUTE: KNOB MODE button toggles the four-CC value display */
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
@@ -1922,6 +1922,29 @@ static void paint_picker(void)
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
 }
 
+/* DRUM routing matrix: columns are Parts 1-16; rows are L/R, MFX1, MFX2, MFX3. */
+static void paint_drum(void)
+{
+    static const uint8_t route_rgb[SONICELL_ROUTE_COUNT][3] = {
+        {6, 6, 6}, {7, 1, 0}, {0, 6, 1}, {0, 2, 7}
+    };
+    for (int part = 0; part < SONICELL_PART_COUNT; ++part) {
+        int selected = sonicell_part_route_get(G.sonicell_part_route, (unsigned)part);
+        for (int route = 0; route < SONICELL_ROUTE_COUNT; ++route) {
+            int k = route == selected ? 7 : 1;
+            const uint8_t *rgb = route_rgb[route];
+            led_set(led_pad(route, part, 0), (rgb[0] * k + 6) / 7);
+            led_set(led_pad(route, part, 1), (rgb[1] * k + 6) / 7);
+            led_set(led_pad(route, part, 2), (rgb[2] * k + 6) / 7);
+        }
+    }
+    for (int r = 0; r < VIEW_ROWS; ++r) {
+        led_set(LED_ROW_G[r], 0);
+        led_set(LED_ROWSIDE_R[r], 0);
+        led_set(LED_ROWSIDE_G[r], 0);
+    }
+}
+
 static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
@@ -1929,6 +1952,7 @@ static void __attribute__((noinline)) paint(void)
      else if (fader_mode()) paint_faders();
     else if (mode == MODE_UNI) paint_uni();
     else if (mode == MODE_MUTE) paint_mute();
+    else if (mode == MODE_DRUM) paint_drum();
     else if (song_edit) paint_song_editor();
     else if (trkvol) paint_trkvol();
     else {
@@ -2018,7 +2042,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0)   /* v0.45: accent mode = a fast blink, in every mode */
                           : mode == MODE_STEP ? (trkvol && ((ms_ticks / 300) & 1) ? 2 : 7) : 1);   /* blinks while the track faders are up */
         led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
-        led_set(LED_DRUM_Y, 1);
+        led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
         led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);
         if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
@@ -2027,6 +2051,8 @@ static void __attribute__((noinline)) paint(void)
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
+        } else if (mode == MODE_DRUM) {
+            led_set(LED_GRID_L, 0); led_set(LED_GRID_R, 0);
         } else if (mode == MODE_MUTE) {
             int last_bar = pat_bars(CURPAT) - 1;
             if (last_bar < 0) last_bar = 0;
@@ -3814,6 +3840,21 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 continue;
             }
         }
+        if (pad >= 0 && mode == MODE_DRUM) {
+            if (down) {
+                unsigned part = (unsigned)(pad % 16);
+                sonicell_route_t route = (sonicell_route_t)(pad / 16);
+                if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
+                    edited_global();
+                    char *o = cat(status_line, "Part "); o = cat_int(o, (int)part + 1);
+                    o = cat(o, " -> ");
+                    static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};
+                    cat(o, names[route]);
+                    dirty = true;
+                }
+            }
+            continue;
+        }
         if (pad >= 0 && mode == MODE_MUTE) {
             int r = pad / 16, c = pad % 16, display = mute56_track_pad(r, c), p = mute56_pattern_slot(r, c);
             if (p >= 0) p += mute_pat_page * 8;
@@ -4171,6 +4212,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_DRUM:
             if (fire_held(IN_SHIFT)) tap_tempo();
+            else set_mode(mode == MODE_DRUM ? MODE_STEP : MODE_DRUM);
             break;
         case IN_REC:
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
