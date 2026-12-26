@@ -6,8 +6,6 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 MAIN = (HERE / "main.c").read_text(encoding="utf-8")
-STEPS_H = (HERE / "steps.h").read_text(encoding="utf-8")
-STEPS_C = (HERE / "steps.c").read_text(encoding="utf-8")
 MAKEFILE = (HERE / "Makefile").read_text(encoding="utf-8")
 WORKFLOW = (HERE.parent.parent / ".github" / "workflows" / "build-fireseq.yml").read_text(encoding="utf-8")
 RUNNER = (HERE / "run_tests.sh").read_text(encoding="utf-8")
@@ -74,15 +72,13 @@ check("for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u))" in MAIN
       and "mute56_trigger_mask(rt, current, stack)" in MAIN,
       "MUTE stack and trigger masks cover the complete 56-track range")
 
-# Cross-type copy, cross-pattern gesture and undo.
+# Cross-type copy and cross-pattern gesture.
 check("steps_copy_track_between(srcp, src, dstp, dst)" in MAIN and "rt_track_is_melodic(src)" in MAIN,
       "track copy uses the atomic cross-pattern sparse copy helper")
 check("drum_note = rt_note(src);" in MAIN and "v.note = drum_note;" in MAIN,
       "T-to-M copy expands the source drum assignment onto each active melodic step")
 check("if (steps_read(srcp, src, s, &v) && v.note)" in MAIN and "rt_set_track_note(dst, first_note);" in MAIN,
       "M-to-T copy chooses the first nonzero melodic note as the destination drum assignment")
-check("undo_track_note_before_copy(dst);" in MAIN and "rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);" in MAIN,
-      "M-to-T copy undo and redo restore the destination drum-note assignment")
 check("mute_copy_track_src_pat = CURPAT;" in MAIN and "mute_copy_track_dst_pat = p;" in MAIN
       and "int src = mute_copy_track_src, srcp = mute_copy_track_src_pat, dstp = mute_copy_track_dst_pat;" in MAIN
       and "if (copy_track_runtime(srcp, src, dstp, t))" in MAIN
@@ -98,6 +94,13 @@ check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MA
       "obsolete roller state and controls are absent")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
+
+# Undo/Redo has been intentionally removed; normal copy and snapshot features remain.
+check(not re.search(r"\\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_push|steps_undo|steps_redo)\\b", MAIN)
+      and "SHIFT + STOP" not in MAIN and "SHIFT + REC" not in MAIN,
+      "Undo/Redo implementation and its hardware shortcuts are absent")
+check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snapshot_recall(void)" in MAIN,
+      "removing Undo/Redo preserves normal MUTE snapshot save and recall")
 
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
@@ -192,28 +195,6 @@ check("st >= len ? 255 : steps_read(CURPAT, t, st, &sv)" in MAIN,
       "STEP LCD distinguishes empty in-range steps from positions beyond track length")
 check("if (is_head && !step_view_muted(t)) R = Gn = B = 7;" in MAIN,
       "muted STEP lanes keep their playback-position LED dim grey")
-check("case IN_STOP:\n            if (fire_held(IN_SHIFT)) { undo_do(false); break; }" in MAIN
-      and "case IN_REC:\n            if (fire_held(IN_SHIFT)) { undo_do(true); break; }" in MAIN
-      and "if (fire_held(IN_SHIFT)) { undo_do" in MAIN,
-      "ALT+STOP performs undo and ALT+REC performs redo without SHIFT+REC")
-check("static void undo_do(bool redo)" in MAIN and "if (redo != undo_redo)" in MAIN,
-       "undo and redo are explicit directional operations")
-check("UNDO_EVENT_STEP = 1, UNDO_EVENT_CC = 2" in MAIN
-      and "steps_undo_event_push(void)" in MAIN and "undo_event_push(UNDO_EVENT_CC);" in MAIN,
-      "STEP edits and live MUTE CC changes share the two-action undo order")
-check("cc_undo_apply(bool redo)" in MAIN and "fad_val_set(u->slot, midi_value);" in MAIN
-      and "midi_send3((uint8_t)(0xB0 | u->channel), u->cc, midi_value);" in MAIN
-      and "u->slot >= 0 ? (redo ? u->new_fader : u->old_fader) : knob_value" in MAIN,
-      "live CC undo/redo restores both MIDI output and saved fader/knob value")
-check("cc_undo_push(kc, b, k, ch, f, undo_slot" in MAIN
-      and "bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE" in MAIN,
-      "live MUTE track CC knob edits enter the shared undo history")
-check("int steps_undo(void);" in STEPS_H and "int steps_redo(void);" in STEPS_H
-      and "step_undo_t step_undo[2]" in STEPS_C and "step_undo_push(p, t, s, &before, &after);" in STEPS_C,
-      "two-action step journal captures before/after values for note deletion and CC lock edits")
-check("int step_pattern = redo ? steps_redo() : steps_undo();" in MAIN
-      and 'status_brief(redo ? "redo step" : "undo step");' in MAIN,
-      "ALT+STOP and ALT+REC dispatch to the two-action step history")
 
 check("cc_restore_pending[rt] = true;" in MAIN
       and "cc_send_at[rt] = now + dly;" in MAIN
