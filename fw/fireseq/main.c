@@ -858,7 +858,8 @@ static uint32_t menu_toast_ms;
 enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;
-static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;                 /* MUTE: KNOB MODE button toggles the four-CC value display */
+static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
+static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
@@ -2818,8 +2819,18 @@ static void __attribute__((noinline)) render(void)
         draw_hline(0, 127, 35);
         draw_text(0, 40, "Parts 1-16: L/R or MFX", 1);
         static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1 selected", "MFX2 selected", "MFX3 selected", "Chorus selected"};
-        draw_text(0, 50, section_names[sonicell_section_get(sonicell_selected_section)], 1);
-        draw_text(0, 60, "Side 1-3=MFX, 4=Chorus", 1);
+        unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+        char type_line[24] = {0};
+        draw_text(0, 50, section_names[section], 1);
+        if (section == SONICELL_SECTION_CHORUS) {
+            static const char *const chorus_names[4] = {"OFF", "CHORUS", "DELAY", "GM2 CHORUS"};
+            strcpy(type_line, "Type: ");
+            cat(type_line, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
+        } else {
+            char *p = cat(type_line, "MFX type ");
+            cat_int(p, sonicell_effect_type_get(sonicell_effect_types, section));
+        }
+        draw_text(0, 60, type_line, 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -4331,6 +4342,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     if (d) {
         if (patch_view) patch_scroll(d);
         else if (menu_on) menu_turn(d);             /* the menu: SELECT scrolls / changes the value */
+        else if (mode == MODE_DRUM) {
+            uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+            unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+            size_t n = sonicell_effect_type_turn(sonicell_effect_types, section, d, sysex, sizeof sysex, 0x10u);
+            if (n) midi_sendn(sysex, (int)n);
+            char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
+            cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
+        }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;

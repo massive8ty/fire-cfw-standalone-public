@@ -14,6 +14,41 @@ sonicell_section_t sonicell_section_get(uint8_t selected)
 }
 
 
+
+uint8_t sonicell_effect_type_get(const uint8_t types[SONICELL_SECTION_COUNT], unsigned section)
+{
+    if (!types || section >= SONICELL_SECTION_COUNT) return 0u;
+    if (types[section] > (section == SONICELL_SECTION_CHORUS ? SONICELL_CHORUS_TYPE_MAX : SONICELL_MFX_TYPE_MAX)) return 0u;
+    return types[section];
+}
+
+size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, uint8_t type)
+{
+    static const uint8_t addresses[SONICELL_SECTION_COUNT][4] = {
+        {0x10, 0x00, 0x02, 0x00}, {0x10, 0x00, 0x08, 0x00},
+        {0x10, 0x00, 0x0a, 0x00}, {0x10, 0x00, 0x04, 0x00}
+    };
+    uint8_t max_type;
+    if (section >= SONICELL_SECTION_COUNT) return 0u;
+    max_type = section == SONICELL_SECTION_CHORUS ? SONICELL_CHORUS_TYPE_MAX : SONICELL_MFX_TYPE_MAX;
+    if (type > max_type) return 0u;
+    return sonicell_dt1_build(out, capacity, device_id, addresses[section], &type, 1u);
+}
+
+size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned section, int delta,
+                                 uint8_t *out, size_t capacity, uint8_t device_id)
+{
+    int max_type, next;
+    size_t n;
+    if (!types || section >= SONICELL_SECTION_COUNT) return 0u;
+    max_type = section == SONICELL_SECTION_CHORUS ? (int)SONICELL_CHORUS_TYPE_MAX : (int)SONICELL_MFX_TYPE_MAX;
+    if (types[section] > (uint8_t)max_type) types[section] = 0u;
+    next = ((int)types[section] + (delta % (max_type + 1)) + (max_type + 1)) % (max_type + 1);
+    n = sonicell_effect_type_build(out, capacity, device_id, section, (uint8_t)next);
+    if (n) types[section] = (uint8_t)next;
+    return n;
+}
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id)
 {
     static const uint8_t addresses[4][4] = {

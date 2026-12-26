@@ -6,6 +6,9 @@
 #include <stdint.h>
 
 /* Four DT1 messages that assign all SonicCell Performance effects to PFM (source 0). */
+#define SONICELL_EFFECT_TYPE_MESSAGE_MAX 14u
+#define SONICELL_MFX_TYPE_MAX 78u
+#define SONICELL_CHORUS_TYPE_MAX 3u
 #define SONICELL_SOURCE_MESSAGES_MAX 56u
 
 typedef enum {
@@ -19,6 +22,10 @@ typedef enum {
 /* Side buttons 1-3 select MFX1-3; side button 4 selects Performance Chorus. */
 bool sonicell_section_select(uint8_t *selected, unsigned side_button);
 sonicell_section_t sonicell_section_get(uint8_t selected);
+
+uint8_t sonicell_effect_type_get(const uint8_t types[SONICELL_SECTION_COUNT], unsigned section);
+size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, uint8_t type);
+size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned section, int delta, uint8_t *out, size_t capacity, uint8_t device_id);
 
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id);
 
