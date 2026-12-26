@@ -31,6 +31,8 @@ sonicell_section_t sonicell_section_get(uint8_t selected);
 
 uint8_t sonicell_effect_type_get(const uint8_t types[SONICELL_SECTION_COUNT], unsigned section);
 size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, uint8_t type);
+size_t sonicell_effect_type_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section);
+bool sonicell_effect_type_response_parse(const uint8_t *message, size_t length, unsigned *section, uint8_t *type);
 size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned section, int delta, uint8_t *out, size_t capacity, uint8_t device_id);
 
 bool sonicell_effect_param_address(unsigned section, unsigned parameter, uint8_t address[4]);

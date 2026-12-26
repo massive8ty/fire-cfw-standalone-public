@@ -860,9 +860,12 @@ static int mode = MODE_STEP;
 static bool mute_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
+static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
+static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
 static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
@@ -1096,6 +1099,56 @@ static struct {                                     /* a host page write (10 / 1
 static char *cat(char *o, const char *str);
 static bool compact_all(void);
 static void midi_sendn(const uint8_t *m, int n) { if (n && tud_midi_mounted()) tud_midi_stream_write(0, m, (uint32_t)n); }
+
+static void sonicell_effect_type_request(unsigned section)
+{
+    if(section>=SONICELL_SECTION_COUNT || sonicell_effect_type_valid[section] ||
+       sonicell_effect_type_requested[section] || !tud_midi_mounted())return;
+    uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    size_t n=sonicell_effect_type_request_build(request,sizeof request,0x10u,section);
+    if(n){midi_sendn(request,(int)n);sonicell_effect_type_requested[section]=true;}
+}
+static void sonicell_effect_param_request_bank(unsigned section)
+{
+    if(section>=SONICELL_SECTION_COUNT || !tud_midi_mounted())return;
+    if(!sonicell_effect_type_valid[section]){sonicell_effect_type_request(section);return;}
+    unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
+    for(unsigned k=0;k<4u;k++){
+        unsigned parameter=bank*4u+k;
+        if(sonicell_effect_param_valid[section][parameter] || sonicell_effect_param_requested[section][parameter])continue;
+        uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        size_t n=sonicell_effect_param_request_build(request,sizeof request,0x10u,section,parameter);
+        if(n){midi_sendn(request,(int)n);sonicell_effect_param_requested[section][parameter]=true;}
+    }
+}
+static void sonicell_effect_param_invalidate(unsigned section)
+{
+    if(section>=SONICELL_SECTION_COUNT)return;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+        sonicell_effect_param_valid[section][p]=false;
+        sonicell_effect_param_requested[section][p]=false;
+    }
+}
+static bool sonicell_effect_type_receive(const uint8_t *message,unsigned length)
+{
+    unsigned section; uint8_t type;
+    if(!sonicell_effect_type_response_parse(message,length,&section,&type))return false;
+    sonicell_effect_types[section]=type;
+    sonicell_effect_type_valid[section]=true;
+    sonicell_effect_type_requested[section]=false;
+    sonicell_effect_param_request_bank(section);
+    return true;
+}
+static void sonicell_effect_param_receive(const uint8_t *message,unsigned length)
+{
+    unsigned section,parameter; int32_t value;
+    if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
+        sonicell_effect_params[section][parameter]=(int16_t)value;
+        sonicell_effect_param_valid[section][parameter]=true;
+        sonicell_effect_param_requested[section][parameter]=false;
+    }
+}
+
 
 static void sonicell_effect_param_request_bank(unsigned section)
 {
@@ -2852,10 +2905,14 @@ static void __attribute__((noinline)) render(void)
         draw_text(0,0,"SONICELL EFFECT CTRL",1);
         char *heading;
         if(section==SONICELL_SECTION_CHORUS){
-            heading=cat(line,"CHORUS "); cat(heading,chorus_names[sonicell_effect_type_get(sonicell_effect_types,section)]);
+            heading=cat(line,"CHORUS ");
+            if(sonicell_effect_type_valid[section])cat(heading,chorus_names[sonicell_effect_type_get(sonicell_effect_types,section)]);
+            else cat(heading,"READ...");
         } else {
             heading=cat(line,section==0?"MFX1 ":section==1?"MFX2 ":"MFX3 ");
-            heading=cat(heading,"TYPE "); cat_int(heading,sonicell_effect_type_get(sonicell_effect_types,section));
+            heading=cat(heading,"TYPE ");
+            if(sonicell_effect_type_valid[section])cat_int(heading,sonicell_effect_type_get(sonicell_effect_types,section));
+            else cat(heading,"READ...");
         }
         draw_text(0,10,line,1);
         for(unsigned k=0;k<4u;k++){
@@ -4388,14 +4445,22 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         else if (mode == MODE_DRUM) {
             uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
             unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-            size_t n = sonicell_effect_type_turn(sonicell_effect_types, section, d, sysex, sizeof sysex, 0x10u);
+            size_t n = 0u;
+            if(!sonicell_effect_type_valid[section]) {
+                sonicell_effect_type_request(section);
+                cat(status_line,"Waiting for SonicCell effect type readback");
+            } else {
+                n = sonicell_effect_type_turn(sonicell_effect_types, section, d, sysex, sizeof sysex, 0x10u);
+            }
             if (n) {
                 midi_sendn(sysex, (int)n);
                 sonicell_effect_param_invalidate(section);
                 sonicell_effect_param_request_bank(section);
             }
-            char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
-            cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
+            if(sonicell_effect_type_valid[section]) {
+                char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
+                cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
+            }
         }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
@@ -4440,7 +4505,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
             unsigned parameter=(unsigned)sonicell_effect_param_banks[section]*4u+(unsigned)k;
-            if(parameter>=SONICELL_EFFECT_PARAM_COUNT || !sonicell_effect_param_valid[section][parameter]) {
+            if(!sonicell_effect_type_valid[section] || parameter>=SONICELL_EFFECT_PARAM_COUNT || !sonicell_effect_param_valid[section][parameter]) {
                 sonicell_effect_param_request_bank(section);
                 cat(status_line,"Waiting for SonicCell parameter readback");
                 continue;
@@ -4921,8 +4986,9 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
             static const uint8_t DFU[] = {0xF0, 0x47, 0x7F, 0x43, 0x72, 0x00, 0x00, 0xF7};
             const uint8_t *hp; unsigned hn;
             if (sx_len == sizeof DFU && !memcmp(sx, DFU, sizeof DFU)) dfu_requested = true;
-            else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u)
-                sonicell_effect_param_receive(sx, sx_len);
+            else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u) {
+                if(!sonicell_effect_type_receive(sx,sx_len))sonicell_effect_param_receive(sx,sx_len);
+            }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
                 host_cmd(hp, hn);                   /* F0 7D 'O' 'R' 'C' <cmd + data> F7 (a message longer than the buffer is dropped) */
             sx_on = false;
@@ -5268,7 +5334,11 @@ int main(void)
             }
         } else {
             sonicell_sources_sent = false;
-            for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) sonicell_effect_param_invalidate(section);
+            for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
+                sonicell_effect_type_valid[section]=false;
+                sonicell_effect_type_requested[section]=false;
+                sonicell_effect_param_invalidate(section);
+            }
         }
 
         if (ext_clock && ms_ticks - ext_last_ms > 500) { ext_clock = false; if (ext_playing) stop(false); dirty = true; }

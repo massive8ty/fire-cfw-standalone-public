@@ -36,6 +36,40 @@ size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_
     return sonicell_dt1_build(out, capacity, device_id, addresses[section], &type, 1u);
 }
 
+
+size_t sonicell_effect_type_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section)
+{
+    static const uint8_t addresses[SONICELL_SECTION_COUNT][4] = {
+        {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
+        {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
+    };
+    uint8_t size[4]={0,0,0,1}; unsigned sum=0;
+    if(!out || capacity<SONICELL_EFFECT_PARAM_REQUEST_MAX || device_id>0x7f || section>=SONICELL_SECTION_COUNT)return 0u;
+    out[0]=0xf0;out[1]=0x41;out[2]=device_id;out[3]=0;out[4]=0;out[5]=0x25;out[6]=0x11;
+    for(unsigned i=0;i<4u;i++){out[7+i]=addresses[section][i];sum+=addresses[section][i];}
+    for(unsigned i=0;i<4u;i++){out[11+i]=size[i];sum+=size[i];}
+    out[15]=(uint8_t)((128u-(sum&0x7f))&0x7f);out[16]=0xf7;
+    return SONICELL_EFFECT_PARAM_REQUEST_MAX;
+}
+
+bool sonicell_effect_type_response_parse(const uint8_t *message,size_t length,unsigned *section,uint8_t *type)
+{
+    static const uint8_t addresses[SONICELL_SECTION_COUNT][4] = {
+        {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
+        {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
+    };
+    if(!message || !section || !type || length!=14u || message[0]!=0xf0 ||
+       message[1]!=0x41 || message[5]!=0x25 || message[6]!=0x12 || message[13]!=0xf7)return false;
+    for(unsigned s=0;s<SONICELL_SECTION_COUNT;s++){
+        unsigned sum=message[7]+message[8]+message[9]+message[10]+message[11];
+        uint8_t max=s==SONICELL_SECTION_CHORUS?SONICELL_CHORUS_TYPE_MAX:SONICELL_MFX_TYPE_MAX;
+        if(memcmp(message+7,addresses[s],4u)!=0)continue;
+        if(message[11]>max || message[12]!=(uint8_t)((128u-(sum&0x7f))&0x7f))return false;
+        *section=s;*type=message[11];return true;
+    }
+    return false;
+}
+
 size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned section, int delta,
                                  uint8_t *out, size_t capacity, uint8_t device_id)
 {

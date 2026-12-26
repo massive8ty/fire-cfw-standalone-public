@@ -94,6 +94,23 @@ int main(void)
         assert(!sonicell_effect_param_response_parse(msg,17u,NULL,NULL,NULL));
     }
 
+
+    {
+        static const uint8_t addresses[4][4]={{0x10,0,0x02,0},{0x10,0,0x08,0},{0x10,0,0x0a,0},{0x10,0,0x04,0}};
+        uint8_t rq[SONICELL_EFFECT_PARAM_REQUEST_MAX],msg[14],type=0xff; unsigned section=99;
+        for(unsigned s=0;s<4;s++){
+            assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,s)==17u);
+            assert(rq[6]==0x11 && memcmp(rq+7,addresses[s],4u)==0);
+            assert(rq[11]==0 && rq[12]==0 && rq[13]==0 && rq[14]==1 && rq[16]==0xf7);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,s,s==SONICELL_SECTION_CHORUS?3u:78u)==14u);
+            assert(sonicell_effect_type_response_parse(msg,sizeof msg,&section,&type));
+            assert(section==s && type==(s==SONICELL_SECTION_CHORUS?3u:78u));
+        }
+        assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,4)==0u);
+        assert(sonicell_effect_type_request_build(rq,sizeof rq-1u,0x10,0)==0u);
+        assert(!sonicell_effect_type_response_parse(msg,sizeof msg,NULL,&type));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
