@@ -1,6 +1,19 @@
 #include "sonicell_mfx.h"
 #include "roland_sysex.h"
 
+bool sonicell_section_select(uint8_t *selected, unsigned side_button)
+{
+    if (!selected || side_button >= SONICELL_SECTION_COUNT) return false;
+    *selected = (uint8_t)side_button;
+    return true;
+}
+
+sonicell_section_t sonicell_section_get(uint8_t selected)
+{
+    return selected < SONICELL_SECTION_COUNT ? (sonicell_section_t)selected : SONICELL_SECTION_MFX1;
+}
+
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id)
 {
     static const uint8_t addresses[4][4] = {

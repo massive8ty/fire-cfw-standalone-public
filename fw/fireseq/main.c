@@ -857,7 +857,8 @@ static uint32_t menu_toast_ms;
 /* live play */
 enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
-static bool mute_cc_view;                 /* MUTE: KNOB MODE button toggles the four-CC value display */
+static bool mute_cc_view;
+static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;                 /* MUTE: KNOB MODE button toggles the four-CC value display */
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
@@ -1942,7 +1943,7 @@ static void paint_drum(void)
     for (int r = 0; r < VIEW_ROWS; ++r) {
         led_set(LED_ROW_G[r], 0);
         led_set(LED_ROWSIDE_R[r], 0);
-        led_set(LED_ROWSIDE_G[r], 0);
+        led_set(LED_ROWSIDE_G[r], sonicell_section_get(sonicell_selected_section) == (sonicell_section_t)r ? 7 : 0);
     }
 }
 
@@ -2815,8 +2816,10 @@ static void __attribute__((noinline)) render(void)
     } else if (mode == MODE_DRUM) {
         draw_text(0, 25, "SONICELL PART ROUTING", 1);
         draw_hline(0, 127, 35);
-        draw_text(0, 40, "Columns: Parts 1-16", 1);
-        draw_text(0, 50, "Rows: L/R  MFX1 2 3", 1);
+        draw_text(0, 40, "Parts 1-16: L/R or MFX", 1);
+        static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1 selected", "MFX2 selected", "MFX3 selected", "Chorus selected"};
+        draw_text(0, 50, section_names[sonicell_section_get(sonicell_selected_section)], 1);
+        draw_text(0, 60, "Side 1-3=MFX, 4=Chorus", 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -4103,6 +4106,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         int row = -1;
         for (int r = 0; r < VIEW_ROWS; r++) if (idx == IN_ROWBTN[r]) row = r;
+        if (row >= 0 && mode == MODE_DRUM) {
+            if (down && sonicell_section_select(&sonicell_selected_section, (unsigned)row)) {
+                static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1", "MFX2", "MFX3", "Chorus"};
+                char *o = cat(status_line, "Focus: "); cat(o, section_names[sonicell_selected_section]);
+                dirty = true;
+            }
+            continue;
+        }
         if (row >= 0 && !down && ubr[row].on) uni_btn_off(row);   /* v0.49: a held UNIVERSAL button ends wherever its release lands */
         if (row >= 0 && mode == MODE_UNI) { uni_button(row, down); continue; }   /* v0.49 (a tester's ask): mappable, like pads */
         if (row >= 0 && mode == MODE_FADER) {       /* hold = set it up (knobs), tap = add (empty row), SHIFT + tap = remove */

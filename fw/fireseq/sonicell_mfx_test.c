@@ -27,6 +27,18 @@ int main(void)
     }
     assert(sonicell_mfx_sources_build(out, sizeof out - 1u, 0x10) == 0u);
     assert(sonicell_mfx_sources_build(out, sizeof out, 0x80) == 0u);
-    puts("SonicCell Performance source tests: OK");
+    {
+        uint8_t selected = SONICELL_SECTION_MFX1;
+        assert(sonicell_section_get(selected) == SONICELL_SECTION_MFX1);
+        for (unsigned button = 0; button < SONICELL_SECTION_COUNT; ++button) {
+            assert(sonicell_section_select(&selected, button));
+            assert(sonicell_section_get(selected) == (sonicell_section_t)button);
+        }
+        assert(!sonicell_section_select(&selected, 4));
+        assert(selected == SONICELL_SECTION_CHORUS);
+        assert(!sonicell_section_select(NULL, 0));
+        assert(sonicell_section_get(0xff) == SONICELL_SECTION_MFX1);
+    }
+    puts("SonicCell Performance source + section selection tests: OK");
     return 0;
 }
