@@ -288,7 +288,7 @@ static size_t mfx_append(char *out, size_t capacity, size_t used, const char *te
 {
     if (!out || !capacity || !text || used >= capacity) return used;
     while (*text && used + 1u < capacity) out[used++] = *text++;
-    out[used] = '\\0';
+    out[used] = '\0';
     return used;
 }
 
@@ -299,7 +299,7 @@ static size_t mfx_append_i32(char *out, size_t capacity, size_t used, int32_t va
     else magnitude=(uint32_t)value;
     do { digits[n++]=(char)('0'+magnitude%10u); magnitude/=10u; } while(magnitude && n<sizeof digits);
     while(n && used+1u<capacity) out[used++]=digits[--n];
-    if(capacity) out[used<capacity?used:capacity-1u]='\\0';
+    if(capacity) out[used<capacity?used:capacity-1u]='\0';
     return used;
 }
 
@@ -307,7 +307,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info, int32_t ra
 {
     size_t used=0;
     if(!info || !out || !capacity) return false;
-    out[0]='\\0';
+    out[0]='\0';
     if(info->discrete_count) {
         for(unsigned i=0;i<info->discrete_count;i++) if(raw==info->discrete_values[i]) {
             mfx_append(out,capacity,used,info->discrete_labels[i]); return true;
