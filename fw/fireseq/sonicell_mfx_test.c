@@ -60,7 +60,7 @@ int main(void)
             assert(memcmp(msg+7,addresses[section],4u)==0);
             assert(((unsigned)msg[7]+msg[8]+msg[9]+msg[10]+msg[11]+msg[12])%128u==0u);
         }
-        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_MFX1,79,msg,sizeof msg,0x10)==sizeof msg);
+        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_MFX1,66,msg,sizeof msg,0x10)==sizeof msg);
         assert(sonicell_effect_type_get(types,SONICELL_SECTION_MFX1)==0u);
         assert(sonicell_effect_type_turn(types,SONICELL_SECTION_CHORUS,5,msg,sizeof msg,0x10)==sizeof msg);
         assert(sonicell_effect_type_get(types,SONICELL_SECTION_CHORUS)==1u);
@@ -102,9 +102,9 @@ int main(void)
             assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,s)==17u);
             assert(rq[6]==0x11 && memcmp(rq+7,addresses[s],4u)==0);
             assert(rq[11]==0 && rq[12]==0 && rq[13]==0 && rq[14]==1 && rq[16]==0xf7);
-            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,s,s==SONICELL_SECTION_CHORUS?3u:78u)==14u);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,s,s==SONICELL_SECTION_CHORUS?3u:65u)==14u);
             assert(sonicell_effect_type_response_parse(msg,sizeof msg,&section,&type));
-            assert(section==s && type==(s==SONICELL_SECTION_CHORUS?3u:78u));
+            assert(section==s && type==(s==SONICELL_SECTION_CHORUS?3u:65u));
         }
         assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,4)==0u);
         assert(sonicell_effect_type_request_build(rq,sizeof rq-1u,0x10,0)==0u);
