@@ -62,7 +62,8 @@
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
-#include "sonicell_mfx.h"                          /* CSV-derived category and bank/program ranges */
+#include "sonicell_mfx.h"
+#include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -447,6 +448,8 @@ typedef struct {
     uint8_t rt_m_cc_num[RT_MEL_TRACKS];
     /* v0.59: persistent favourites, one bit for each of the 1,274 CSV category/index entries. */
     uint8_t patch_favourites[(PATCH_TOTAL + 7) / 8];
+    /* v0.60: one persistent MFX/L-R allocation per SonicCell Performance Part. */
+    uint8_t sonicell_part_route[SONICELL_PART_COUNT];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -4993,6 +4996,8 @@ static void load_state(void)
                 global_dirty = true;
             }
         }
+        /* Older global records zero-fill this appended array: L/R is route 0. */
+        (void)sonicell_parts_sanitize(G.sonicell_part_route);
         G_saved_sum = g_sum(&G);
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
