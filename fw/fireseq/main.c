@@ -765,7 +765,6 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 static uint32_t loop_last_us, loop_max_us;          /* v0.31: the main loop's longest pass (us), reported by 07 */
 static int queued_pat = -1;                         /* pattern to switch to at the bar */
 static bool bar_msgs;                               /* v0.30: host 0E 01 = send 0F at each bar start (off at power-on) */
-static bool trkvol;                                 /* v0.23: STEP pressed again = one volume fader per track (4 rows) instead of the steps */
 static int page;                                    /* visible step page */
 static bool playing;
 static uint8_t play_start_page;
@@ -848,7 +847,7 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_FADER, MODE_UNI, MODE_MUTE, MODE_DRUM };
+enum { MODE_STEP, MODE_UNI, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
@@ -1077,17 +1076,7 @@ static bool mute_snapshot_recall_pending;
 static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
 #define MAXFADERS 112
-static int fad_top;                                 /* first visible fader */
-static int perf_last = MODE_FADER;
-static bool trkvol_last;                            /* v0.49b: STEP reopens the track faders if they were up */
-typedef struct { int n; int *top; } fset_t;
-static fset_t fset(void)
-{
-    fset_t s = {G.fad_n, &fad_top};
-    return s;
-}
-static bool fader_mode(void) { return mode == MODE_FADER; }
-static uint32_t perform_down_ms;                    /* a short press of PERFORM = faders, a hold = FILL */
+static uint32_t perform_down_ms;                    /* a hold of PERFORM = FILL */
 static const uint8_t FAD_RGB[16][3] = {             /* fader colours, R,G,B brightness 0-7 */
     {7, 0, 0}, {7, 2, 0}, {7, 4, 0}, {6, 6, 0}, {3, 7, 0}, {0, 7, 0}, {0, 7, 3}, {0, 6, 5},
     {0, 5, 7}, {0, 3, 7}, {0, 0, 7}, {3, 0, 7}, {5, 0, 7}, {7, 0, 6}, {7, 2, 4}, {6, 6, 6},
@@ -1195,7 +1184,7 @@ static void pat_recolour(int p, int d)
 static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <= 127 ? G.pad_vel : 100; }   /* v0.42 */
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
-static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP  && !trkvol && !picker_on(); }
+static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !picker_on(); }
 
 #define NOFFS 129
 #define PREVIEW (NOFFS - 1)   /* one separate off slot for the edit preview */
@@ -2039,60 +2028,6 @@ static void paint_uni(void)
     }
 }
 
-/* FADERS: each row a fader in its colour, lit up to its level, dim beyond. The row after the last
-   fader (if there's room) shows a dim mark: its row button adds a fader. */
-/* beat / bar mark colours: which channels light (at level 1, or 2 for "both"'s bar mark) */
-#define MARK_N 7
-static const uint8_t MARK_RGB[MARK_N][3] = {{0, 0, 1}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
-static const char *const NM_MARKCOL[MARK_N] = {"blue", "white", "red", "green", "yellow", "purple", "cyan"};
-
-static void paint_faders(void)
-{
-    fset_t s = fset();
-    for (int r = 0; r < VIEW_ROWS; r++) {
-        int f = *s.top + r;
-        bool add = f == s.n;
-        for (int c = 0; c < PAGE; c++) {
-            int R = 0, Gn = 0, B = 0;
-            if (f < s.n) {
-                const uint8_t *rgb = FAD_RGB[fad_col_get(f) & 15];
-                int pst = ctl_fader_pad(c, fad_val_get(f));           /* bright up to the level's tip pad, the tip dim, dark above */
-                if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
-                else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
-            } else if (add && c == 0) R = Gn = B = 1;   /* "+": add a fader here */
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (f < s.n ? 3 : add ? 1 : 0));
-        led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
-/* STEP pressed again (v0.23): one volume fader per track, 4 rows at a time. Each row is lit up to the track's level in the
-   track's own colour; the row buttons still mute (same lights as the step view). */
-static void paint_trkvol(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = step_view_track(r);
-        const uint8_t *rgb = rt_track_rgb(t);
-        int tl = rt_track_level(t);
-        for (int c = 0; c < PAGE; c++) {
-            int R, Gn, B, pst = ctl_fader_pad(c, tl);       /* bright up to the level's tip pad, the tip dim, dark above */
-            if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
-            else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
-            else { R = Gn = B = 0; }
-            if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (step_view_muted(t) ? 0 : 3));
-        led_set(LED_ROWSIDE_R[r], step_view_muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
 /* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = current, blinking = queued. */
 static void paint_picker(void)
 {
@@ -2144,11 +2079,9 @@ static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
     if (picker_on()) paint_picker();
-     else if (fader_mode()) paint_faders();
     else if (mode == MODE_UNI) paint_uni();
     else if (mode == MODE_MUTE) paint_mute();
     else if (mode == MODE_DRUM) paint_drum();
-     else if (trkvol) paint_trkvol();
     else {
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
@@ -2233,12 +2166,11 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_PLAY_G, run ? 7 : 0);
         led_set(LED_PLAY_Y, run ? 0 : 2);
         led_set(LED_STOP_Y, run ? 2 : 0);
-        led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0)   /* v0.45: accent mode = a fast blink, in every mode */
-                          : mode == MODE_STEP ? (trkvol && ((ms_ticks / 300) & 1) ? 2 : 7) : 1);   /* blinks while the track faders are up */
+        led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0) : mode == MODE_STEP ? 7 : 1);
         led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
         led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
-        led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);
+        led_set(LED_PERFORM_Y, mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);
         if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
             led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
             led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
@@ -2906,17 +2838,7 @@ static void __attribute__((noinline)) render(void)
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
-         else if (fader_mode()) {
-        if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) { cat(ctx, "Fader"); stat[0] = 0; }
-        else {
-            fset_t s = fset();
-            int rows = s.n + (s.n < MAXFADERS ? 1 : 0), top = *s.top;
-            cat(ctx, "Faders");
-            o = cat(stat, "F"); o = cat_int(o, top + 1); o = cat(o, "-"); o = cat_int(o, top + VIEW_ROWS < rows ? top + VIEW_ROWS : rows);
-            o = cat(o, "/"); cat_int(o, s.n);
-        }
-    }
-    else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or what is being edited */
+else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or what is being edited */
         cat(ctx, uni_ed ? "Edit" : "Univ");
         if (uni_ed == 1) {
             if (uni_ed_idx >= UNI_BTN_VPAD) { o = cat(stat, "mute btn "); o = cat_int(o, uni_ed_idx - UNI_BTN_VPAD + 1); }   /* v0.49 */
@@ -2961,10 +2883,6 @@ static void __attribute__((noinline)) render(void)
         cat(o, knob_page ? " pg2" : " pg1");
     }
     else if (held_row >= 0) { cat(ctx, "Track "); cat(ctx, mode == MODE_STEP ? track_name_rt(held_row_t) : track_name(held_row_t)); stat[0] = 0; }
-    else if (trkvol) {                              /* v0.23: the track volume faders; which tracks are on the rows */
-        cat(ctx, "Volume");
-        o = cat(stat, track_name(vtrack(view_top))); o = cat(o, "-"); cat(o, track_name(vtrack(view_top + VIEW_ROWS - 1)));
-    }
     else { o = cat(ctx, "P"); o = cat_int(o, page + 1); o = cat(o, "/"); cat_int(o, PAGES); }
     int inspect_track = armed_track;
     bool inspect_peek = false;
@@ -3094,26 +3012,6 @@ static void __attribute__((noinline)) render(void)
             }
             scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
         }
-    } else if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) {   /* setting up a fader */
-        int f = held_row_t;
-        o = cat(buf, "Fader "); cat_int(o, f + 1);
-        draw_text(0, 28, buf, 1);
-        o = cat(buf, "1A CC "); cat_int(o, fad_cc_get(f));
-        draw_text(0, 37, buf, 1);
-        o = cat(buf, "1B ch "); cat_int(o, fad_ch_get(f));
-        draw_text(0, 46, buf, 1);
-        o = cat(buf, "1C "); cat(o, FAD_COL_NAME[fad_col_get(f) & 15]);
-        draw_text(0, 55, buf, 1);
-        draw_text(50, 28, "SH+row=del", 1);
-    } else if (fader_mode()) {
-        fset_t s = fset();
-        scr_fader_t fl[4];
-        for (int r = 0; r < VIEW_ROWS; r++) {
-            int f = *s.top + r;
-            fl[r].used = f < s.n ? 1 : f == s.n ? 0 : -1;
-            fl[r].num = f + 1; fl[r].cc = f < s.n ? fad_cc_get(f) : 0; fl[r].val = f < s.n ? fad_val_get(f) : 0;
-        }
-        scr_faders(fl);
     } else if (mode == MODE_UNI && uni_ed) {        /* v0.31: editing a pad / a knob on the Fire */
         char L[4][20];
         if (uni_ed == 1) {
@@ -3226,16 +3124,6 @@ static void __attribute__((noinline)) render(void)
         if (is_cc(t)) cat(buf, "2B on a step: value");
         else if (lcc) { o = cat(buf, "1C lock CC "); cat_int(o, lcc); } else cat(buf, "1C lock CC: none");
         draw_text(0, 55, buf, 1);
-    } else if (trkvol) {                            /* v0.23: one volume bar per track */
-        char nm[4][6];
-        const char *names[4];
-        uint8_t val[4], mu[4];
-        for (int r = 0; r < VIEW_ROWS; r++) {
-            int t = vtrack(view_top + r);
-            strcpy(nm[r], track_name(t)); names[r] = nm[r];
-            val[r] = (uint8_t)trk_level(t); mu[r] = muted(t);
-        }
-        scr_levels(names, val, mu);
     } else {                                        /* the step view: dots per step, a playhead per track */
         char nm[4][6];
         const char *names[4];
@@ -3255,41 +3143,20 @@ static void __attribute__((noinline)) render(void)
     }
 }
 
-/* ---------- faders ---------- */
-
-static int fad_max_top(void) { fset_t s = fset(); return ctl_fset_max_top(s.n, 1, MAXFADERS, VIEW_ROWS); }
-static void scroll_faders(int d)
-{
-    fset_t s = fset();
-    (void)ctl_fset_scroll(s.top, d, fad_max_top());
-    dirty = true;
-}
 static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (fad_ch_get(f) - 1)), fad_cc_get(f), fad_val_get(f)); }
-static void fader_set(int f, int v)
-{
-    fset_t s = fset();
-    if (f < 0 || f >= s.n) return;
-    int nv = v < 0 ? 0 : v > 127 ? 127 : v;
-    if (fad_val_get(f) == nv) return;
-    fad_val_set(f, (uint8_t)nv);
-    fader_send(f); touched_global();
-    dirty = true;
-}
 /* v0.31c: a CC FROM THE HOST sets every fader on its channel + CC (e.g. REAPER's faders through the Pi). The host is the
    one telling us, so nothing is sent back, and it is not a save of its own: the level rides along with the next save.
    Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
-    bool changed = false, visible = false;
+    bool changed = false;
     uint8_t ch = (uint8_t)((st & 15) + 1), cc = (uint8_t)(num & 127), v = (uint8_t)(val & 127);
     for (int i = 0; i < G.fad_n; i++) {
         if (fad_ch_get(i) != ch || fad_cc_get(i) != cc || fad_val_get(i) == v) continue;
         fad_val_set(i, v);
         changed = true;
-        if (i >= fad_top && i < fad_top + VIEW_ROWS) visible = true;
     }
     /* External controller changes are authoritative: update state, never echo the CC back. */
-    if (changed && mode == MODE_FADER && visible) dirty = true;
     if (changed && mode == MODE_MUTE && (cc == 7 || cc == 2)) {
         pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
         dirty = true;
@@ -3304,26 +3171,6 @@ static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
     fad_col_set(i, (uint8_t)(i % 16)); fad_val_set(i, (uint8_t)fallback);
     edited_global(); return i;
 }
-static void fader_add(void)                         /* a new fader at the end: next channel, CC 7, next colour */
-{
-    if (G.fad_n >= MAXFADERS) return;
-    int f = G.fad_n, prev = f ? f - 1 : -1;
-    fad_cc_set(f, 7);
-    fad_ch_set(f, (uint8_t)(prev >= 0 ? fad_ch_get(prev) % 16 + 1 : 1));
-    fad_col_set(f, (uint8_t)(prev >= 0 ? (fad_col_get(prev) + 1) % 16 : 0));
-    fad_val_set(f, 100);
-    G.fad_n++;
-    edited_global();
-}
-static void fader_remove(int f)                     /* the faders below move up */
-{
-    if (f < 0 || f >= G.fad_n) return;
-    for (int i = f; i < G.fad_n - 1; i++) { fad_cc_set(i, fad_cc_get(i + 1)); fad_ch_set(i, fad_ch_get(i + 1)); fad_col_set(i, fad_col_get(i + 1)); fad_val_set(i, fad_val_get(i + 1)); }
-    G.fad_n--;
-    scroll_faders(0);
-    edited_global();
-}
-
 /* ---------- inputs ---------- */
 
 /* v0.47 (the owner, a tester's note): hold STEP + SELECT. STEP decides on release, so a hold can be a modifier. */
@@ -3344,7 +3191,6 @@ static int bank_view(int b) { int v = G.bank_view[b & 3] ? G.bank_view[b & 3] - 
 static void bank_view_apply(void) { view_top = bank_view(G.knob_bank); dirty = true; }
 static void scroll_tracks(int d)
 {
-    if (fader_mode()) { scroll_faders(d); return; }
     view_top += d;
     if (view_top < 0) view_top = 0;
     if (view_top > RT_TRACKS - VIEW_ROWS) view_top = RT_TRACKS - VIEW_ROWS;
@@ -3691,7 +3537,6 @@ static void set_mode(int m)
 {
     if (m == mode) return;
     if (m != MODE_MUTE) mute_cc_view = false;
-    if (mode == MODE_STEP) trkvol_last = trkvol;    /* v0.49b: each mode button reopens the view it was left on */
     if (mode == MODE_MUTE && m != MODE_MUTE) {
         /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
         mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
@@ -3700,11 +3545,9 @@ static void set_mode(int m)
         mute_pat_recolour_used = false;
     }
     mode = m;
-    if (m == MODE_FADER || m == MODE_UNI) perf_last = m;
     hold_clear();            /* a held step pad no longer means anything */
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
-    if (m != MODE_STEP) trkvol = false; else trkvol = trkvol_last;
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
     if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
@@ -4018,17 +3861,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (pad >= 0 && mode == MODE_STEP && trkvol) {   /* tap a column: that track's volume (0 left .. full right) */
-            if (down) rt_trk_level_set(step_view_track(pad / 16), ctl_trk_pad_level(pad % 16));
-            continue;
-        }
         /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
         if (pad >= 0 && down && mode == MODE_MUTE && fire_held(IN_ROW3)) {
             int display = mute56_track_pad(pad / 16, pad % 16);
             if (display >= 0) {
                 int rt = mute56_track_id(display);
                 mode = MODE_STEP;
-                trkvol = false;
                 view_top = (rt / VIEW_ROWS) * VIEW_ROWS;
                 status_brief("STEP focus");
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
@@ -4237,13 +4075,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (pad >= 0 && fader_mode()) {             /* tap a column: that fader's level (0 left .. 127 right) */
-            if (!down) continue;
-            fset_t s = fset();
-            int f = *s.top + pad / 16;
-            if (f < s.n) fader_set(f, ((pad % 16) * 127 + 7) / 15);
-            continue;
-        }
         if (pad >= 0) {
             int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
@@ -4295,20 +4126,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (row >= 0 && !down && ubr[row].on) uni_btn_off(row);   /* v0.49: a held UNIVERSAL button ends wherever its release lands */
         if (row >= 0 && mode == MODE_UNI) { uni_button(row, down); continue; }   /* v0.49 (a tester's ask): mappable, like pads */
-        if (row >= 0 && mode == MODE_FADER) {       /* hold = set it up (knobs), tap = add (empty row), SHIFT + tap = remove */
-            if (down) { held_row = row; held_row_t = fad_top + row; held_row_turned = false; held_row_ms = ms_ticks; }
-            else if (held_row == row) {
-                int f = held_row_t;
-                if (!held_row_turned) {
-                    if (fire_held(IN_SHIFT)) fader_remove(f);
-                    else if (f == G.fad_n) { fader_add(); scroll_faders(1); }   /* keep the next "+" in view */
-                    else if (f < G.fad_n) fader_send(f);   /* tap: send its level again */
-                }
-                held_row = -1;
-            }
-            dirty = true;
-            continue;
-        }
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_snapshot_recall();
@@ -4355,17 +4172,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
             else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
-                   if (kctx() == KC_STEP && !fader_mode()) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
+                   if (kctx() == KC_STEP) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
             dirty = true;
             continue;
         }
-        if (!down && idx == IN_PERFORM && ms_ticks - perform_down_ms < 300) {   /* a tap: switch between the last FADERS / UNIVERSAL views */
-            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI);
-            set_mode(to);
-        }
-        if (!down && idx == UNI_EDIT_BTN && mode == MODE_UNI) uni_edit_end();   /* v0.31: ALT let go = the edit is done */
-        if (!down && idx == IN_STEP) {              /* v0.47: a plain tap on the steps = the track volume faders, and back */
-            if (step_down && !step_used && mode == MODE_STEP && !picker_on()) { trkvol = !trkvol; hold_clear(); }   /* a held step means nothing in the other view */
+        if (!down && idx == IN_STEP) {
             step_down = false; dirty = true;
             continue;
         }
@@ -4401,7 +4212,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             dirty = true;
             break;
-        case IN_STEP:                               /* v0.23: pressed again while on the steps = the track volume faders, and back */
+        case IN_STEP:
             if (fire_held(IN_SHIFT)) { accent_on = !accent_on; status_brief(accent_on ? "accent on" : "accent off"); break; }   /* v0.45: SHIFT + STEP = accent mode */
             if (fire_held(IN_ALT)) { tap_tempo(); break; }   /* v0.24: ALT + STEP = tap tempo (a plain STEP is unchanged) */
             step_down = true;                       /* v0.47: held + SELECT = 4 tracks a click / push = jump; the flip waits for the release */
@@ -4488,8 +4299,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     dirty = true;
                 }
             }
-            else if (step_mod() && !fader_mode()) { jump_tracks(); step_used = true; }
-            else if (mode == MODE_STEP && !trkvol && !picker_on()) {
+            else if (step_mod()) { jump_tracks(); step_used = true; }
+            else if (mode == MODE_STEP && !picker_on()) {
                 audition_on = !audition_on;
                 status_brief(audition_on ? "Audition ON" : "Audition OFF");
             }
@@ -4562,8 +4373,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         } else if (mode == MODE_UNI) {              /* v0.49: SELECT = the page's SELECT knob, if it has one */
             uni_knob_t kn; uint8_t m[3];
             if (uni_knob_get(G.uni_page, UNI_SEL_SLOT, &kn)) midi_sendn(m, uni_knob_turn(kn, &uni_kv[G.uni_page][UNI_SEL_SLOT], d, m));
-        } else if (fader_mode()) {
-            scroll_faders(d);                       /* SELECT: scroll faders */
         } else {
             scroll_tracks(d);                       /* SELECT: scroll tracks */
         }
@@ -4638,25 +4447,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (picker_on()) {                          /* picker: knob 1 = the picked pattern's colour */
             if (k == 0) { pat_recolour(picker_sel, v); picker_used = true; }
-            continue;
-        }
-        if (mode == MODE_STEP && trkvol && held_row < 0) {   /* knob k = row k's track volume, fine */
-            rt_trk_level_set(step_view_track(k), rt_track_level(step_view_track(k)) + v);
-            continue;
-        }
-        if (fader_mode()) {
-            fset_t s = fset();
-            if (held_row >= 0) {          /* setting up the held fader: CC, channel, colour */
-                int f = held_row_t;
-                if (f >= G.fad_n || k == 3) continue;
-                held_row_turned = true;
-                if (k == 0) { int c = fad_cc_get(f) + v; fad_cc_set(f, (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c)); }
-                else if (k == 1) { int c = fad_ch_get(f) + v; fad_ch_set(f, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c)); }
-                else { int c = fad_col_get(f) + v; fad_col_set(f, (uint8_t)(c < 0 ? 0 : c > 15 ? 15 : c)); }
-                dirty = true; edited_global();
-            } else if (*s.top + k < s.n) {          /* knob k = row k's fader, fine */
-                fader_set(*s.top + k, fad_val_get(*s.top + k) + v);
-            }
             continue;
         }
         if (mode == MODE_UNI) {                     /* v0.31 UNIVERSAL */
