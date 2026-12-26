@@ -4518,7 +4518,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         dirty = true;
     }
-    /* live control handling complete */
 }
 
 /* ---------- MIDI in ---------- */
