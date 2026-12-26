@@ -33,7 +33,7 @@ ASM := $(ST)/Source/Templates/gcc/startup_stm32f401xc.s
 # stripped so a PC-copied CRLF file hashes like its LF twin). Same sources -> same image; test files don't count.
 # A crash record carries it, and host_crash.py refuses to symbolise a crash against an ELF with another id.
 BUILD_ID := $(shell cat $(filter-out $(DEPS)/%,$(SRC)) $(sort $(wildcard *.h)) fire_app.ld | tr -d '\r' | md5sum | cut -c1-8)
-CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR=\\"$(BUILD_ID)\\"
+CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR='"$(BUILD_ID)"'
 
 all: fireseq.bin
 
