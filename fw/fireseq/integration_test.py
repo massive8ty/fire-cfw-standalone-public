@@ -6,6 +6,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 MAIN = (HERE / "main.c").read_text(encoding="utf-8")
+STEPS_H = (HERE / "steps.h").read_text(encoding="utf-8")
 MAKEFILE = (HERE / "Makefile").read_text(encoding="utf-8")
 WORKFLOW = (HERE.parent.parent / ".github" / "workflows" / "build-fireseq.yml").read_text(encoding="utf-8")
 RUNNER = (HERE / "run_tests.sh").read_text(encoding="utf-8")
