@@ -52,7 +52,6 @@
 #include "oled.h"
 #include "fire_hw.h"
 #include "store2.h"
-#include "store.h"                                  /* legacy (v1/v2) format: migration only */
 #include "steps.h"
 #include "play.h"
 #include "screens.h"
@@ -163,37 +162,6 @@ static void crash_record(uint32_t cause, uint32_t pc, uint32_t lr, uint32_t psr,
     *dfu = d.dfu != 0;
 }
 
-/* Stack high-water mark: at boot the free RAM between the end of .bss and the stack is filled with a pattern; the
-   lowest word that no longer holds it is the deepest the stack has reached (RAM survives a reset, so a watchdog
-   restart can still read the previous run's mark before painting again). BKP15 = SP at a fault, 16 = the low point. */
-extern uint32_t _enoinit, _estack;                  /* the stack's free space runs from _enoinit (after .bss + .noinit) */
-#define STACK_PAINT 0xA5C3A5C3u
-static void stack_paint(void)
-{
-    uint32_t *p = &_enoinit, *lim = (uint32_t *)(__get_MSP() - 256);
-    while (p < lim) *p++ = STACK_PAINT;
-}
-static uint32_t stack_low(void)                     /* address of the deepest stack word ever written (the top = none) */
-{
-    const uint32_t *p = &_enoinit;
-    while (p < &_estack && *p == STACK_PAINT) p++;
-    return (uint32_t)p;
-}
-
-/* The stack around the last fault, kept across the reset (.noinit: not zeroed, not painted): the exception frame and
-   above it the interrupted code's saved registers and return addresses = a call chain (host command 08). */
-#define SNAP_MAGIC 0x5AC4F00Du
-static struct { uint32_t magic, base, w[CRASH_STACK_WORDS]; } crash_snap __attribute__((section(".noinit")));
-static void snap_take(const uint32_t *from)
-{
-    crash_snap.magic = 0;
-    const uint32_t *top = &_estack;
-    if (from < (const uint32_t *)0x20000000u || from >= top) return;   /* not a RAM stack address: nothing to keep */
-    for (int i = 0; i < CRASH_STACK_WORDS; i++) crash_snap.w[i] = from + i < top ? from[i] : 0;
-    crash_snap.base = (uint32_t)from;
-    crash_snap.magic = SNAP_MAGIC;
-}
-
 /* SRAM is never code here (.data is data only), so the MPU marks it execute-never: a jump into RAM (a smashed return
    address or function pointer, the 2026-10-13 22:09 crash) faults on its FIRST instruction as a MemManage fault with
    PC = that RAM address, while LR still names the call / return that went wrong. Everything else keeps the default
@@ -220,8 +188,7 @@ void __attribute__((noreturn, used)) crash_from_fault(const uint32_t *f, uint32_
     if (cause == CRASH_WATCH) { addr = DWT->COMP0; DWT->FUNCTION0 = 0; }   /* the watched word that was written */
     bool dfu;
     crash_record(cause, f ? f[6] : 0, f ? f[5] : 0, f ? f[7] : 0, cfsr, SCB->HFSR, addr, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = (uint32_t)f; RTC->BKP16R = stack_low();
-    snap_take(f);
+    RTC->BKP15R = (uint32_t)f; RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -237,8 +204,7 @@ void __attribute__((noreturn, used)) __stack_chk_fail(void)
     bk_enable();
     bool dfu;
     crash_record(CRASH_STACK, ra, ra, __get_xPSR(), 0, 0, 0, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = __get_MSP(); RTC->BKP16R = stack_low();
-    snap_take((const uint32_t *)__get_MSP());
+    RTC->BKP15R = __get_MSP(); RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -254,8 +220,7 @@ void __attribute__((noreturn, used)) tim4_slip(uint32_t kind, uint32_t sp_in, ui
     const volatile uint32_t *f = (const volatile uint32_t *)sp_in;
     bool dfu;
     crash_record(CRASH_SLIP, f[6], f[5], f[7], kind, sp0, sp_in, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = sp_now; RTC->BKP16R = stack_low();
-    snap_take((const uint32_t *)(sp_now < sp0 ? sp_now : sp0));
+    RTC->BKP15R = sp_now; RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -4717,7 +4682,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, msg, sizeof msg);
         }
         if (h.arg == 1) {
-            RTC->BKP1R = 0; RTC->BKP11R = 0; memset(&crash_boot, 0, sizeof crash_boot); crash_snap.magic = 0; t4_note.magic = 0;
+            RTC->BKP1R = 0; RTC->BKP11R = 0; memset(&crash_boot, 0, sizeof crash_boot); t4_note.magic = 0;
             if (crash_rec.w[0]) {                   /* v0.39: flash's copy is cleared too (a cleared record: valid 0) */
                 if (saving_kind == KIND_CRASH && store2_busy_kind() == KIND_CRASH) { store2_cancel(); saving_kind = -1; }
                 memset(crash_rec.w, 0, sizeof crash_rec.w); crash_rec.magic = CRASH_REC_MAGIC; crash_pend = true;
@@ -4734,28 +4699,16 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, msg, sizeof msg);
         }
         break;
-    case HC_STACK:                                  /* the stack around the last fault (08) */
-        if (tud_midi_mounted()) {
-            static uint8_t msg[CRASH_STACK_REPLY_LEN + 2];
-            int ok = crash_boot.valid && crash_snap.magic == SNAP_MAGIC;
-            msg[0] = 0xF0;
-            crash_stack_reply(ok, crash_snap.base, crash_snap.w, msg + 1);
-            msg[CRASH_STACK_REPLY_LEN + 1] = 0xF7;
-            tud_midi_stream_write(0, msg, sizeof msg);
-        }
-        break;
     case HC_STATUS:                                 /* read only: what the pads / saver are doing (host tests, debugging) */
         if (tud_midi_mounted()) {
             uint32_t lmax = loop_max_us > 16383 ? 16383 : loop_max_us;
             if (h.arg == 1) { loop_max_us = 0; fire_vdd_reset(); }   /* 07 01: measure from now on (v0.33b: the supply too) */
-            uint32_t stack_depth = (uint32_t)&_estack - stack_low();
-            if (stack_depth > 16383) stack_depth = 16383;
             const uint8_t R[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x07,
                 0, 127, 0, 0, 0,                    /* (the PI VU bars until v0.35: gone; 127 = no light mode) */
                 unsaved(), save_lazy_due != 0, saves_global,
                 playing, ext_playing, (uint8_t)(G.lt_mode & 127), (uint8_t)(G.lt_speed & 127), menu_on,
                 0,                                  /* (PI VU frames drawn until v0.35) */
-                (uint8_t)(stack_depth >> 7 & 127), (uint8_t)(stack_depth & 127),   /* deepest stack use since boot, bytes */
+                0, 0,                           /* reserved: extended stack high-water diagnostic removed */
                 0, 0,                               /* (the ORC surface + its channel until v0.35: gone) */
                 (uint8_t)(lmax >> 7 & 0x7F), (uint8_t)(lmax & 0x7F),   /* v0.31: the longest main-loop pass since boot / 07 01, us (16383 = more) */
                 0xF7};
@@ -5128,14 +5081,12 @@ int main(void)
     if (wdog) {                                     /* a HANG: the watchdog reset us. Record it; we ARE the restarted app, so just run on. */
         bool dfu;
         crash_record(CRASH_WDOG, 0, 0, 0, 0, 0, 0, RTC->BKP12R, stage_before, &dfu);
-        RTC->BKP15R = 0; RTC->BKP16R = stack_low();  /* the previous run's paint is still in RAM: its low point */
-        crash_snap.magic = 0;                       /* a hang has no fault frame: an older snapshot must not pose as this one's */
+        RTC->BKP15R = 0; RTC->BKP16R = 0;
         if (dfu) reboot_to_dfu();                   /* 3 early crashes in a row: update mode, so a bad image can be replaced */
     }
     RTC->BKP0R = 0u;
     mpu_ram_xn();                                   /* RAM is never code: a jump into it faults where it happens */
     dbgmon_init();                                  /* TIM4's canary watchpoint reports here */
-    stack_paint();                                /* (after the watchdog record read the previous run's mark) */
     (void)*(volatile const char *)BUILD_TAG;        /* referenced, so --gc-sections keeps the tag in the image */
     crash_stage(ST_BOOT);
     IWDG->KR = 0x5555; IWDG->PR = 4; IWDG->RLR = 1000; IWDG->KR = 0xCCCC; IWDG->KR = 0xAAAA;
