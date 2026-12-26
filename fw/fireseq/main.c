@@ -1044,13 +1044,15 @@ static void midi_send3(uint8_t a, uint8_t b, uint8_t c)
 {
     if (!tud_midi_mounted()) return;
     uint8_t m[3] = {a, b, c};
-    tud_midi_stream_write(0, m, 3);
+    (void)tud_midi_stream_write(0, m, 3);
+    tud_midi_stream_flush(0);
 }
 static void midi_send2(uint8_t a, uint8_t b)
 {
     if (!tud_midi_mounted()) return;
     uint8_t m[2] = {a, b};
-    tud_midi_stream_write(0, m, 2);
+    (void)tud_midi_stream_write(0, m, 2);
+    tud_midi_stream_flush(0);
 }
 /* A real-time byte (clock F8, start FA, continue FB, stop FC) as its own USB-MIDI packet, CIN 0xF
    (single byte). TinyUSB's stream_write packs it as CIN 0x5 (SysEx end / system common): Windows
@@ -1098,7 +1100,7 @@ static struct {                                     /* a host page write (10 / 1
 } uw;
 static char *cat(char *o, const char *str);
 static bool compact_all(void);
-static void midi_sendn(const uint8_t *m, int n) { if (n && tud_midi_mounted()) tud_midi_stream_write(0, m, (uint32_t)n); }
+static void midi_sendn(const uint8_t *m, int n) { if (n > 0 && m && tud_midi_mounted()) { (void)tud_midi_stream_write(0, m, (uint32_t)n); tud_midi_stream_flush(0); } }
 
 static void sonicell_effect_type_request(unsigned section)
 {
@@ -2000,9 +2002,11 @@ static void paint_drum(void)
         }
     }
     for (int r = 0; r < VIEW_ROWS; ++r) {
-        led_set(LED_ROW_G[r], 0);
+        bool selected_section = sonicell_section_get(sonicell_selected_section) == (sonicell_section_t)r;
+        /* Light the physical MUTE/SOLO side button itself as well as its adjacent indicator. */
+        led_set(LED_ROW_G[r], selected_section ? 7 : 0);
         led_set(LED_ROWSIDE_R[r], 0);
-        led_set(LED_ROWSIDE_G[r], sonicell_section_get(sonicell_selected_section) == (sonicell_section_t)r ? 7 : 0);
+        led_set(LED_ROWSIDE_G[r], selected_section ? 7 : 0);
     }
 }
 
@@ -2716,6 +2720,28 @@ static void __attribute__((noinline)) render(void)
     draw_clear();
     if (patch_view) { draw_patch_view(); return; }
     if (menu_on) { draw_menu(); return; }
+    /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
+    if (mode == MODE_DRUM) {
+        unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+        unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
+        static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
+        char heading[24] = {0}, value[16];
+        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
+        if (section == SONICELL_SECTION_CHORUS && sonicell_effect_type_valid[section]) cat(h, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
+        else if (sonicell_effect_type_valid[section]) { h = cat(h, "Effect "); cat_int(h, sonicell_effect_type_get(sonicell_effect_types, section)); }
+        else cat(h, "Reading effect...");
+        draw_text(0, 1, heading, 1);
+        draw_hline(0, 127, 12);
+        for (unsigned k = 0; k < 4u; ++k) {
+            unsigned parameter = bank * 4u + k;
+            char label[3] = {(char)('0' + (parameter + 1u) / 10u), (char)('0' + (parameter + 1u) % 10u), 0};
+            draw_text(2, 19 + (int)k * 11, label, 1);
+            if (sonicell_effect_param_valid[section][parameter]) { value[0] = 0; cat_int(value, sonicell_effect_params[section][parameter]); }
+            else strcpy(value, "--");
+            draw_text(126 - (int)strlen(value) * 6, 19 + (int)k * 11, value, 1);
+        }
+        return;
+    }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
         else if (pop_kind == 2) scr_popup("Swing", G.swing, "%", G.swing, 50, 75, unsaved());
@@ -2872,33 +2898,6 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (mode == MODE_DRUM) {
-        unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-        unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
-        static const char *const chorus_names[4]={"OFF","CHORUS","DELAY","GM2 CHORUS"};
-        char line[24]={0};
-        draw_text(0,0,"SONICELL EFFECT CTRL",1);
-        char *heading;
-        if(section==SONICELL_SECTION_CHORUS){
-            heading=cat(line,"CHORUS ");
-            if(sonicell_effect_type_valid[section])cat(heading,chorus_names[sonicell_effect_type_get(sonicell_effect_types,section)]);
-            else cat(heading,"READ...");
-        } else {
-            heading=cat(line,section==0?"MFX1 ":section==1?"MFX2 ":"MFX3 ");
-            heading=cat(heading,"TYPE ");
-            if(sonicell_effect_type_valid[section])cat_int(heading,sonicell_effect_type_get(sonicell_effect_types,section));
-            else cat(heading,"READ...");
-        }
-        draw_text(0,10,line,1);
-        for(unsigned k=0;k<4u;k++){
-            unsigned p=bank*4u+k;
-            line[0]=0;
-            char *o=cat(line,"K"); o=cat_int(o,k+1u); o=cat(o," P"); o=cat_int(o,p+1u); o=cat(o,":");
-            if(sonicell_effect_param_valid[section][p])cat_int(o,sonicell_effect_params[section][p]); else cat(o,"READ...");
-            draw_text(0,20u+k*10u,line,1);
-        }
-        char bankline[20]={0}; char *bp=cat(bankline,"BANK "); bp=cat_int(bp,bank+1u); cat(bp," KNOB MODE");
-        draw_text(0,60,bankline,1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -3943,6 +3942,22 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     o = cat(o, " -> ");
                     static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};
                     cat(o, names[route]);
+                    dirty = true;
+                }
+            }
+            continue;
+        }
+        if (pad >= 0 && mode == MODE_DRUM) {
+            /* 4x16 routing matrix: top row L/R, then MFX3, MFX2, MFX1. */
+            if (down) {
+                unsigned physical_row = (unsigned)pad / 16u;
+                unsigned part = (unsigned)pad % 16u;
+                sonicell_route_t route = physical_row == 0u ? SONICELL_ROUTE_LR : (sonicell_route_t)(4u - physical_row);
+                if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
+                    uint8_t message[SONICELL_PART_ROUTE_MAX];
+                    size_t message_len = sonicell_part_route_build(message, sizeof message, 0x10u, part, route);
+                    if (message_len) midi_sendn(message, (int)message_len);
+                    edited_global();
                     dirty = true;
                 }
             }
