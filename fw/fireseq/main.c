@@ -5159,7 +5159,12 @@ int main(void)
                 uint8_t sysex[SONICELL_SOURCE_MESSAGES_MAX];
                 size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
                 if (sysex_n) midi_sendn(sysex, (int)sysex_n);
-                sonicell_sources_sent = sysex_n != 0u;
+                /* Restore the saved 16-Part output matrix after the Performance effect sources. */
+                uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
+                size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
+                                                              0x10u, G.sonicell_part_route);
+                if (routes_n) midi_sendn(routes_sysex, (int)routes_n);
+                sonicell_sources_sent = sysex_n != 0u && routes_n != 0u;
             }
         } else {
             sonicell_sources_sent = false;
