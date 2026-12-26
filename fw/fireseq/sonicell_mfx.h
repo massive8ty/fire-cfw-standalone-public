@@ -40,6 +40,33 @@ size_t sonicell_effect_param_build(uint8_t *out, size_t capacity, uint8_t device
 size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter);
 bool sonicell_effect_param_response_parse(const uint8_t *message, size_t length, unsigned *section, unsigned *parameter, int32_t *value);
 
+
+typedef enum {
+    SONICELL_MFX_FMT_INTEGER = 0,
+    SONICELL_MFX_FMT_DECIMAL,
+    SONICELL_MFX_FMT_UNIT
+} sonicell_mfx_format_t;
+
+typedef struct {
+    int32_t minimum;
+    int32_t maximum;
+    int32_t step;
+    int32_t scale;
+    uint8_t decimals;
+    sonicell_mfx_format_t format;
+    const char *unit;
+    const int16_t *discrete_values;
+    const char *const *discrete_labels;
+    uint8_t discrete_count;
+} sonicell_mfx_param_info_t;
+
+/* Metadata uses Roland's displayed/native units. Values are in the SysEx
+   parameter domain; scale converts fixed-point values to displayed units. */
+bool sonicell_mfx_param_info(unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
+bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info, int32_t raw, char *out, size_t capacity);
+int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info, int32_t raw, int delta);
+int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info, int32_t raw);
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id);
 
 #endif
