@@ -2,6 +2,7 @@
 #define SONICELL_PARTS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define SONICELL_PART_COUNT 16u

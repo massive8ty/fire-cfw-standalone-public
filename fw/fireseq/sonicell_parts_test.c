@@ -1,4 +1,4 @@
-#include "sonicell_parts.h"\n#include <stdlib.h>
+#include "sonicell_parts.h"
 
 #include <assert.h>
 #include <stdio.h>
