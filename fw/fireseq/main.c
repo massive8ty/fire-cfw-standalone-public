@@ -4276,7 +4276,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_SHIFT)) { accent_on = !accent_on; status_brief(accent_on ? "accent on" : "accent off"); break; }   /* v0.45: SHIFT + STEP = accent mode */
             if (fire_held(IN_ALT)) { tap_tempo(); break; }   /* v0.24: ALT + STEP = tap tempo (a plain STEP is unchanged) */
             step_down = true;                       /* v0.47: held + SELECT = 4 tracks a click / push = jump; the flip waits for the release */
-             step_used = !(mode == MODE_STEP && !song_edit && !picker_on());
+             step_used = !(mode == MODE_STEP && !picker_on());
             if (step_used) set_mode(MODE_STEP);     /* from elsewhere: the steps at once (holding it still jumps) */
             break;
         case IN_NOTE:                               /* NOTE/CHORD live modes removed to recover firmware flash */
@@ -4360,7 +4360,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
             }
             else if (step_mod() && !fader_mode()) { jump_tracks(); step_used = true; }
-            else if (mode == MODE_STEP && !song_edit && !trkvol && !picker_on()) {
+            else if (mode == MODE_STEP && !trkvol && !picker_on()) {
                 audition_on = !audition_on;
                 status_brief(audition_on ? "Audition ON" : "Audition OFF");
             }
