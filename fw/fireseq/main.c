@@ -1933,9 +1933,10 @@ static void paint_drum(void)
         for (int route = 0; route < SONICELL_ROUTE_COUNT; ++route) {
             int k = route == selected ? 7 : 1;
             const uint8_t *rgb = route_rgb[route];
-            led_set(led_pad(route, part, 0), (rgb[0] * k + 6) / 7);
-            led_set(led_pad(route, part, 1), (rgb[1] * k + 6) / 7);
-            led_set(led_pad(route, part, 2), (rgb[2] * k + 6) / 7);
+            int physical_row = route == SONICELL_ROUTE_LR ? 0 : 4 - route;
+            led_set(led_pad(physical_row, part, 0), (rgb[0] * k + 6) / 7);
+            led_set(led_pad(physical_row, part, 1), (rgb[1] * k + 6) / 7);
+            led_set(led_pad(physical_row, part, 2), (rgb[2] * k + 6) / 7);
         }
     }
     for (int r = 0; r < VIEW_ROWS; ++r) {
@@ -3848,7 +3849,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (pad >= 0 && mode == MODE_DRUM) {
             if (down) {
                 unsigned part = (unsigned)(pad % 16);
-                sonicell_route_t route = (sonicell_route_t)(pad / 16);
+                unsigned physical_row = (unsigned)(pad / 16);
+                sonicell_route_t route = (sonicell_route_t)(physical_row == 0 ? SONICELL_ROUTE_LR : 4u - physical_row);
                 if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
                     edited_global();
                     char *o = cat(status_line, "Part "); o = cat_int(o, (int)part + 1);
