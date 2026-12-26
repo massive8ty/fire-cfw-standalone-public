@@ -1,4 +1,4 @@
-
+ 
 name: Build Akai Fire firmware
 
 on:
@@ -73,6 +73,8 @@ jobs:
           /tmp/fireseq-ledpat-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test
           /tmp/fireseq-store2-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/roland_sysex_test.c fw/fireseq/roland_sysex.c -o /tmp/fireseq-roland-sysex-test
+          /tmp/fireseq-roland-sysex-test
           python3 -B fw/fireseq/integration_test.py
           python3 -B fw/fireseq/menu_render.py /tmp/fireseq-menu-render
           python3 -B fw/fireseq/host_vu_test.py

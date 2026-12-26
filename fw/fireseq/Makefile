@@ -21,7 +21,7 @@ CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-func
 LDFLAGS := $(CPU) -Os -fno-tree-sra -flto -flto-partition=one -T fire_app.ld -Wl,--gc-sections -Wl,-Map=fireseq.map \
            --specs=nano.specs --specs=nosys.specs
 
-SRC := main.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c uni.c compact.c remote.c keys.c \
+SRC := main.c roland_sysex.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c uni.c compact.c remote.c keys.c \
        $(ST)/Source/Templates/system_stm32f4xx.c \
        $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c \
        $(TUSB)/device/usbd.c \
@@ -33,7 +33,7 @@ ASM := $(ST)/Source/Templates/gcc/startup_stm32f401xc.s
 # stripped so a PC-copied CRLF file hashes like its LF twin). Same sources -> same image; test files don't count.
 # A crash record carries it, and host_crash.py refuses to symbolise a crash against an ELF with another id.
 BUILD_ID := $(shell cat $(filter-out $(DEPS)/%,$(SRC)) $(sort $(wildcard *.h)) fire_app.ld | tr -d '\r' | md5sum | cut -c1-8)
-CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR=\"$(BUILD_ID)\"
+CFLAGS  += -DBUILD_ID=0x$(BUILD_ID)u -DBUILD_ID_STR=\\"$(BUILD_ID)\\"
 
 all: fireseq.bin
 
