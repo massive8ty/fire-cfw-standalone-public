@@ -2811,6 +2811,11 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
         if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
+    } else if (mode == MODE_DRUM) {
+        draw_text(0, 25, "SONICELL PART ROUTING", 1);
+        draw_hline(0, 127, 35);
+        draw_text(0, 40, "Columns: Parts 1-16", 1);
+        draw_text(0, 50, "Rows: L/R  MFX1 2 3", 1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
