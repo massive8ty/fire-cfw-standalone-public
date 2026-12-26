@@ -62,6 +62,7 @@
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
+#include "sonicell_mfx.h"                          /* CSV-derived category and bank/program ranges */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -5092,6 +5093,19 @@ int main(void)
         crash_stage(ST_USB);
         tud_task();
         midi_task(now);
+        /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
+           A reconnect clears the latch so the host can receive the settings again. */
+        static bool sonicell_sources_sent;
+        if (tud_midi_mounted()) {
+            if (!sonicell_sources_sent) {
+                uint8_t sysex[SONICELL_SOURCE_MESSAGES_MAX];
+                size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
+                if (sysex_n) midi_sendn(sysex, (int)sysex_n);
+                sonicell_sources_sent = sysex_n != 0u;
+            }
+        } else {
+            sonicell_sources_sent = false;
+        }
 
         if (ext_clock && ms_ticks - ext_last_ms > 500) { ext_clock = false; if (ext_playing) stop(false); dirty = true; }
 
