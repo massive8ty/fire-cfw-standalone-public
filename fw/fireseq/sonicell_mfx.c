@@ -358,7 +358,14 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info, int32_t
 
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info, int32_t raw)
 {
-    if(!info || info->maximum<=info->minimum) return 0;
+    if(!info) return 0;
+    if(info->discrete_count) {
+        for(unsigned i=0;i<info->discrete_count;i++)
+            if(raw==info->discrete_values[i])
+                return info->discrete_count<=1u ? 0 : (int)((i*100u+(info->discrete_count-1u)/2u)/(info->discrete_count-1u));
+        return 0;
+    }
+    if(info->maximum<=info->minimum) return 0;
     if(raw<info->minimum) raw=info->minimum;
     if(raw>info->maximum) raw=info->maximum;
     return (int)(((int64_t)(raw-info->minimum)*100 + (info->maximum-info->minimum)/2) /
