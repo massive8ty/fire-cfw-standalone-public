@@ -2028,6 +2028,11 @@ static void paint_uni(void)
     }
 }
 
+/* Beat / bar mark colours retained for the shared STEP status indicators. */
+#define MARK_N 7
+static const uint8_t MARK_RGB[MARK_N][3] = {{0, 0, 1}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
+static const char *const NM_MARKCOL[MARK_N] = {"blue", "white", "red", "green", "yellow", "purple", "cyan"};
+
 /* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = current, blinking = queued. */
 static void paint_picker(void)
 {
@@ -3146,7 +3151,7 @@ else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or w
 static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (fad_ch_get(f) - 1)), fad_cc_get(f), fad_val_get(f)); }
 /* v0.31c: a CC FROM THE HOST sets every fader on its channel + CC (e.g. REAPER's faders through the Pi). The host is the
    one telling us, so nothing is sent back, and it is not a save of its own: the level rides along with the next save.
-   Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
+   MUTE-mode feedback is retained; there is no longer a dedicated FADERS screen to repaint. */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
     bool changed = false;
