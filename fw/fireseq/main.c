@@ -460,11 +460,9 @@ static global_t G;
 /* Logical 0..111 accessors keep the original 32-slot flash layout intact. */
 static inline uint8_t fad_cc_get(int i) { return i < 32 ? G.fad_cc[i] : G.fad_cc_ext[i - 32]; }
 static inline uint8_t fad_ch_get(int i) { return i < 32 ? G.fad_ch[i] : G.fad_ch_ext[i - 32]; }
-static inline uint8_t fad_col_get(int i) { return i < 32 ? G.fad_col[i] : G.fad_col_ext[i - 32]; }
 static inline uint8_t fad_val_get(int i) { return i < 32 ? G.fad_val[i] : G.fad_val_ext[i - 32]; }
 static inline void fad_cc_set(int i, uint8_t v) { if (i < 32) G.fad_cc[i] = v; else G.fad_cc_ext[i - 32] = v; }
 static inline void fad_ch_set(int i, uint8_t v) { if (i < 32) G.fad_ch[i] = v; else G.fad_ch_ext[i - 32] = v; }
-static inline void fad_col_set(int i, uint8_t v) { if (i < 32) G.fad_col[i] = v; else G.fad_col_ext[i - 32] = v; }
 static inline void fad_val_set(int i, uint8_t v) { if (i < 32) G.fad_val[i] = v; else G.fad_val_ext[i - 32] = v; }
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
@@ -1133,17 +1131,6 @@ static void tap_tempo(void)
     if (ext_clock) return;                          /* an external clock owns the tempo */
     int b = ctl_tap(&tap_state, ms_ticks);
     if (b) { BPM = (uint16_t)b; touched_global(); pop_kind = 1; pop_ms = ms_ticks; }   /* the big tempo number, like SHIFT + SELECT */
-    dirty = true;
-}
-/* STEP's 56-track faders address storage-native tracks directly. */
-static void rt_trk_level_set(int rt, int lv)
-{
-    if (rt < 0 || rt >= RT_TRACKS) return;
-    lv = lv < 0 ? 0 : lv > 127 ? 127 : lv;
-    uint8_t *p = rt_track_level_p(rt);
-    if (!p || rt_track_level(rt) == lv) return;
-    *p = ctl_trk_store(lv);
-    touched_global();
     dirty = true;
 }
 /* Same for a pattern: a save of it that is mid-write reads live data, so it is cancelled (it never
@@ -3173,7 +3160,7 @@ static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
     if (!create || G.fad_n >= MAXFADERS) return -1;
     int i = G.fad_n++;
     fad_ch_set(i, (uint8_t)ch); fad_cc_set(i, (uint8_t)cc);
-    fad_col_set(i, (uint8_t)(i % 16)); fad_val_set(i, (uint8_t)fallback);
+    fad_val_set(i, (uint8_t)fallback);
     edited_global(); return i;
 }
 /* ---------- inputs ---------- */
@@ -5031,14 +5018,13 @@ static void faders_default(void)
 {
     G.fad_init = 1; G.fad_n = 32;
     memset(G.fad_cc, 0, sizeof G.fad_cc); memset(G.fad_ch, 0, sizeof G.fad_ch);
-    memset(G.fad_col, 0, sizeof G.fad_col); memset(G.fad_val, 0, sizeof G.fad_val);
+    memset(G.fad_val, 0, sizeof G.fad_val);
     memset(G.fad_cc_ext, 0, sizeof G.fad_cc_ext); memset(G.fad_ch_ext, 0, sizeof G.fad_ch_ext);
-    memset(G.fad_col_ext, 0, sizeof G.fad_col_ext); memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
+    memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
     for (int i = 0; i < 32; i++) {
         fad_cc_set(i, (uint8_t)(i < 16 ? 7 : 2));
         fad_ch_set(i, (uint8_t)(i < 16 ? i + 1 : i - 15));
-        fad_col_set(i, (uint8_t)(i & 15));
-        fad_val_set(i, 100);
+                fad_val_set(i, 100);
     }
 }
 /* Apply the fixed external-controller assignments to an existing project without
@@ -5051,8 +5037,7 @@ static bool faders_external_layout(void)
         uint8_t ch = (uint8_t)(i < 16 ? i + 1 : i - 15);
         if (i >= G.fad_n) {
             fad_val_set(i, 100);
-            fad_col_set(i, (uint8_t)(i & 15));
-            G.fad_n = (uint8_t)(i + 1);
+                        G.fad_n = (uint8_t)(i + 1);
             changed = true;
         }
         if (fad_cc_get(i) != cc || fad_ch_get(i) != ch) {
@@ -5123,7 +5108,7 @@ static void load_state(void)
         G.autosave_off &= 1;
         for (int i = 0; i < MAXFADERS; i++) {
             if (fad_ch_get(i) < 1 || fad_ch_get(i) > 16) fad_ch_set(i, 1);
-            fad_cc_set(i, fad_cc_get(i) & 127); fad_col_set(i, fad_col_get(i) & 15); fad_val_set(i, fad_val_get(i) & 127);
+            fad_cc_set(i, fad_cc_get(i) & 127); fad_val_set(i, fad_val_get(i) & 127);
         }
         if (faders_external_layout()) global_dirty = true;
         return;
