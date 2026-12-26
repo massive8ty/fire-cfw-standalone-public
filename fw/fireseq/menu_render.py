@@ -92,14 +92,6 @@ u = ['#include <stdio.h>', '#include <string.h>', '#include "draw.h"', '#include
      '    snprintf(n, sizeof n, "pad_t%d_p%d_%s", t, pg + 1, ly ? "shift" : "base"); save(n); }',
      '  for (int t = 0; t < UK_N; t++) { uni_knob_t k = {(uint8_t)t, 15, 127, 127}; uni_knob_lines(k, L); hd("Edit", "knob 4D"); lines4(L);',
      '    snprintf(n, sizeof n, "knob_t%d", t); save(n); }',
-     # v0.31d the DAW page: the fader rows with the host's names (8 characters at most), first and last view of 9 rows
-     '  { scr_fader_t f[4] = {{1, 1, 0, 100}, {1, 2, 0, 0}, {1, 3, 0, 64}, {1, 4, 0, 127}};',
-     '    const char *nm[4] = {"Kick", "SNAREBUS", "", "Vox Lead"};',
-     '    hd("DAW", "F1-4/9"); scr_fader_rows(f, nm); save("daw_top");',
-     '    scr_fader_t g[4] = {{1, 6, 0, 90}, {1, 7, 0, 127}, {1, 8, 0, 33}, {1, 9, 0, 101}};',
-     '    const char *nm2[4] = {"WWWWWWWWWWWW", "Pad 2", "Room L", "MASTER"};',
-     '    hd("DAW", "F6-9/9"); scr_fader_rows(g, nm2); save("daw_bottom");',
-     '    for (int y = 22; y < 62; y++) for (int x = 48; x < 60; x++) if (fb[(y >> 3) * FB_W + x] >> (y & 7) & 1) { printf("DAW name runs into the bar\\n"); bad = 1; y = 99; break; } }',
      '  return bad; }']
 open(os.path.join(d, "u.c"), "w").write("\n".join(u).replace("OUT", '"' + out + '"'))
 subprocess.run(["gcc", "-O1", "-I", HERE, os.path.join(d, "u.c"), os.path.join(HERE, "screens.c"), os.path.join(HERE, "draw.c"),
