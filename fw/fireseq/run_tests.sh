@@ -19,7 +19,7 @@ c() {     # c <name> <gcc args...>: build a host test, then run it
     else printf '%-14s FAIL  (does not build: %s)\n' "$name" "$(head -1 "$T/$name.err")"; fail=1; fi
 }
 W="-O1 -Wall -Wextra -I."
-c ctl_test     $W ctl_test.c ctl.c
+c sonicell_parts_test $W sonicell_parts_test.c sonicell_parts.c roland_sysex.c\nc roland_sysex_test $W roland_sysex_test.c roland_sysex.c\nc ctl_test     $W ctl_test.c ctl.c
 c uni_test     $W -DUNI_TEST -fsanitize=bounds -fsanitize-undefined-trap-on-error uni_test.c uni.c
 c crash_test   $W crash_test.c crash.c
 c screens_test $W screens_test.c screens.c draw.c

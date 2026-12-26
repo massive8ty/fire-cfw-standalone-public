@@ -3853,6 +3853,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_route_t route = (sonicell_route_t)(physical_row == 0 ? SONICELL_ROUTE_LR : 4u - physical_row);
                 if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
                     edited_global();
+                    uint8_t route_sysex[SONICELL_PART_ROUTE_MAX];
+                    size_t route_n = sonicell_part_route_build(route_sysex, sizeof route_sysex,
+                                                                0x10u, part, route);
+                    if (route_n) midi_sendn(route_sysex, (int)route_n);
                     char *o = cat(status_line, "Part "); o = cat_int(o, (int)part + 1);
                     o = cat(o, " -> ");
                     static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};

@@ -14,6 +14,14 @@ typedef enum {
     SONICELL_ROUTE_COUNT = 4
 } sonicell_route_t;
 
+/* Build one Part's output assignment. L/R uses assign=A; MFX routes select MFX1-3. */
+#define SONICELL_PART_ROUTE_MAX 28u
+#define SONICELL_PART_ROUTES_MAX (SONICELL_PART_COUNT * SONICELL_PART_ROUTE_MAX)
+size_t sonicell_part_route_build(uint8_t *out, size_t capacity, uint8_t device_id,
+                                 unsigned part, sonicell_route_t route);
+size_t sonicell_part_routes_build(uint8_t *out, size_t capacity, uint8_t device_id,
+                                  const uint8_t routes[SONICELL_PART_COUNT]);
+
 /* Returns false for invalid Part/route; leaves the allocation unchanged. */
 bool sonicell_part_route_set(uint8_t routes[SONICELL_PART_COUNT], unsigned part,
                              sonicell_route_t route);
