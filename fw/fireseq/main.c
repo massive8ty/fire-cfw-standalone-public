@@ -2848,22 +2848,24 @@ static void __attribute__((noinline)) render(void)
         unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
         unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
         static const char *const chorus_names[4]={"OFF","CHORUS","DELAY","GM2 CHORUS"};
-        char line[24];
+        char line[24]={0};
         draw_text(0,0,"SONICELL EFFECT CTRL",1);
+        char *heading;
         if(section==SONICELL_SECTION_CHORUS){
-            strcpy(line,"CHORUS "); cat(line,chorus_names[sonicell_effect_type_get(sonicell_effect_types,section)]);
+            heading=cat(line,"CHORUS "); cat(heading,chorus_names[sonicell_effect_type_get(sonicell_effect_types,section)]);
         } else {
-            strcpy(line,section==0?"MFX1 ":section==1?"MFX2 ":"MFX3 ");
-            cat(line,"TYPE "); cat_int(line,sonicell_effect_type_get(sonicell_effect_types,section));
+            heading=cat(line,section==0?"MFX1 ":section==1?"MFX2 ":"MFX3 ");
+            heading=cat(heading,"TYPE "); cat_int(heading,sonicell_effect_type_get(sonicell_effect_types,section));
         }
         draw_text(0,10,line,1);
         for(unsigned k=0;k<4u;k++){
             unsigned p=bank*4u+k;
-            char *o=cat(line,"K"); cat_int(o,k+1u); o=cat(o," P"); cat_int(o,p+1u); o=cat(o,":");
+            line[0]=0;
+            char *o=cat(line,"K"); o=cat_int(o,k+1u); o=cat(o," P"); o=cat_int(o,p+1u); o=cat(o,":");
             if(sonicell_effect_param_valid[section][p])cat_int(o,sonicell_effect_params[section][p]); else cat(o,"READ...");
             draw_text(0,20u+k*10u,line,1);
         }
-        char bankline[20]="BANK "; cat_int(bankline,bank+1u); cat(bankline," KNOB MODE");
+        char bankline[20]={0}; char *bp=cat(bankline,"BANK "); bp=cat_int(bp,bank+1u); cat(bp," KNOB MODE");
         draw_text(0,60,bankline,1);
     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
