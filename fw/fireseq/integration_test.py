@@ -96,7 +96,7 @@ check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
 
 # Undo/Redo has been intentionally removed; normal copy and snapshot features remain.
-check(not re.search(r"\\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_push|steps_undo|steps_redo)\\b", MAIN)
+check(not re.search(r"\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_push|steps_undo|steps_redo)\b", MAIN)
       and "SHIFT + STOP" not in MAIN and "SHIFT + REC" not in MAIN,
       "Undo/Redo implementation and its hardware shortcuts are absent")
 check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snapshot_recall(void)" in MAIN,
