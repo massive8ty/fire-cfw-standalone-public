@@ -859,39 +859,30 @@ static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-/* Compact SonicCell MFX parameter-name lookup. IDs share short labels across effects;
-   each effect stores only 16 one-byte dictionary indexes. Empty slots fall back to P1-P16. */
-/* Packed, deduplicated parameter-name pool. ID 0 is reserved for an unused slot. */
+/* Compact, manual-verified SonicCell MFX parameter labels.
+   Dictionary IDs are shared across effects; each effect stores one-byte indexes.
+   Scope is intentionally limited to effect types 00-65. */
 static const char sonicell_mfx_param_pool[] =
-    "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW\0AP Lvl\0AP MID\0AP M Lv\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0";
-static const uint16_t sonicell_mfx_param_offsets[57] = {
-    0, 1, 7, 13, 18, 23, 27, 32,
-    37, 41, 47, 53, 59, 65, 71, 77,
-    83, 89, 95, 101, 107, 109, 116, 123,
-    131, 138, 145, 152, 160, 166, 173, 180,
-    187, 194, 201, 207, 214, 219, 226, 233,
-    242, 247, 253, 260, 267, 272, 277, 283,
-    289, 295, 302, 309, 317, 324, 329, 336,
-    344
+    "\u0000LFREQ\u0000LGAIN\u0000M1FQ\u0000M1GN\u0000M1Q\u0000M2FQ\u0000M2GN\u0000M2Q\u0000HFREQ\u0000HGAIN\u0000LEVEL\u0000BAND1\u0000BAND2\u0000BAND3\u0000BAND4\u0000BAND5\u0000BAND6\u0000BAND7\u0000BAND8\u0000Q\u0000BSTLOW\u0000BSTMID\u0000BSTHIGH\u0000AP LOW SW\u0000AP LOW LVL\u0000AP MID SW\u0000AP MID LVL\u0000LB SW\u0000LB LVL\u0000BOOSTF\u0000BOOSTG\u0000BSTWID\u0000FILTER\u0000SLOPE\u0000CUTOFF\u0000RESO\u0000F GAIN\u0000MOD SW\u0000MOD WAVE\u0000RATE\u0000DEPTH\u0000ATTACK\u0000MANUAL\u0000PEAK\u0000SENS\u0000POLAR\u0000PHASE\u0000DRIVE SW\u0000DRIVE\u0000VOWEL1\u0000VOWEL2\u0000IN SYNC\u0000IN THR\u0000SPKR\u0000MICSET\u0000MIC LVL\u0000DIR LVL\u0000MIX\u0000";
+static const uint16_t sonicell_mfx_param_offsets[59] = {
+    0, 1, 7, 13, 18, 23, 27, 32, 37, 41, 47, 53, 59, 65, 71, 77, 83, 89, 95, 101, 107, 109, 116, 123, 131, 141, 152, 162, 173, 179, 186, 193, 200, 207, 214, 220, 227, 232, 239, 246, 255, 260, 266, 273, 280, 285, 290, 296, 302, 311, 317, 324, 331, 339, 346, 351, 358, 366, 374
 };
 #define MFX_L(x) ((uint8_t)(x))
 static const uint8_t sonicell_mfx_param_map[66][SONICELL_EFFECT_PARAM_COUNT] = {
     [1] = {MFX_L(1),MFX_L(2),MFX_L(3),MFX_L(4),MFX_L(5),MFX_L(6),MFX_L(7),MFX_L(8),MFX_L(9),MFX_L(10),MFX_L(11)},
-    [2] = {MFX_L(13),MFX_L(14),MFX_L(15),MFX_L(16),MFX_L(17),MFX_L(18),MFX_L(19),MFX_L(20),MFX_L(11)},
+    [2] = {MFX_L(12),MFX_L(13),MFX_L(14),MFX_L(15),MFX_L(16),MFX_L(17),MFX_L(18),MFX_L(19),MFX_L(20),MFX_L(11)},
     [3] = {MFX_L(21),MFX_L(22),MFX_L(23),MFX_L(24),MFX_L(25),MFX_L(26),MFX_L(27),MFX_L(28),MFX_L(29),MFX_L(11)},
     [4] = {MFX_L(30),MFX_L(31),MFX_L(32),MFX_L(2),MFX_L(10),MFX_L(11)},
     [5] = {MFX_L(33),MFX_L(34),MFX_L(35),MFX_L(36),MFX_L(37),MFX_L(38),MFX_L(39),MFX_L(40),MFX_L(41),MFX_L(42),MFX_L(11)},
-    [6] = {MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0),MFX_L(0)},
-    [7] = {MFX_L(45),MFX_L(46),MFX_L(2),MFX_L(10),MFX_L(11)},
-    [8] = {MFX_L(33),MFX_L(43),MFX_L(44),MFX_L(45),MFX_L(46),MFX_L(47),MFX_L(40),MFX_L(41),MFX_L(2),MFX_L(10),MFX_L(11)},
+    [7] = {MFX_L(45),MFX_L(58),MFX_L(2),MFX_L(10),MFX_L(11)},
+    [8] = {MFX_L(33),MFX_L(43),MFX_L(44),MFX_L(45),MFX_L(46),MFX_L(40),MFX_L(41),MFX_L(47),MFX_L(2),MFX_L(10),MFX_L(11)},
     [9] = {MFX_L(48),MFX_L(49),MFX_L(50),MFX_L(51),MFX_L(40),MFX_L(41),MFX_L(52),MFX_L(53)},
     [10] = {MFX_L(54),MFX_L(55),MFX_L(56),MFX_L(57),MFX_L(11)}
 };
 #undef MFX_L
 
-/* Number of real, currently catalogued labels for each effect. Uncatalogued
- * effects remain zero until their manual-verified batch is added. */
-static const uint8_t sonicell_mfx_param_count[66] = { [1] = 11u, [2] = 9u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 8u, [10] = 5u };
+/* Effects without a verified map remain blank rather than showing misleading labels. */
+static const uint8_t sonicell_mfx_param_count[66] = { [1] = 11u, [2] = 10u, [3] = 10u, [4] = 6u, [5] = 11u, [7] = 5u, [8] = 11u, [9] = 8u, [10] = 5u };
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     if (type >= 66u || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
