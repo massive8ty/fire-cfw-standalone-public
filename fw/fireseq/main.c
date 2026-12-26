@@ -336,10 +336,8 @@ typedef struct {
     uint8_t note[DTRACKS];                          /* 0 = default */
     uint8_t chan[DTRACKS];                          /* 1-16, 0 = 10 */
     uint8_t lock_cc[TRACKS_V28];                    /* v0.11 (was reserved, always 0): the CC a track's step locks send, 0 = none (T17-T24: x_lock_cc) */
-    /* v0.7: song mode (appended: older saves load these as zero = song off, empty); v0.42-v0.44 unused, v0.45 back */
-    uint8_t song_on;                                /* 1 = playback follows the song */
-    uint8_t song_pat[16];                           /* slot -> pattern 1-32, 0 = empty (the song ends there) */
-    uint8_t song_rep[16];                           /* slot -> bars 1-8, 0 = 1 */
+    /* Retired Song-mode fields: retained in place for on-flash settings compatibility. */
+    uint8_t reserved_song_legacy[33];
     /* v0.8: live keyboard (taken from the reserved bytes: older saves read zero = defaults) */
     uint8_t kb_track;                               /* NOTE mode plays melodic track M(1 + this), 0-7 */
     uint8_t kb_base;                                /* NOTE mode bottom-left note, 0 = 48 (C3) */
@@ -409,9 +407,8 @@ typedef struct {
     uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
     uint8_t ch_inv;                                 /* v0.44 CHORD: their inversion 0-3 */
     uint8_t root_hi;                                /* v0.44 CHORD: the root came from the piano's high C (chord pads an octave up) */
-    uint8_t song_cur;                               /* v0.46 the song played / edited, 0-7 (0 = song 1 = song_pat / song_rep above) */
-    uint8_t songx_pat[7][16];                       /* songs 2-8's slots (as song_pat) */
-    uint8_t songx_rep[7][16];                       /* and bars (as song_rep) */
+    /* Retired Song-mode extension: keep its 225 bytes reserved to preserve later field offsets. */
+    uint8_t reserved_song_extension[225];
     uint8_t bank_view[4];                           /* v0.47 each STEP knob bank's first track on screen + 1 (0 = T1 / T5 / M1 / M5) */
     uint8_t pat_knob_banks;                       /* PATTERN/SONG free-knob banks in use, 1-4 (default 2) */
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
@@ -766,13 +763,9 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 /* ---------- runtime state ---------- */
 
 static uint32_t loop_last_us, loop_max_us;          /* v0.31: the main loop's longest pass (us), reported by 07 */
-static int queued_pat = -1;                         /* pattern (or, in song mode, slot) to switch to at the bar */
+static int queued_pat = -1;                         /* pattern to switch to at the bar */
 static bool bar_msgs;                               /* v0.30: host 0E 01 = send 0F at each bar start (off at power-on) */
-#define SLOTS 16
-static bool song_edit;                              /* song editor on the pads (v0.45: back) */
 static bool trkvol;                                 /* v0.23: STEP pressed again = one volume fader per track (4 rows) instead of the steps */
-static int song_sel;                                /* slot selected in the editor */
-static int song_slot, song_bar;                     /* playback position in the song */
 static int page;                                    /* visible step page */
 static bool playing;
 static uint8_t play_start_page;
@@ -802,7 +795,7 @@ static int held_row = -1, held_row_t = -1;          /* row button held, and the 
 static ctl_hold_t hold;
 static int held_pad = -1;                           /* the newest held step pad (its pad number), and where it was: */
 static int hold_view, hold_page, hold_pat;          /* if the view, page or pattern moves, the hold is dropped */
-static bool hold_songed;
+/* Song editor removed. */
 static int held_t = -1, held_s = -1;               /* the newest held step (step settings) */
 static void hold_sync(void)
 {
@@ -1491,34 +1484,8 @@ static int ext_late(void) { return (G.swing - 50) * 6 / 50; }   /* swung step: t
 static uint32_t cur_step_us(void) { return (ext_playing && ext_step_len) ? ext_step_len : step_us(); }
 static uint32_t cur_swing_us(void) { return (ext_playing && ext_step_len) ? ext_step_len * (uint32_t)ext_late() / 6 : swing_us(); }
 
-/* ---------- song ---------- */
-/* v0.46 (the owner): 8 songs. Song 1 lives where the one song always did; songs 2-8 are appended. */
-static inline uint8_t *song_pat_a(void) { int c = G.song_cur % 8; return c ? G.songx_pat[c - 1] : G.song_pat; }
-static inline uint8_t *song_rep_a(void) { int c = G.song_cur % 8; return c ? G.songx_rep[c - 1] : G.song_rep; }
-#define SONG_PAT (song_pat_a())
-#define SONG_REP (song_rep_a())
-
-static int song_len(void) { int n = 0; while (n < SLOTS && SONG_PAT[n]) n++; return n; }
-static int slot_reps(int i) { return SONG_REP[i] ? SONG_REP[i] : 1; }
-static bool song_active(void) { return G.song_on && song_len() > 0; }
-
-static void song_goto(int slot)
-{
-    int n = song_len();
-    if (!n) return;
-    song_slot = ((slot % n) + n) % n;
-    song_bar = 0;
-    CURPAT = (uint8_t)(SONG_PAT[song_slot] - 1);
-    touched_global();
-}
-
-/* Called on every 16-step bar boundary while playing (not on the very first step). */
-static void song_bar_end(void)
-{
-    if (queued_pat >= 0) { song_goto(queued_pat); queued_pat = -1; return; }   /* PATTERN up/down in song mode = jump */
-    if (++song_bar >= slot_reps(song_slot)) song_goto(song_slot + 1);
-}
-
+/* Song arrangements and their editor/playback state have been retired. Pattern
+   launch queues and MUTE-mode chains below remain the sole pattern progression logic. */
 /* A step's notes are collected and handed to USB in ONE write, so they leave in one packet.
    (One write per note let the first go out alone and the rest a USB frame later, 2-3 ms.) */
 static uint8_t batch[1024];                         /* up to 341 messages: 32 tracks x (lock + 3 notes + their offs + ends) = 30 bytes each */
@@ -1731,7 +1698,6 @@ static void play_step(uint32_t g, uint32_t now)
     mute_apply(g);
     int was_pat = CURPAT;
     if (g % PAGE == 0 && g > 0 && skip_first_bar_transition) skip_first_bar_transition = false;
-    else if (g % PAGE == 0 && g > 0 && song_active()) song_bar_end();
     else if (g % PAGE == 0 && queued_pat >= 0) { CURPAT = (uint8_t)queued_pat; queued_pat = -1; touched_global(); }
     else if (g % PAGE == 0 && chain_n) {
         if (chain_left <= 0) { chain_i = (chain_i + 1) % chain_n; CURPAT = chain[chain_i]; chain_left = pat_bars(CURPAT); touched_global(); }
@@ -1808,10 +1774,8 @@ static void start(uint32_t now)
 {
     count_in_active = false;
     if (G.clock_out) midi_send1(gstep == 0 ? 0xFA : 0xFB);
-    if (gstep == 0 && song_active()) song_goto(0);  /* after a rewind the song starts from the top */
     if (gstep == 0 && play_start_page) {
         gstep = (uint32_t)play_start_page * PAGE;
-        if (song_active()) song_bar = play_start_page;
         skip_first_bar_transition = true;
     }
     first_step_pending = (gstep == 0 || skip_first_bar_transition);
@@ -1825,34 +1789,6 @@ static void start(uint32_t now)
 }
 
 /* ---------- LEDs ---------- */
-
-static void paint_song_editor(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int R = 0, Gn = 0, B = 0;
-            if (r == 0) {                           /* slots: coloured by their pattern, selected = white */
-                int pt = SONG_PAT[c];
-                if (c == song_sel) R = Gn = B = 7;
-                else if (pt) pat_rgb(pt - 1, 5, &R, &Gn, &B);
-                else if (c == song_len()) R = Gn = B = 1;       /* where the next slot would go */
-                if (song_active() && (playing || ext_playing) && c == song_slot && c != song_sel && ((ms_ticks / 200) & 1)) R = Gn = B = 7;
-            } else if (r == 1 || r == 2) {          /* patterns 1-16 / 17-32 for the selected slot */
-                int p = (r - 1) * 16 + c;
-                pat_rgb(p, SONG_PAT[song_sel] == p + 1 ? 7 : 2, &R, &Gn, &B);
-            } else if (c < 8) {                     /* bottom row: bars 1-8 */
-                int reps = SONG_PAT[song_sel] ? slot_reps(song_sel) : 0;
-                Gn = (c < reps) ? (c == reps - 1 ? 7 : 3) : 1;
-            } else {                                /* v0.46 pads 9-16: songs 1-8: the current one white, songs with slots cyan, empty dim */
-                int sg = c - 8, has = sg ? G.songx_pat[sg - 1][0] : G.song_pat[0];
-                if (sg == G.song_cur % 8) R = Gn = B = 7; else if (has) { Gn = 3; B = 3; } else B = 1;
-            }
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-}
 
 /* MUTE ALT + track pad toggles global STACK membership; STACK tracks layer with their column peers. */
 static bool in_chain(int p) { for (int k = 0; k < chain_n; k++) if (chain[k] == p) return true; return false; }
@@ -2034,18 +1970,17 @@ static void paint_trkvol(void)
     }
 }
 
-/* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = the current one (or, in
-   song mode, the one picked for recolouring), blinking = queued, grey = empty. */
+/* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = current, blinking = queued. */
 static void paint_picker(void)
 {
-    int cur = song_active() ? picker_sel : CURPAT;
+    int cur = CURPAT;
     bool blink = (ms_ticks / 150) & 1;
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0;
             if (r < 2) {
                 int p = r * 16 + c;
-                int k = p == cur ? 7 : (!song_active() && p == queued_pat) ? (blink ? 7 : 2) : 2;
+                int k = p == cur ? 7 : p == queued_pat ? (blink ? 7 : 2) : 2;
                 pat_rgb(p, k, &R, &Gn, &B);
             }
             led_set(led_pad(r, c, 0), R);
@@ -2090,8 +2025,7 @@ static void __attribute__((noinline)) paint(void)
     else if (mode == MODE_UNI) paint_uni();
     else if (mode == MODE_MUTE) paint_mute();
     else if (mode == MODE_DRUM) paint_drum();
-    else if (song_edit) paint_song_editor();
-    else if (trkvol) paint_trkvol();
+     else if (trkvol) paint_trkvol();
     else {
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
@@ -2148,8 +2082,8 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
     }
     }
-    led_set(LED_PATSONG_G, G.song_on ? 7 : 0);       /* song mode */
-    led_set(LED_PATSONG_Y, song_edit ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_MUTE ? 7 : 0);   /* v0.45: the launcher lit, the song editor blinks */
+    led_set(LED_PATSONG_G, 0);                       /* retired Song-mode indicator */
+    led_set(LED_PATSONG_Y, mode == MODE_MUTE ? 7 : 0);
     led_set(LED_SHIFT_Y, fire_held(IN_SHIFT) ? 7 : 1);
     led_set(LED_ALT_Y, fire_held(IN_ALT) ? 7 : row_clear_ok() ? (((ms_ticks / 300) & 1) ? 7 : 1) : 1);   /* v0.40f: blinks = ALT clears the held row */
     /* The four lights beside KNOB MODE (CHANNEL / MIXER / USER 1 / USER 2): only the selected one is lit. The other three
@@ -2837,16 +2771,8 @@ static void __attribute__((noinline)) render(void)
     }
     pop_kind = 0;
     char left[24], ctx[16], stat[24];
-    if (song_active()) {                            /* S<slot>/<len> P<pattern> <bar>/<bars> */
-        o = cat(left, "S"); o = cat_int(o, song_slot + 1); o = cat(o, "/"); o = cat_int(o, song_len());
-        o = cat(o, " P"); o = cat_int(o, CURPAT + 1); o = cat(o, " "); o = cat_int(o, song_bar + 1);
-        o = cat(o, "/"); o = cat_int(o, slot_reps(song_slot));
-        if (queued_pat >= 0) { o = cat(o, ">S"); cat_int(o, queued_pat + 1); }
-    } else {
-        o = cat(left, "PAT "); o = cat_int(o, CURPAT + 1);
-        if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
-        if (G.song_on) cat(o, " nosong");
-    }
+    o = cat(left, "PAT "); o = cat_int(o, CURPAT + 1);
+    if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
     bool step_held = held_t >= 0 && hold.n && held_row < 0 && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && (steps_get(CURPAT, held_t, held_s) & 3);
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
@@ -2890,8 +2816,7 @@ static void __attribute__((noinline)) render(void)
             o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
         }
     }
-    else if (song_edit) cat(ctx, "Song");
-    else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
+     else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
         int lo = 127, hi = 1;
         for (int i = 0; i < hold.n; i++) {
             step_t hv;
@@ -2974,14 +2899,13 @@ static void __attribute__((noinline)) render(void)
         const char *lp[4] = {L0, L1, L2, L3};
         scr_lines(lp);
     } else if (picker_on()) {                       /* the pattern picker */
-        int p = song_active() ? picker_sel : CURPAT;
+        int p = CURPAT;
         draw_text(0, 28, "Patterns: tap one", 1);
         o = cat(buf, "P"); o = cat_int(o, p + 1); o = cat(o, pat_empty(p) ? " (empty)" : "");
         draw_text(0, 37, buf, 1);
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
-        if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
+     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
         if (mute_cc_view) {
             int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
                      held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
@@ -3095,15 +3019,7 @@ static void __attribute__((noinline)) render(void)
             if (uni_last_knob >= 0 && uni_last_knob >> 2 == (G.uni_bank & 3)) mark = uni_last_knob & 3;
             scr_uni_knobs(lp, val, used, mark);
         }
-    } else if (song_edit) {                         /* song editor help */
-        o = cat(buf, "Song "); o = cat_int(o, G.song_cur % 8 + 1); o = cat(o, "  slot "); cat_int(o, song_sel + 1);
-        draw_text(0, 28, buf, 1);
-        if (SONG_PAT[song_sel]) { o = cat(buf, "pattern "); o = cat_int(o, SONG_PAT[song_sel]); o = cat(o, "  bars "); cat_int(o, slot_reps(song_sel)); }
-        else cat(buf, "(empty)");
-        draw_text(0, 37, buf, 1);
-        draw_text(0, 46, "1:slot 2-3:pat 4:bars", 1);
-        draw_text(0, 55, "pads 9-16: songs 1-8", 1);
-    } else if (step_held) {                         /* step settings (the header names the step and the page) */
+     } else if (step_held) {                         /* step settings (the header names the step and the page) */
         step_t sv; steps_read(CURPAT, held_t, held_s, &sv);
         uint8_t b = sv.b;
         if (!rt_track_is_melodic(held_t)) {       /* T1-T32 dedicated 1A-1D / 2A-2D editor */
@@ -3314,10 +3230,6 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
 static int pattern_for_step(uint32_t g)
 {
     if (g < gstep || g % PAGE || g == 0) return CURPAT;
-    if (song_active()) {
-        int slot = queued_pat >= 0 ? queued_pat : (song_bar + 1 >= slot_reps(song_slot) ? (song_slot + 1) % song_len() : song_slot);
-        return SONG_PAT[slot] - 1;
-    }
     if (queued_pat >= 0) return queued_pat;
     if (chain_n && chain_left <= 0) return chain[(chain_i + 1) % chain_n];   /* v0.42 (a v0.41 miss): a chain's next entry */
     return CURPAT;
@@ -3557,8 +3469,7 @@ static void solo_to(uint64_t v)
    position carries on: every track plays where the shared step counter says, in the new pattern). Song mode goes off. */
 static void launch(int p, int how)
 {
-    if (song_active()) { G.song_on = false; queued_pat = -1; status_brief("song off"); }   /* (the launcher plays patterns, not the song) */
-    bool run = playing || ext_playing;
+     bool run = playing || ext_playing;
     if (how == 1) {
         if (chain_n >= (int)sizeof chain) { status_brief("chain full"); return; }
         chain[chain_n++] = (uint8_t)p; queued_pat = -1;
@@ -3664,7 +3575,7 @@ static void set_mode(int m)
     hold_clear();            /* a held step pad no longer means anything */
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
-    if (m != MODE_STEP) { song_edit = false; trkvol = false; } else trkvol = trkvol_last;
+    if (m != MODE_STEP) trkvol = false; else trkvol = trkvol_last;
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
     if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
@@ -3674,25 +3585,14 @@ static void set_mode(int m)
 static void pattern_step(int dir, bool copy)
 {
     if (!copy) chain_n = 0;                         /* v0.41: a pattern picked another way ends a chain */
-    if (song_active() && !copy) {                   /* song mode: PATTERN = next / previous slot */
-        int base = queued_pat >= 0 ? queued_pat : song_slot;
-        int to = (base + (dir > 0 ? 1 : song_len() - 1)) % song_len();
-        if (playing || ext_playing) queued_pat = to; else song_goto(to);
-        dirty = true;
-        return;
-    }
-    int base = (queued_pat >= 0 && !song_active()) ? queued_pat : CURPAT;   /* (song mode queues slots) */
+    int base = queued_pat >= 0 ? queued_pat : CURPAT;
     int to = (base + (dir > 0 ? 1 : PATTERNS - 1)) % PATTERNS;
     if (copy) {
         cancel_save_of(KIND_PAT(to));
         if (!steps_copy_pattern(CURPAT, to)) { pool_full(); return; }
         G.pat_col[to] = (uint8_t)(pat_col_idx(CURPAT) + 1);   /* the copy takes the colour too */
         edited_pattern(to); edited_global();
-        if (song_active()) {                        /* song mode: copy only; the song decides what plays */
-            char *o = cat(status_line, "copy>P"); cat_int(o, to + 1);
-            dirty = true; return;
-        }
-    }
+     }
     if (playing || ext_playing) queued_pat = to;
     else { CURPAT = (uint8_t)to; queued_pat = -1; }
     dirty = true; touched_global();
@@ -4218,32 +4118,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (pad >= 0 && song_edit) {                /* song editor */
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            if (r == 0) {
-                if (fire_held(IN_SHIFT)) {          /* SHIFT + slot: clear it (later slots move up) */
-                    for (int i = c; i < SLOTS - 1; i++) { SONG_PAT[i] = SONG_PAT[i + 1]; SONG_REP[i] = SONG_REP[i + 1]; }
-                    SONG_PAT[SLOTS - 1] = 0; SONG_REP[SLOTS - 1] = 0;
-                    if (song_slot >= song_len()) song_slot = 0;
-                    edited_global();
-                }
-                song_sel = c > song_len() ? song_len() : c;   /* no gaps: at most one past the end */
-                if (song_sel >= SLOTS) song_sel = SLOTS - 1;
-            } else if (r == 1 || r == 2) {          /* pattern 1-32 for the selected slot */
-                SONG_PAT[song_sel] = (uint8_t)((r - 1) * 16 + c + 1);
-                edited_global();
-            } else if (c >= 8) {                    /* v0.46 bottom row pads 9-16: songs 1-8 (play + edit that one) */
-                G.song_cur = (uint8_t)(c - 8); song_sel = 0; touched_global();
-                if (song_active()) { if (playing || ext_playing) queued_pat = 0; else song_goto(0); }   /* (the new song from its first slot, at the bar) */
-                static char sm[8]; char *so = cat(sm, "song "); cat_int(so, c - 7); status_brief(sm);
-            } else if (SONG_PAT[song_sel]) {        /* bottom row pads 1-8: bars for the selected slot */
-                SONG_REP[song_sel] = (uint8_t)(c + 1);
-                edited_global();
-            }
-            dirty = true;
-            continue;
-        }
-        if (pad >= 0) {
+         if (pad >= 0) {
             int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
             if (!down) {                            /* release: a lit step tapped (not edited) turns off */
@@ -4364,12 +4239,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (!down && idx == UNI_EDIT_BTN && mode == MODE_UNI) uni_edit_end();   /* v0.31: ALT let go = the edit is done */
         if (!down && idx == IN_STEP) {              /* v0.47: a plain tap on the steps = the track volume faders, and back */
-            if (step_down && !step_used && mode == MODE_STEP && !song_edit && !picker_on()) { trkvol = !trkvol; hold_clear(); }   /* a held step means nothing in the other view */
+            if (step_down && !step_used && mode == MODE_STEP && !picker_on()) { trkvol = !trkvol; hold_clear(); }   /* a held step means nothing in the other view */
             step_down = false; dirty = true;
             continue;
         }
-        if (!down && idx == IN_PATSONG) {           /* v0.45: let go on the launcher: a plain tap = the song editor; patterns tapped meanwhile = a chain, stay */
-            if (ps_down && !ps_used && mode == MODE_MUTE) { set_mode(MODE_STEP); song_edit = true; trkvol = false; }
+        if (!down && idx == IN_PATSONG) {
             ps_down = false; dirty = true;
             continue;
         }
@@ -4392,26 +4266,20 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_STOP:
             stop(true); break;
-        case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
-            if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
-                G.song_on = !G.song_on;
-                queued_pat = -1; chain_n = 0;       /* a queued slot / pattern means something else now (a chain too) */
-                if (G.song_on && song_len()) {
-                    if (playing || ext_playing) queued_pat = 0;  /* join the song at the next bar */
-                    else song_goto(0);
-                }
-                cat(status_line, G.song_on ? "song on" : "song off");
-                touched_global();
-            } else if (mode == MODE_MUTE) { ps_down = true; ps_used = false; }   /* on the launcher: decided when let go (a tap = the song editor) */
-            else { set_mode(MODE_MUTE); ps_down = true; ps_used = true; }   /* elsewhere (the song editor too): the launcher at once; held, it chains */
+        case IN_PATSONG:                            /* MUTE-mode pattern launcher; holding while tapping patterns builds a chain. */
+            if (fire_held(IN_SHIFT)) {
+                /* SHIFT is intentionally a no-op here: Song mode has been retired. */
+            } else {
+                if (mode != MODE_MUTE) set_mode(MODE_MUTE);
+                ps_down = true; ps_used = true;
+            }
             dirty = true;
             break;
         case IN_STEP:                               /* v0.23: pressed again while on the steps = the track volume faders, and back */
             if (fire_held(IN_SHIFT)) { accent_on = !accent_on; status_brief(accent_on ? "accent on" : "accent off"); break; }   /* v0.45: SHIFT + STEP = accent mode */
             if (fire_held(IN_ALT)) { tap_tempo(); break; }   /* v0.24: ALT + STEP = tap tempo (a plain STEP is unchanged) */
             step_down = true;                       /* v0.47: held + SELECT = 4 tracks a click / push = jump; the flip waits for the release */
-            if (mode == MODE_STEP && song_edit) { song_edit = false; trkvol = false; step_used = true; dirty = true; break; }   /* v0.49c (public issue 7): the song editor is STEP mode too, so STEP did nothing there: now = the steps, again = the track faders */
-            step_used = !(mode == MODE_STEP && !song_edit && !picker_on());
+             step_used = !(mode == MODE_STEP && !song_edit && !picker_on());
             if (step_used) set_mode(MODE_STEP);     /* from elsewhere: the steps at once (holding it still jumps) */
             break;
         case IN_NOTE:                               /* NOTE/CHORD live modes removed to recover firmware flash */
@@ -4478,7 +4346,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_ALT)) { pattern_step(idx == IN_PAT_UP ? 1 : -1, true); break; }   /* ALT: copy, at once */
             pat_btn = idx; picker_used = false; pat_down_ms = ms_ticks;   /* hold = the picker; a quick press steps on release */
-            picker_sel = song_active() && SONG_PAT[song_slot] ? SONG_PAT[song_slot] - 1 : CURPAT;
+            picker_sel = CURPAT;
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
@@ -4983,18 +4851,14 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
         }
         break;
     case HC_QUEUE: {                                /* 0D: the PATTERN buttons' rule (pattern_step / the picker), from the host */
-        bool song = song_active();
         int q = queued_pat;
-        int r = ctl_queue_pat(h.arg, song, song_len(), PATTERNS, playing || ext_playing, CURPAT, &q);
+        int r = ctl_queue_pat(h.arg, false, 0, PATTERNS, playing || ext_playing, CURPAT, &q);
         if (r == CQ_QUEUE) queued_pat = q;
-        else if (r == CQ_NOW) {
-            if (song) song_goto(h.arg);
-            else { CURPAT = (uint8_t)h.arg; queued_pat = -1; }
-        }
-        if (r != CQ_REFUSE) { dirty = true; chain_n = 0; if (!song) touched_global(); }   /* (v0.41: ends a chain) */
+        else if (r == CQ_NOW) { CURPAT = (uint8_t)h.arg; queued_pat = -1; }
+        if (r != CQ_REFUSE) { dirty = true; chain_n = 0; touched_global(); }
         if (tud_midi_mounted()) {
             const uint8_t R[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x0D, (uint8_t)(r != CQ_REFUSE), (uint8_t)(CURPAT & 0x7F),
-                                 (uint8_t)(queued_pat >= 0 ? queued_pat & 0x7F : CTL_NO_SLOT), (uint8_t)song, 0xF7};
+                                 (uint8_t)(queued_pat >= 0 ? queued_pat & 0x7F : CTL_NO_SLOT), 0, 0xF7};
             tud_midi_stream_write(0, R, sizeof R);
         }
         break;
@@ -5074,8 +4938,7 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
         all_notes_off();                            /* a start without a stop first: clean slate */
         ext_clock = true; ext_last_ms = ms_ticks; playing = false; ext_playing = true; ext_ticks = 0; gstep = 0;
         ext_step_at = ext_even_at = ext_step_len = 0; ext_odd_due = false; rec_chord_t = -1;
-        if (song_active()) song_goto(0);
-        dirty = true; return;
+         dirty = true; return;
     }
     if (b == 0xFB) { ext_playing = true; dirty = true; return; }
     if (b == 0xFC) { stop(false); return; }
