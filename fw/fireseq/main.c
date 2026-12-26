@@ -4606,16 +4606,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,next);
                 if(n) {
                     midi_sendn(message,(int)n);
-                    /* Mark the shadow unknown until the device confirms the write.
-                       Immediately request readback so the next move starts from reality. */
-                    sonicell_effect_param_valid[section][parameter] = false;
+                    /* Keep the local shadow live while the user is moving the knob.
+                       A per-detent RQ1 caused the control to lock whenever a reply was
+                       delayed, filtered, or not recognised by the parser. The write is
+                       reflected optimistically; any genuine SonicCell DT1 readback can
+                       still replace it asynchronously in sonicell_effect_param_receive.
+                       Do not echo a read request after every write. */
+                    sonicell_effect_params[section][parameter] = (int16_t)next;
+                    sonicell_effect_param_valid[section][parameter] = true;
                     sonicell_effect_param_requested[section][parameter] = false;
-                    uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-                    size_t rn = sonicell_effect_param_request_build(request,sizeof request,0x10u,section,parameter);
-                    if (rn) {
-                        midi_sendn(request,(int)rn);
-                        sonicell_effect_param_requested[section][parameter] = true;
-                    }
                 }
             }
             char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
