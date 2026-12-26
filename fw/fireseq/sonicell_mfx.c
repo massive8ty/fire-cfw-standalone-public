@@ -434,31 +434,45 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
     const int16_t *values;const char *const *labels;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
-    out[0]='\0';
+    out[0]='\\0';
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count)){mfx_append(out,capacity,used,"?");return true;}
         for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,labels[i]);return true;}
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
-    if(info->unit==SONICELL_MFX_UNIT_DB&&raw>0)used=mfx_append(out,capacity,used,"+");
-    if(info->scale>1){
-        int32_t whole=raw/info->scale,fraction=raw%info->scale;if(fraction<0)fraction=-fraction;
-        used=mfx_append_i32(out,capacity,used,whole);
-        if(info->decimals){used=mfx_append(out,capacity,used,".");int32_t divisor=info->scale/10;
-            for(unsigned i=0;i<info->decimals;i++){int32_t digit=divisor>0?fraction/divisor:0;char d[2]={(char)('0'+(digit%10)),0};used=mfx_append(out,capacity,used,d);if(divisor>1)fraction%=divisor;divisor/=10;}}
-    }else used=mfx_append_i32(out,capacity,used,raw);
-    if(info->unit==SONICELL_MFX_UNIT_BALANCE) {
+    if(info->unit==SONICELL_MFX_UNIT_BALANCE){
         used=mfx_append(out,capacity,used,"D");
         used=mfx_append_i32(out,capacity,used,100-raw);
         used=mfx_append(out,capacity,used,":");
         used=mfx_append_i32(out,capacity,used,raw);
         (void)mfx_append(out,capacity,used,"W");
-    } else if(info->unit==SONICELL_MFX_UNIT_PAN) {
+        return true;
+    }
+    if(info->unit==SONICELL_MFX_UNIT_PAN){
         if(raw<0){used=mfx_append(out,capacity,used,"L");(void)mfx_append_i32(out,capacity,used,-raw);}
         else if(raw>0){used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used,"R");}
         else (void)mfx_append(out,capacity,used,"0");
-    } else if(info->unit&&info->unit<sizeof units/sizeof units[0]){
+        return true;
+    }
+    if(info->unit==SONICELL_MFX_UNIT_DB&&raw>0)used=mfx_append(out,capacity,used,"+");
+    if(info->scale>1){
+        int32_t whole=raw/info->scale,fraction=raw%info->scale;
+        if(fraction<0)fraction=-fraction;
+        used=mfx_append_i32(out,capacity,used,whole);
+        if(info->decimals){
+            used=mfx_append(out,capacity,used,".");
+            int32_t divisor=info->scale/10;
+            for(unsigned i=0;i<info->decimals;i++){
+                int32_t digit=divisor>0?fraction/divisor:0;
+                char d[2]={(char)('0'+(digit%10)),0};
+                used=mfx_append(out,capacity,used,d);
+                if(divisor>1)fraction%=divisor;
+                divisor/=10;
+            }
+        }
+    }else used=mfx_append_i32(out,capacity,used,raw);
+    if(info->unit&&info->unit<sizeof units/sizeof units[0]){
         used=mfx_append(out,capacity,used," ");
         (void)mfx_append(out,capacity,used,units[info->unit]);
     }
