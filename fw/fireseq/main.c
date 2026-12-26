@@ -2,7 +2,6 @@
  *
  * 32 tracks x up to 128 steps, each track with its OWN length (polyrhythms), 32 patterns, all saved.
  *   T1-T24 drum tracks (one note each, or a CC: hold row + SHIFT + knob 4); M1-M8 melodic tracks (every step has its own note).
- *   SHIFT + REC       undo the last edit of a pattern's steps (again = redo)
  *   Pads              4 visible tracks x 16 visible steps: tap toggles a step
  *   SHIFT + pad       velocity tier on a lit step: accent (127) -> soft (60) -> normal (100)
  *   ALT + pad         that track's length = up to this step (1-128)
@@ -592,7 +591,6 @@ static inline void rt_set_track_note(int t, uint8_t n)
 }
 
 static void edited_global(void);
-static void undo_track_note_before_copy(int rt);
 
 /* Copy step data across track types and translate the track-level note where needed.
    T -> M expands the drum's configured note onto every active melodic step.
@@ -618,7 +616,6 @@ static bool copy_track_runtime(int srcp, int src, int dstp, int dst)
             }
         }
     } else if (src_mel && !dst_mel && first_note) {
-        undo_track_note_before_copy(dst);
         rt_set_track_note(dst, first_note);
         edited_global();
     }
@@ -931,62 +928,6 @@ static void rec_finish(int i, uint32_t now);
 static bool ext_odd_due;                            /* external clock: the swung (odd) step of this pair hasn't played */
 static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
 
-/* UNDO (v0.29): SHIFT + REC restores a pattern's steps + lengths; again = redo. An edit is one
-   GESTURE: a step pad from press to release, one tap, a pattern copy (the pattern copied INTO), or a whole REC take.
-   The pattern record is the main snapshot. The destination drum-note assignment is also snapshotted when an M -> T
-   cross-type copy changes it, so undo/redo treats that conversion as one operation. Other settings (channels, mutes,
-   tempo, CC tracks ...) remain outside pattern undo. */
-#define UNDO_MAX 1536                               /* one pattern's record: 548 head + ~330 drum / ~160 melodic steps (RAM: 2 of these) */
-static uint8_t undo_buf[2][UNDO_MAX];
-static uint16_t undo_len[2];
-static uint8_t undo_col[2];                         /* pattern colour travels with a copy's undo / redo */
-static int undo_cur;                                /* the buffer holding the state SHIFT + REC goes back to */
-static int undo_pat = -1;                           /* its pattern, -1 = nothing to undo */
-static bool undo_redo;                              /* that state is what an undo replaced: SHIFT + REC = redo */
-static bool undo_open, undo_used;                   /* a gesture is under way / it has changed its pattern */
-static int undo_gpat;                               /* the gesture's pattern */
-static bool undo_gok;                               /* its snapshot fitted the spare buffer */
-static bool undo_rec;                               /* the gesture is a REC take (record_step opened it): it lasts while REC records */
-static bool undo_big;                               /* the last edit had no undo: its pattern was too big for the buffer */
-static bool undo_note_valid[2];                      /* an M -> T copy changed a track-level note in this undo snapshot */
-static uint8_t undo_note_track[2], undo_note_value[2];
-static void undo_track_note_before_copy(int rt)
-{
-    int b = undo_cur ^ 1;
-    if (!undo_open || !undo_gok || rt < 0 || rt >= RT_DRUM_TRACKS) return;
-    undo_note_valid[b] = true;
-    undo_note_track[b] = (uint8_t)rt;
-    undo_note_value[b] = rt_track_note(rt);
-}
-/* pattern p's record into buffer b */
-static bool undo_take(int p, int b)
-{
-    uint32_t n = steps_record_len(p);
-    if (n > UNDO_MAX) { undo_len[b] = 0; return false; }
-    steps_record_copy(p, undo_buf[b]);              /* (a bulk copy: a press must not stall the step clock) */
-    undo_len[b] = (uint16_t)n;
-    return true;
-}
-/* before a gesture's first change to pattern p */
-static void undo_begin(int p, bool rec)
-{
-    if (undo_open && undo_gpat == p) { if (rec) undo_rec = true; return; }
-    undo_open = true; undo_used = false; undo_gpat = p; undo_rec = rec;
-    int spare = undo_cur ^ 1;
-    undo_gok = undo_take(p, spare);
-    undo_col[spare] = G.pat_col[p];
-    undo_note_valid[spare] = false;
-}
-/* the pattern really changed (edited_pattern / touched_pattern) */
-static void undo_edited(int p)
-{
-    if (!undo_open || undo_used || p != undo_gpat) return;
-    undo_used = true; undo_redo = false;
-    undo_big = !undo_gok;
-    if (undo_gok) { undo_cur ^= 1; undo_pat = p; }
-    else undo_pat = -1;                             /* too big to keep: this edit has no undo (the screen says so on SHIFT + REC) */
-}
-
 static int kctx(void);                              /* (below, with the knob banks) */
 static uint8_t *kc_bank(int c);
 
@@ -1003,7 +944,7 @@ static void cancel_save_of(int kind)
     if (save_forced_run) save_force = true;         /* a SAVE NOW that was cut short still saves with AUTOSAVE off */
     if (!save_due) save_soon();
 }
-static void edited_pattern(int p) { undo_edited(p); cancel_save_of(KIND_PAT(p)); pat_dirty |= (uint32_t)(1u << p); save_soon(); }
+static void edited_pattern(int p) { cancel_save_of(KIND_PAT(p)); pat_dirty |= (uint32_t)(1u << p); save_soon(); }
 static void edited_global(void) { global_dirty = true; save_soon(); }
 /* Moving around (pattern choice, mutes, octave, song on/off ...) and live-play gestures (tempo, swing,
    clock out, recorded hits): remembered with the next save, but doesn't start one by itself while
@@ -1037,7 +978,7 @@ static void rt_trk_level_set(int rt, int lv)
    counts); the pattern then waits for the next save instead of re-arming the timer. */
 static void touched_pattern(int p)
 {
-    undo_edited(p);
+    
     if (store2_busy_kind() == KIND_PAT(p)) { store2_cancel(); saving_kind = -1; save_run = false; }
     pat_dirty |= (uint32_t)(1u << p);
     touched_lazy();
@@ -1799,7 +1740,6 @@ static void rt_track_length_step(int rt, int dir)
     if (next < 16) next = 16;
     if (next > MAXSTEPS) next = MAXSTEPS;
     if (next == old) return;
-    undo_begin(CURPAT, false);
     steps_len[CURPAT][rt] = (uint8_t)next;
     edited_pattern(CURPAT);
     dirty = true;
@@ -2135,71 +2075,6 @@ static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_c
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
 
-/* STEP edits and live MUTE CC edits share a two-action chronological undo history. */
-enum { UNDO_EVENT_STEP = 1, UNDO_EVENT_CC = 2 };
-static uint8_t undo_event[2], undo_event_count, undo_event_pos;
-typedef struct {
-    uint8_t kc, bank, knob, channel, cc, old_knob, new_knob, old_fader, new_fader;
-    int8_t slot;
-} cc_undo_t;
-static cc_undo_t cc_undo[2];
-static uint8_t cc_undo_count, cc_undo_pos;
-static void undo_event_push(uint8_t type)
-{
-    if (undo_event_pos < undo_event_count) undo_event_count = undo_event_pos;
-    if (undo_event_count == 2) {
-        undo_event[0] = undo_event[1];
-        undo_event_count = undo_event_pos = 1;
-    }
-    undo_event[undo_event_count++] = type;
-    undo_event_pos = undo_event_count;
-}
-void steps_undo_event_push(void)
-{
-    if (cc_undo_pos < cc_undo_count) cc_undo_count = cc_undo_pos;
-    undo_event_push(UNDO_EVENT_STEP);
-}
-void steps_undo_event_clear(void)
-{
-    undo_event_count = undo_event_pos = 0;
-    cc_undo_count = cc_undo_pos = 0;
-}
-static void cc_undo_push(int kc, int bank, int knob, uint8_t channel, int cc, int slot,
-                         uint8_t old_knob, uint8_t new_knob, uint8_t old_fader, uint8_t new_fader)
-{
-    if (old_knob == new_knob && old_fader == new_fader) return;
-    steps_undo_truncate_redo();
-    if (cc_undo_pos < cc_undo_count) cc_undo_count = cc_undo_pos;
-    if (cc_undo_count == 2) {
-        cc_undo[0] = cc_undo[1];
-        cc_undo_count = cc_undo_pos = 1;
-    }
-    cc_undo[cc_undo_count++] = (cc_undo_t){
-        (uint8_t)kc, (uint8_t)bank, (uint8_t)knob, channel, (uint8_t)cc,
-        old_knob, new_knob, old_fader, new_fader, (int8_t)slot
-    };
-    cc_undo_pos = cc_undo_count;
-    undo_event_push(UNDO_EVENT_CC);
-}
-static bool cc_undo_apply(bool redo)
-{
-    if (redo ? cc_undo_pos >= cc_undo_count : cc_undo_pos == 0) return false;
-    uint8_t index = redo ? cc_undo_pos : (uint8_t)(cc_undo_pos - 1);
-    cc_undo_t *u = &cc_undo[index];
-    uint8_t knob_value = redo ? u->new_knob : u->old_knob;
-    uint8_t midi_value = u->slot >= 0 ? (redo ? u->new_fader : u->old_fader) : knob_value;
-    kb_val[u->kc][u->bank][u->knob] = knob_value;
-    if (u->slot >= 0) {
-        fad_val_set(u->slot, midi_value);
-        edited_global();
-    }
-    midi_send3((uint8_t)(0xB0 | u->channel), u->cc, midi_value);
-    pat_live_cc = u->cc; pat_live_value = midi_value; pat_live_cc_ms = ms_ticks;
-    if (redo) cc_undo_pos++; else cc_undo_pos--;
-    dirty = true;
-    status_brief(redo ? "redo CC" : "undo CC");
-    return true;
-}
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
@@ -2363,7 +2238,7 @@ static const char *const help_pages[] = {
     "PLAY: start/stop\0" "STOP: stop, rewind\0" "SH+SELECT: tempo\0"
     "SH+ALT+SELECT: x10\0" "SH+PLAY: clock out\0" "SH+DRUM: tap tempo\0"
     "SH+STEP: accent\0" "REC: record live\0" "STEP again: levels\0"
-    "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "SH+REC: undo/redo\0"
+    "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "                \0"
     "KNOB: next bank\0",
     /* page 12 */
     "GRID: octave\0" "SELECT: track M1-8\0" "ALT+SEL: channel\0"
@@ -3310,7 +3185,6 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
     if (g >= gstep || (playing && pending >= 0 && (uint32_t)pending == g))
         rec_skip[rt] = (int32_t)g + 1;               /* that step hasn't played yet: don't play it twice */
     int P = pattern_for_step(g);                    /* a hit just before a bar that switches pattern goes into the NEW one */
-    undo_begin(P, true);                            /* the whole REC take is one edit (the gesture stays open while REC records) */
     int s = (int)(g % (uint32_t)rt_tlen(P, rt));
     uint8_t old = steps_get(P, rt, s);
     bool ok = true;
@@ -3394,57 +3268,6 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
-/* SHIFT + STOP = undo; SHIFT + REC = redo. */
-static void undo_do(bool redo)
-{
-    undo_open = false;
-    bool have_event = redo ? undo_event_pos < undo_event_count : undo_event_pos > 0;
-    if (have_event) {
-        uint8_t type = redo ? undo_event[undo_event_pos] : undo_event[undo_event_pos - 1];
-        bool applied = false;
-        if (type == UNDO_EVENT_STEP) {
-            int step_pattern = redo ? steps_redo() : steps_undo();
-            if (step_pattern >= 0) {
-                undo_pat = -1; undo_len[0] = undo_len[1] = 0;
-                cancel_save_of(KIND_PAT(step_pattern));
-                edited_pattern(step_pattern);
-                edited_global();
-                dirty = true;
-                status_brief(redo ? "redo step" : "undo step");
-                applied = true;
-            }
-        } else if (type == UNDO_EVENT_CC) {
-            applied = cc_undo_apply(redo);
-        }
-        if (applied) {
-            if (redo) undo_event_pos++; else undo_event_pos--;
-            return;
-        }
-    }                              /* a running gesture (a REC take) ends here: its next change is a new edit */
-    static char undo_msg[12];                       /* v0.40g: the undo messages are brief (they go by themselves) */
-    if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : redo ? "no redo" : "no undo"); return; }
-    if (redo != undo_redo) { status_brief(redo ? "no redo" : "no undo"); return; }
-    int p = undo_pat, spare = undo_cur ^ 1;
-    bool keep = undo_take(p, spare);                /* what is there now: the redo */
-    undo_col[spare] = G.pat_col[p];
-    undo_note_valid[spare] = undo_note_valid[undo_cur];
-    if (undo_note_valid[spare]) {
-        undo_note_track[spare] = undo_note_track[undo_cur];
-        undo_note_value[spare] = rt_track_note(undo_note_track[undo_cur]);
-    }
-    cancel_save_of(KIND_PAT(p));                    /* a save of p reads the live steps: it must not see them change */
-    if (!steps_record_load(p, undo_buf[undo_cur], undo_len[undo_cur])) { pool_full(); return; }   /* (refused = nothing changed) */
-    G.pat_col[p] = undo_col[undo_cur];               /* pattern copies also undo / redo their copied colour */
-    if (undo_note_valid[undo_cur]) rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);
-    edited_pattern(p);                              /* saved like any edit (undo_open is off: not an undo point of its own) */
-    edited_global();
-    char *o = cat(undo_msg, redo ? "redo P" : "undo P"); cat_int(o, p + 1);
-    status_brief(undo_msg);
-    undo_redo = !redo;
-    if (keep) undo_cur = spare; else undo_pat = -1;
-    dirty = true;
-}
-
 /* v0.40 mutes + solo, with MUTE mode's timing: while playing, "beat" / "bar" queue the change for that boundary (the
    pads blink until it lands), like the MPC5000 / MPC X mute quantise; stopped, it lands at once. */
 static bool mutes_wait(void) { return (playing || ext_playing) && G.mute_timing % MT_N != MT_NOW; }
@@ -3661,7 +3484,6 @@ static void pattern_step(int dir, bool copy)
     int base = (queued_pat >= 0 && !song_active()) ? queued_pat : CURPAT;   /* (song mode queues slots) */
     int to = (base + (dir > 0 ? 1 : PATTERNS - 1)) % PATTERNS;
     if (copy) {
-        undo_begin(to, false);                      /* undo = the pattern copied into, as it was */
         cancel_save_of(KIND_PAT(to));
         if (!steps_copy_pattern(CURPAT, to)) { pool_full(); return; }
         G.pat_col[to] = (uint8_t)(pat_col_idx(CURPAT) + 1);   /* the copy takes the colour too */
@@ -3811,7 +3633,6 @@ static void step_move_held(int d)
        obstacles: skip over them to the next free cell, never swap identities. */
     while (to >= 0 && to < len && steps_read(CURPAT, t, to, &occupied)) to += dir;
     if (to < 0 || to >= len) { status_brief("step edge"); return; }
-    undo_begin(CURPAT, false);
     if (!steps_write(CURPAT, t, to, &sv)) { pool_full(); return; }
     if (!steps_set(CURPAT, t, from, 0, 0)) {
         steps_set(CURPAT, t, to, 0, 0);
@@ -3893,7 +3714,6 @@ static void row_nudge_rt(int p, int rt, int d)
         d = step_offset(&v) - old;
     }
     if (!any) return;
-    undo_begin(p, false);
     for (int s = 0; s < ST_MAXSTEPS; s++)
         if (steps_read(p, rt, s, &v) && step_nudge(&v, d)) steps_write(p, rt, s, &v);
     row_delta += d;
@@ -3905,7 +3725,6 @@ static void row_clear_rt(int p, int rt)
 {
     static char msg[16];
     if (rt < 0 || rt >= RT_TRACKS) return;
-    undo_begin(p, false);
     if (held_notes[rt].n) { play_release(&held_notes[rt], &OUT); batch_flush(); }
     for (int s = 0; s < ST_MAXSTEPS; s++) if (steps_get(p, rt, s) & 3) steps_set(p, rt, s, 0, 0);
     edited_pattern(p);
@@ -4039,7 +3858,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     mute_copy_pat_src = -1; mute_pat_pending = -1; mute_copy_pat_ms = 0;
                     mute_pat_recolour_used = false;
                     if (src != p) {
-                        undo_begin(p, false);
                         cancel_save_of(KIND_PAT(p));
                         if (steps_copy_pattern(src, p)) {
                             G.pat_col[p] = (uint8_t)(pat_col_idx(src) + 1);
@@ -4055,7 +3873,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     dirty = true; continue;
                 }
                 if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) { /* delete the selected pattern */
-                    undo_begin(p, false);
                     cancel_save_of(KIND_PAT(p));
                     steps_clear_pattern(p);
                     G.pat_col[p] = 0;                   /* deleted patterns return to the unassigned empty/white state */
@@ -4082,7 +3899,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                    must not leave a stale source armed for the next pad press. */
                 mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
-                undo_begin(dstp, false);
                 cancel_save_of(KIND_PAT(dstp));
                 if (copy_track_runtime(srcp, src, dstp, t)) {
                     edited_pattern(dstp); status_brief("track copied to pattern");
@@ -4096,7 +3912,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                    starts clean, whether the sparse copy succeeds or runs out of pool. */
                 mute_copy_track_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
-                undo_begin(CURPAT, false);
                 if (copy_track_runtime(CURPAT, src, CURPAT, t)) {
                     edited_pattern(CURPAT); status_brief("track copied");
                 } else pool_full();
@@ -4104,7 +3919,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
                 held_mute_track = t; held_mute_used = true; held_mute_pending = false;
-                undo_begin(CURPAT, false);
                 for (int s = 0; s < ST_MAXSTEPS; s++) steps_set_byte(CURPAT, t, s, 0);
                 steps_len[CURPAT][t] = 0; edited_pattern(CURPAT); dirty = true; continue;
             }
@@ -4203,7 +4017,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (tap >= 0) { hold_sync(); dirty = true; }
                 continue;
             }
-            undo_begin(CURPAT, false);              /* a press starts an edit (it only becomes the undo point if it changes something) */
             if (fire_held(IN_ALT)) {                /* ALT + pad: track length */
                 steps_len[CURPAT][t] = (uint8_t)(s + 1);
                 char *o = cat(status_line, "len "); cat_int(o, s + 1);
@@ -4327,7 +4140,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
-            if (fire_held(IN_SHIFT)) { undo_do(false); break; }
             stop(true); break;
         case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
             if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
@@ -4357,7 +4169,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (fire_held(IN_SHIFT)) tap_tempo();
             break;
         case IN_REC:
-            if (fire_held(IN_SHIFT)) { undo_do(true); break; }   /* ALT + REC = redo */
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
@@ -4456,7 +4267,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;
             if (!rt_is_cc(held_row_t)) {
-                undo_begin(CURPAT, false);
                 if (steps_rotate_track(CURPAT, held_row_t, d)) { edited_pattern(CURPAT); dirty = true; }
             }
         }
@@ -4676,13 +4486,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE &&
             (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)));
         uint8_t *knob_value = &kb_val[kc][b][k];
-        uint8_t old_knob_value = *knob_value, old_fader_value = 64;
-        int undo_slot = live_track_cc ? pattern_fader_slot((int)ch + 1, f, true, 64) : -1;
-        if (undo_slot >= 0) old_fader_value = fad_val_get(undo_slot);
+        int live_slot = live_track_cc ? pattern_fader_slot((int)ch + 1, f, true, 64) : -1;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
             int x;
             if (kc == KC_PATTERN) {
-                int slot = live_track_cc ? undo_slot : pattern_fader_slot((int)ch + 1, f, true, 64);
+                int slot = live_track_cc ? live_slot : pattern_fader_slot((int)ch + 1, f, true, 64);
                 if (slot < 0) { cat(status_line, "FADERS full"); continue; }
                 x = (int)fad_val_get(slot) + v;
                 fad_val_set(slot, (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x));
@@ -4691,8 +4499,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *knob_value);
             o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *knob_value);
             if (live_track_cc) {
-                cc_undo_push(kc, b, k, ch, f, undo_slot, old_knob_value, *knob_value,
-                             old_fader_value, undo_slot >= 0 ? fad_val_get(undo_slot) : old_fader_value);
                 pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
@@ -4703,9 +4509,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int x = (int)*knob_value + v;
                 *knob_value = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
                 if (live_track_cc) {
-                    if (undo_slot >= 0) { fad_val_set(undo_slot, *knob_value); edited_global(); }
-                    cc_undo_push(kc, b, k, ch, f, undo_slot, old_knob_value, *knob_value,
-                                 old_fader_value, undo_slot >= 0 ? fad_val_get(undo_slot) : old_fader_value);
+                    if (live_slot >= 0) { fad_val_set(live_slot, *knob_value); edited_global(); }
                     pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
                 }
             }
@@ -4714,8 +4518,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         dirty = true;
     }
-    /* an edit gesture ends when no step pad is held any more and no REC take (a hit recorded) is running */
-    if (undo_open && held_pad < 0 && held_row < 0 && !(undo_rec && rec_arm && (playing || ext_playing))) undo_open = false;
+    /* live control handling complete */
 }
 
 /* ---------- MIDI in ---------- */
@@ -5004,11 +4807,10 @@ static void pat_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) 
 
 /* Erase the area and write the current state: the global record + one sparse record per pattern
    (old full-size records are dropped here). */
-/* v0.31: the clean-up itself is compact.c (compact_run, tested against a real save area by compact_test.c). The
-   UNIVERSAL pages live only in flash, so before the erase they are copied into RAM nothing else needs while stopped:
-   the undo buffers (undo is dropped) + the MIDI batch buffer (empty between passes). UNI_BUDGET keeps them small enough.
-   Edits not saved yet stay as patches (uni_ps) and are saved afterwards as usual. */
-#define UNI_SCRATCH (sizeof undo_buf + sizeof batch)
+/* v0.31: UNIVERSAL pages live only in flash, so compaction copies them into this dedicated
+   scratch buffer plus the MIDI batch buffer before erasing the save area. */
+static uint8_t compact_scratch[3072];
+#define UNI_SCRATCH (sizeof compact_scratch + sizeof batch)
 _Static_assert(UNI_BUDGET <= UNI_SCRATCH, "the pages must fit the compaction scratch");
 _Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0), "compact.h kinds");
 static bool pat_keep_cb(int p)                      /* an empty pattern with default lengths needs no record */
@@ -5026,12 +4828,11 @@ static bool compact_all(void)
     for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_SAVE) uni_ps[i].state = US_PEND;
     G_snap = G;
     const compact_t c = {&G_snap, sizeof G_snap, PATTERNS, pat_keep_cb, pat_len_cb, pat_reader, PAT_ID,
-                         &undo_buf[0][0], sizeof undo_buf, sizeof batch, batch,
+                         compact_scratch, sizeof compact_scratch, sizeof batch, batch,
                          crash_rec.w[0] ? (const void *)&crash_rec : 0};   /* v0.39: a cleared record is not kept */
     uint32_t kept = 0;
     int r = compact_run(&c, &kept);
     if (r == CP_REFUSED) return false;              /* nothing was touched */
-    if (kept) { undo_pat = -1; undo_len[0] = undo_len[1] = 0; undo_open = false; }   /* the undo buffers held the pages */
     uni_gen++;
     for (int p = 0; p < UNI_PAGES; p++) uni_touch(p);
     bool ok = r == CP_OK;

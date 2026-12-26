@@ -10,7 +10,7 @@
  * a small PATCH held in RAM until it is saved: the save writes the page record with the patches applied (uni_patched_*).
  *
  * All pages together are kept within UNI_BUDGET bytes: a compaction (erase + rewrite of the save area) must hold them in
- * RAM for a moment, and the only RAM free for that is the undo buffers + the MIDI batch buffer (main.c). */
+ * RAM for a moment, using the dedicated compaction scratch + MIDI batch buffer (main.c). */
 #ifndef UNI_H
 #define UNI_H
 #include <stdint.h>

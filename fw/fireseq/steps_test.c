@@ -158,51 +158,6 @@ int main(void)
           steps_legacy_track_target(5, 0) == -1 && steps_legacy_track_target(4, 0) == 0 &&
           steps_legacy_track_target(4, 55) == 55 && steps_legacy_track_target(1, -1) == -1,
           "legacy migration rejects unsupported formats and out-of-range track indexes");
-    /* Two-action Undo/Redo: note deletion, CC lock edits, history limit,
-       redo truncation, and invalidation by destructive clears. */
-    {
-        step_t note = {.b=2, .note=64, .cond=3, .vel=101};
-        step_t cc0 = {.b=2, .note=64, .lock=17, .vel=101};
-        step_t cc1 = {.b=2, .note=64, .lock=93, .vel=101};
-        step_t got;
-        steps_clear_all();
-        CHECK(steps_write(0, ST_MEL_FIRST, 4, &note), "undo test: create melodic note");
-        CHECK(steps_write(0, ST_MEL_FIRST, 4, &cc0), "undo test: set initial CC lock");
-        CHECK(steps_write(0, ST_MEL_FIRST, 4, &cc1), "undo test: change CC lock");
-        CHECK(steps_undo() == 0 && steps_read(0, ST_MEL_FIRST, 4, &got) && got.lock == 17,
-              "undo restores the previous per-step CC lock value");
-        CHECK(steps_redo() == 0 && steps_read(0, ST_MEL_FIRST, 4, &got) && got.lock == 93,
-              "redo reapplies the per-step CC lock value");
-        {
-            step_t empty = {0};
-            CHECK(steps_write(0, ST_MEL_FIRST, 4, &empty) && !steps_read(0, ST_MEL_FIRST, 4, &got),
-                  "delete a melodic MIDI note");
-            CHECK(steps_undo() == 0 && steps_read(0, ST_MEL_FIRST, 4, &got)
-                  && got.note == 64 && got.lock == 93,
-                  "undo restores the deleted MIDI note and its step data");
-            CHECK(steps_redo() == 0 && !steps_read(0, ST_MEL_FIRST, 4, &got),
-                  "redo deletes the MIDI note again");
-        }
-        /* Only the latest two edits are retained. */
-        steps_clear_all();
-        note.note = 60; steps_write(0, ST_MEL_FIRST, 1, &note);
-        note.note = 61; steps_write(0, ST_MEL_FIRST, 1, &note);
-        note.note = 62; steps_write(0, ST_MEL_FIRST, 1, &note);
-        CHECK(steps_undo() == 0 && steps_read(0, ST_MEL_FIRST, 1, &got) && got.note == 61,
-              "two-entry history drops the oldest edit");
-        CHECK(steps_undo() == 0 && steps_read(0, ST_MEL_FIRST, 1, &got) && got.note == 60,
-              "second undo reaches the state before the retained edits");
-        CHECK(steps_undo() == -1, "undo stops at the two-entry history boundary");
-        CHECK(steps_redo() == 0 && steps_read(0, ST_MEL_FIRST, 1, &got) && got.note == 61,
-              "redo advances through retained history");
-        note.note = 63; steps_write(0, ST_MEL_FIRST, 1, &note);
-        CHECK(steps_redo() == -1, "a new edit truncates the redo branch");
-        steps_clear_pattern(0);
-        CHECK(steps_undo() == -1, "pattern clear invalidates stale undo entries");
-        steps_write(0, ST_MEL_FIRST, 2, &note);
-        steps_clear_all();
-        CHECK(steps_undo() == -1, "project clear invalidates stale undo entries");
-    }
     srand(12345);
     steps_clear_all();
     CHECK(agree() && steps_used() == 0, "empty");
@@ -564,7 +519,7 @@ int main(void)
         memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
     }
 
-    /* v0.29: the bulk copy (undo's snapshot) is byte for byte the record a save writes */
+    /* v0.29: the bulk record copy is byte for byte the record a save writes */
     {
         int same = 1;
         static uint8_t fast[ST_REC_HDR + ST_POOL];
@@ -578,7 +533,7 @@ int main(void)
             uint32_t len = read_record(p), n = steps_record_copy(p, fast);
             if (n != len || memcmp(fast, rec, len)) same = 0;
         }
-        CHECK(same, "steps_record_copy == steps_record_read for every pattern (undo snapshots = save records)");
+        CHECK(same, "steps_record_copy == steps_record_read for every pattern");
         steps_clear_all();
     }
 
