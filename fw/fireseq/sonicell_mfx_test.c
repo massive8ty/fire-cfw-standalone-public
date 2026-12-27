@@ -358,6 +358,13 @@ int main(void)
     }
 
 
+    /* Effect 31 has a non-monotonic metadata offset; its explicit count remains 13. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(31,12,&info));
+        assert(!sonicell_mfx_param_info(31,13,&info));
+    }
+
     /* Roland Owner's Manual effects 61-65: pitch shifters and reverbs. */
     {
         sonicell_mfx_param_info_t info;

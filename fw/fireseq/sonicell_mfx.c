@@ -565,6 +565,13 @@ static const uint8_t mfx_ids_packed[611] = {
 243, 249, 124, 62, 31, 111, 100, 120, 9, 4, 31, 67, 111, 4, 20, 8,
 62, 6
  0};
+static const uint8_t mfx_cnt[66] = {
+0, 11, 10, 10, 6, 11, 16, 5, 11, 13, 5, 11, 12, 10, 8, 7,
+16, 6, 6, 16, 16, 11, 16, 10, 11, 12, 8, 8, 8, 11, 12, 13,
+11, 13, 15, 6, 6, 8, 8, 16, 6, 7, 7, 11, 9, 15, 16, 12,
+14, 16, 16, 11, 13, 9, 9, 14, 16, 8, 7, 4, 13, 8, 16, 16,
+8, 7
+};
 static const uint16_t mfx_off[67] = {
 0, 0, 11, 21, 31, 37, 48, 64,
 69, 80, 93, 98, 109, 121, 131, 139,
@@ -586,7 +593,7 @@ static uint8_t mfx_id_at(uint16_t index)
 }
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 {
-    if(!i||!e||e>65||p>=(unsigned)(mfx_off[e+1u]-mfx_off[e]))return false;
+    if(!i||!e||e>65||p>=mfx_cnt[e])return false;
     uint8_t n=mfx_id_at((uint16_t)(mfx_off[e]+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
