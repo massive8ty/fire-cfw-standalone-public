@@ -165,7 +165,8 @@ enum {
     DISC_VOWEL, DISC_SPEAKER, DISC_MIC, DISC_SLOW_FAST, DISC_INVERSE_SYNCHRO,
     DISC_LEGATO_SLASH, DISC_OUTPUT_MODE, DISC_AMP_TYPE,
     DISC_PREAMP_TYPE, DISC_PREAMP_GAIN, DISC_RATIO, DISC_GATE_MODE,
-    DISC_PHASE, DISC_FEEDBACK_MODE, DISC_NUM_NOTE, DISC_NOTE_VALUE
+    DISC_PHASE, DISC_FEEDBACK_MODE, DISC_NUM_NOTE, DISC_NOTE_VALUE,
+    DISC_TAPE_MODE, DISC_WP_TYPE, DISC_DISC_NOISE, DISC_HUM_FREQ, DISC_DISC_TYPE
 };
 static const int16_t d_eq_low_freq[]={200,400};
 
@@ -213,6 +214,11 @@ static const int16_t d_phase[]={0,1};
 static const int16_t d_feedback_mode[]={0,1};
 static const int16_t d_num_note[]={0,1};
 static const int16_t d_note_value[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21};
+static const int16_t d_tape_mode[]={0,1,2,3,4,5,6};
+static const int16_t d_wp_type[]={0,1};
+static const int16_t d_disc_noise[]={0,1,2,3};
+static const int16_t d_hum_freq[]={50,60};
+static const int16_t d_disc_type[]={0,1,2};
 
 
 static const char mfx_label_pool[] =
@@ -329,7 +335,22 @@ static const char mfx_label_pool[] =
     "1/1\0"
     "D1/1\0"
     "2/1T\0"
-    "2/1\0";
+    "2/1\0"
+    "S\0"
+    "M\0"
+    "L\0"
+    "S+M\0"
+    "S+L\0"
+    "M+L\0"
+    "S+M+L\0"
+    "WHITE\0"
+    "PINK\0"
+    "LP\0"
+    "EP\0"
+    "SP\0"
+    "RND\0"
+    "50 Hz\0"
+    "60 Hz\0";
 static const uint16_t l_eq_low_freq[] = {0,7};
 static const uint16_t l_q[] = {14,18,22,26,30};
 static const uint16_t l_eq_high_freq[] = {34,40,46};
@@ -357,6 +378,11 @@ static const uint16_t l_gate_mode[] = {516,521};
 static const uint16_t l_phase[] = {536,267};
 static const uint16_t l_feedback_mode[] = {536,543};
 static const uint16_t l_num_note[] = {526,531};
+static const uint16_t l_tape_mode[] = {659,661,663,665,669,673,677};
+static const uint16_t l_wp_type[] = {683,689};
+static const uint16_t l_disc_noise[] = {694,697,700,703};
+static const uint16_t l_hum_freq[] = {707,713};
+static const uint16_t l_disc_type[] = {694,697,700};
 static const uint16_t l_note_value[] = {549,555,560,566,571,577,583,588,594,599,603,608,613,617,622,627,631,636,641,645,650,655};
 
 static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t **labels,uint8_t *count)
@@ -392,6 +418,11 @@ static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t *
     MFX_LIST(DISC_FEEDBACK_MODE,d_feedback_mode,l_feedback_mode);
     MFX_LIST(DISC_NUM_NOTE,d_num_note,l_num_note);
     MFX_LIST(DISC_NOTE_VALUE,d_note_value,l_note_value);
+    MFX_LIST(DISC_TAPE_MODE,d_tape_mode,l_tape_mode);
+    MFX_LIST(DISC_WP_TYPE,d_wp_type,l_wp_type);
+    MFX_LIST(DISC_DISC_NOISE,d_disc_noise,l_disc_noise);
+    MFX_LIST(DISC_HUM_FREQ,d_hum_freq,l_hum_freq);
+    MFX_LIST(DISC_DISC_TYPE,d_disc_type,l_disc_type);
     default:return false;
     }
 #undef MFX_LIST
@@ -455,7 +486,15 @@ MFX_INFO(0,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
 MFX_ENUM(DISC_PHASE),
 MFX_ENUM(DISC_FEEDBACK_MODE),
 MFX_ENUM(DISC_NUM_NOTE),
-MFX_ENUM(DISC_NOTE_VALUE)
+MFX_ENUM(DISC_NOTE_VALUE),
+MFX_INFO(0,5,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
+MFX_INFO(1,9,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
+MFX_INFO(1,6,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
+MFX_ENUM(DISC_TAPE_MODE),
+MFX_ENUM(DISC_WP_TYPE),
+MFX_ENUM(DISC_DISC_NOISE),
+MFX_ENUM(DISC_HUM_FREQ),
+MFX_ENUM(DISC_DISC_TYPE)
 };
 #undef MFX_INFO
 #undef MFX_ENUM
@@ -463,7 +502,7 @@ MFX_ENUM(DISC_NOTE_VALUE)
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids[] = {1,2,3,2,4,3,2,4,5,2,6,2,2,2,2,2,2,2,2,4,6,7,7,7,8,6,8,6,8,6,6,9,10,11,2,2,6,12,13,6,6,10,8,14,15,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,2,2,6,16,6,6,6,17,15,6,18,2,2,6,8,6,19,19,15,6,8,6,20,2,2,21,6,22,23,6,6,6,24,6,15,6,25,6,26,6,2,2,6,24,6,15,6,25,6,26,27,6,2,2,6,28,6,15,6,6,6,21,2,2,6,29,30,6,6,21,2,2,6,6,6,17,2,2,31,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,14,15,6,2,2,6,14,15,6,2,2,6,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,32,15,15,33,6,15,15,33,6,6,6,32,8,15,15,6,6,6,15,15,6,6,6,34,2,2,6,16,3,35,15,6,18,2,2,31,6,16,3,35,15,6,18,26,2,2,31,6,16,3,35,15,6,18,26,27,2,2,31,6,16,3,35,15,6,18,26,27,36,2,2,31,6,35,15,6,37,38,37,31,6,35,15,6,15,6,18,31,6,35,15,6,18,2,2,31,6,16,3,35,15,6,18,36,2,2,31,6,16,3,35,15,6,18,26,36,2,2,31,6,3,35,15,6,18,35,15,6,18,31,6,3,35,15,6,18,26,35,15,6,18,26,31,6,3,35,15,6,18,26,27,35,15,6,18,26,27,31,6,6,39,2,2,21,6,6,39,2,2,21,6,6,6,8,39,2,2,21,6,6,6,8,39,2,2,21,6,8,40,6,6,41,6,6,6,6,8,8,22,23,6,6,21,6,6,42,2,2,6,6,6,43,42,2,2,6,6,44,6,6,6,31,6,45,45,48,48,49,26,47,2,2,31,6,46,48,26,47,21,2,2,31,6,50,45,51,26,47,50,45,51,26,47,21,2,2,31,6,50,45,51,50,45,51,49,26,47,50,15,51,6,18,2,2,46,46,46,26,47,6,6,6,2,2,31,6,46,46,46,46,26,47,6,6,6,6,2,2,31,6,46,46,46,46,26,47,21,21,21,21,6,6,6,6,2,2,6,45,26,47,21,6,45,45,45,26,47,21,21,6,6,2,46,20,33,26,47,21,21,6,6,2,2,46,46,46,26,47,6,6,6,36,2,2,31,6,45,33,26,47,21,2,2,31,6,46,33,26,47,21,2,2,31,6};
+static const uint8_t mfx_ids[] = {1,2,3,2,4,3,2,4,5,2,6,2,2,2,2,2,2,2,2,4,6,7,7,7,8,6,8,6,8,6,6,9,10,11,2,2,6,12,13,6,6,10,8,14,15,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,2,2,6,16,6,6,6,17,15,6,18,2,2,6,8,6,19,19,15,6,8,6,20,2,2,21,6,22,23,6,6,6,24,6,15,6,25,6,26,6,2,2,6,24,6,15,6,25,6,26,27,6,2,2,6,28,6,15,6,6,6,21,2,2,6,29,30,6,6,21,2,2,6,6,6,17,2,2,31,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,14,15,6,2,2,6,14,15,6,2,2,6,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,32,15,15,33,6,15,15,33,6,6,6,32,8,15,15,6,6,6,15,15,6,6,6,34,2,2,6,16,3,35,15,6,18,2,2,31,6,16,3,35,15,6,18,26,2,2,31,6,16,3,35,15,6,18,26,27,2,2,31,6,16,3,35,15,6,18,26,27,36,2,2,31,6,35,15,6,37,38,37,31,6,35,15,6,15,6,18,31,6,35,15,6,18,2,2,31,6,16,3,35,15,6,18,36,2,2,31,6,16,3,35,15,6,18,26,36,2,2,31,6,3,35,15,6,18,35,15,6,18,31,6,3,35,15,6,18,26,35,15,6,18,26,31,6,3,35,15,6,18,26,27,35,15,6,18,26,27,31,6,6,39,2,2,21,6,6,39,2,2,21,6,6,6,8,39,2,2,21,6,6,6,8,39,2,2,21,6,8,40,6,6,41,6,6,6,6,8,8,22,23,6,6,21,6,6,42,2,2,6,6,6,43,42,2,2,6,6,44,6,6,6,31,6,45,45,48,48,49,26,47,2,2,31,6,46,48,26,47,21,2,2,31,6,50,45,51,26,47,50,45,51,26,47,21,2,2,31,6,50,45,51,50,45,51,49,26,47,50,15,51,6,18,2,2,46,46,46,26,47,6,6,6,2,2,31,6,46,46,46,46,26,47,6,6,6,6,2,2,31,6,46,46,46,46,26,47,21,21,21,21,6,6,6,6,2,2,6,45,26,47,21,6,45,45,45,26,47,21,21,6,6,2,46,20,33,26,47,6,6,6,6,2,2,46,46,46,26,47,6,6,6,36,2,2,31,6,45,33,26,47,21,2,2,31,6,46,33,26,47,21,2,2,31,6,55,6,6,2,2,21,21,21,52,6,6,6,6,6,53,16,3,56,47,6,57,47,6,58,47,6,2,2,31,6,54,53,16,3,2,2,31,6,53,16,3,6,6,31,6,33,2,31,6,6,6,59,6,6,6,6,6,6,6,6,31,6};
 static const uint16_t mfx_off[67] = {
 0, 0, 11, 21, 31, 37, 48, 64,
 69, 80, 93, 98, 109, 121, 131, 139,
@@ -472,14 +511,14 @@ static const uint16_t mfx_off[67] = {
 326, 337, 350, 365, 371, 377, 385, 393,
 409, 415, 422, 429, 440, 449, 464, 480,
 492, 506, 522, 538, 549, 562, 571, 580,
-580, 580, 580, 580, 580, 580, 580, 580,
-580, 580, 580
+594, 610, 618, 625, 629, 642, 642, 642,
+642, 642, 642
 };
 static const uint8_t mfx_cnt[66] = {
 0, 11, 10, 10, 6, 11, 16, 5, 11, 13, 5, 11, 12, 10, 8, 7,
 16, 6, 6, 16, 16, 11, 16, 10, 11, 12, 8, 8, 8, 11, 12, 13,
 11, 13, 15, 6, 6, 8, 8, 16, 6, 7, 7, 11, 9, 15, 16, 12,
-14, 16, 16, 11, 13, 9, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+14, 16, 16, 11, 13, 9, 9, 14, 16, 8, 7, 4, 13, 0, 0, 0,
 0, 0
 };
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i){if(!i||!e||e>65||p>=mfx_cnt[e])return false;uint8_t n=mfx_ids[mfx_off[e]+p];if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;*i=mfx_defs[n];return true;}

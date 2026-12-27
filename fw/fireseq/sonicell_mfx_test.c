@@ -275,7 +275,7 @@ int main(void)
         assert(sonicell_mfx_param_info(42,1,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"GATE")==0);
         assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"DUCK")==0);
-        assert(!sonicell_mfx_param_info(55,0,&info));
+        assert(!sonicell_mfx_param_info(61,0,&info));
     }
 
 
@@ -301,7 +301,7 @@ int main(void)
         assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
         assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
-        assert(!sonicell_mfx_param_info(55,0,&info));
+        assert(!sonicell_mfx_param_info(61,0,&info));
     }
 
 
@@ -317,13 +317,44 @@ int main(void)
         assert(sonicell_mfx_param_info(50,15,&info) && info.unit==SONICELL_MFX_UNIT_DB);
         assert(sonicell_mfx_param_info(51,1,&info) && info.minimum==0 && info.maximum==100);
         assert(sonicell_mfx_param_info(51,2,&info) && info.minimum==0 && info.maximum==15);
+        assert(sonicell_mfx_param_info(51,5,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(51,6,&info) && info.minimum==0 && info.maximum==127);
         assert(sonicell_mfx_param_info(52,8,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_info(52,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
         assert(sonicell_mfx_param_info(53,0,&info) && info.maximum==1300);
         assert(sonicell_mfx_param_info(53,1,&info) && info.maximum==15);
         assert(sonicell_mfx_param_info(54,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(54,1,&info) && info.maximum==15);
-        assert(!sonicell_mfx_param_info(55,0,&info));
+        assert(!sonicell_mfx_param_info(61,0,&info));
+    }
+
+
+    /* Roland Owner's Manual effects 55-60: tape echo, lo-fi and phonograph. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(55,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,6));
+        assert(sonicell_mfx_param_format(&info,6,label,sizeof label) && strcmp(label,"S+M+L")==0);
+        assert(sonicell_mfx_param_info(55,8,&info) && info.minimum==0 && info.maximum==5);
+        assert(sonicell_mfx_param_info(56,0,&info) && info.minimum==1 && info.maximum==9);
+        assert(sonicell_mfx_param_info(56,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(56,3,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"PINK")==0);
+        assert(sonicell_mfx_param_info(56,6,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"RND")==0);
+        assert(sonicell_mfx_param_info(56,9,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,50) && sonicell_mfx_param_value_valid(&info,60));
+        assert(sonicell_mfx_param_info(57,0,&info) && info.minimum==1 && info.maximum==6);
+        assert(sonicell_mfx_param_info(57,1,&info) && info.minimum==1 && info.maximum==9);
+        assert(sonicell_mfx_param_info(57,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(58,3,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(59,0,&info) && info.minimum==0 && info.maximum==15);
+        assert(sonicell_mfx_param_info(59,1,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(60,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(60,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(60,12,&info) && info.maximum==127);
+        assert(!sonicell_mfx_param_info(61,0,&info));
     }
 
     puts("SonicCell Performance source/section/type/parameter tests: OK");
