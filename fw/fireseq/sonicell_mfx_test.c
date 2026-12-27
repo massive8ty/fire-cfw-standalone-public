@@ -194,55 +194,57 @@ int main(void)
         {
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(1,9,&info));
-            assert(sonicell_mfx_param_decode_wire(&info,2,&semantic) && semantic==-13);
+            assert(sonicell_mfx_param_decode_wire(&info,-13,&semantic) && semantic==-13);
             assert(sonicell_mfx_param_format(&info,semantic,value,sizeof value) && strcmp(value,"-13 dB")==0);
-            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire) && wire==2);
+            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire) && wire==-13);
         }
-        /* Bipolar continuous ranges use the same minimum-offset wire encoding. */
+        /* Parameter metadata limits are semantic limits; the DT1 codec alone
+           handles Roland's 0x8000 bias for the four-nibble payload. */
         {
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(3,0,&info)); /* Isolator -60..+4 dB */
-            assert(sonicell_mfx_param_decode_wire(&info,0,&semantic) && semantic==-60);
-            assert(sonicell_mfx_param_decode_wire(&info,64,&semantic) && semantic==4);
-            assert(sonicell_mfx_param_encode_wire(&info,-60,&wire) && wire==0);
-            assert(sonicell_mfx_param_encode_wire(&info,4,&wire) && wire==64);
+            assert(sonicell_mfx_param_decode_wire(&info,-60,&semantic) && semantic==-60);
+            assert(sonicell_mfx_param_decode_wire(&info,4,&semantic) && semantic==4);
+            assert(sonicell_mfx_param_encode_wire(&info,-60,&wire) && wire==-60);
+            assert(sonicell_mfx_param_encode_wire(&info,4,&wire) && wire==4);
             assert(!sonicell_mfx_param_decode_wire(&info,65,&semantic));
         }
         {
             sonicell_mfx_param_info_t pan={-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN,0};
             int32_t semantic=0,wire=0;
-            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==-64);
-            assert(sonicell_mfx_param_decode_wire(&pan,64,&semantic) && semantic==0);
-            assert(sonicell_mfx_param_decode_wire(&pan,127,&semantic) && semantic==63);
-            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==0);
-            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==64);
-            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==127);
+            assert(sonicell_mfx_param_decode_wire(&pan,-64,&semantic) && semantic==-64);
+            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==0);
+            assert(sonicell_mfx_param_decode_wire(&pan,63,&semantic) && semantic==63);
+            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==-64);
+            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==0);
+            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==63);
         }
-        /* Negative enum values (e.g. filter slope) are not offset encoded. */
+        /* Negative enum values (e.g. Super Filter slope) remain native values. */
         {
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(5,1,&info));
             assert(sonicell_mfx_param_decode_wire(&info,-24,&semantic) && semantic==-24);
             assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
         }
-        /* Every distinct signed continuous range uses min-offset wire units. */
+        /* Bipolar continuous ranges preserve their signed native values. */
         {
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(30,6,&info)); /* -98..+98 feedback */
-            assert(sonicell_mfx_param_decode_wire(&info,196,&semantic) && semantic==98);
-            assert(sonicell_mfx_param_encode_wire(&info,-98,&wire) && wire==0);
+            assert(sonicell_mfx_param_decode_wire(&info,98,&semantic) && semantic==98);
+            assert(sonicell_mfx_param_encode_wire(&info,-98,&wire) && wire==-98);
             assert(sonicell_mfx_param_info(14,1,&info)); /* -100..+100 speed */
-            assert(sonicell_mfx_param_decode_wire(&info,200,&semantic) && semantic==100);
-            assert(sonicell_mfx_param_encode_wire(&info,-100,&wire) && wire==0);
+            assert(sonicell_mfx_param_decode_wire(&info,100,&semantic) && semantic==100);
+            assert(sonicell_mfx_param_encode_wire(&info,-100,&wire) && wire==-100);
             assert(sonicell_mfx_param_info(26,4,&info)); /* -20..+20 depth deviation */
-            assert(sonicell_mfx_param_decode_wire(&info,40,&semantic) && semantic==20);
-            assert(sonicell_mfx_param_encode_wire(&info,-20,&wire) && wire==0);
+            assert(sonicell_mfx_param_decode_wire(&info,20,&semantic) && semantic==20);
+            assert(sonicell_mfx_param_encode_wire(&info,-20,&wire) && wire==-20);
             assert(sonicell_mfx_param_info(61,0,&info)); /* -24..+12 coarse */
-            assert(sonicell_mfx_param_decode_wire(&info,36,&semantic) && semantic==12);
-            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==0);
+            assert(sonicell_mfx_param_decode_wire(&info,12,&semantic) && semantic==12);
+            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
             assert(sonicell_mfx_param_info(61,1,&info)); /* -100..+100 fine */
-            assert(sonicell_mfx_param_decode_wire(&info,200,&semantic) && semantic==100);
+            assert(sonicell_mfx_param_decode_wire(&info,100,&semantic) && semantic==100);
         }
+
         assert(sonicell_mfx_param_info(1, 2, &info));
         assert(info.minimum == 200 && info.maximum == 8000);
         assert(sonicell_mfx_param_percent(&info, 200) == 0);
