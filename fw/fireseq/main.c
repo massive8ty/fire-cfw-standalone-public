@@ -806,6 +806,8 @@ static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static uint32_t sonicell_effect_param_next_send_ms;
 static void midi_sendn(const uint8_t *data, int length);
 static void sonicell_effect_param_request_bank(unsigned section);
 static void sonicell_effect_param_invalidate(unsigned section);
@@ -1188,6 +1190,7 @@ static void sonicell_effect_param_invalidate(unsigned section)
     for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
         sonicell_effect_param_valid[section][p] = false;
         sonicell_effect_param_requested[section][p] = false;
+        sonicell_effect_param_sent[section][p] = false;
     }
 }
 
@@ -1210,11 +1213,27 @@ static void sonicell_effect_param_request_one(unsigned section, unsigned paramet
     sonicell_mfx_param_info_t info;
     if (!sonicell_effect_param_info(section,
             sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
-    uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-    size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, parameter);
-    if (n) {
-        midi_sendn(message, (int)n);
-        sonicell_effect_param_requested[section][parameter] = true;
+    /* Queue requests; the main loop transmits them gradually so the USB-MIDI
+       endpoint is not flooded when an effect exposes many parameters. */
+    sonicell_effect_param_requested[section][parameter] = true;
+}
+
+static void sonicell_effect_param_request_pump(uint32_t now_ms)
+{
+    if (!tud_midi_mounted() || (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
+    for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
+        for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+            if (!sonicell_effect_param_requested[section][parameter] ||
+                sonicell_effect_param_sent[section][parameter]) continue;
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, parameter);
+            if (n) {
+                midi_sendn(message, (int)n);
+                sonicell_effect_param_sent[section][parameter] = true;
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            }
+            return;
+        }
     }
 }
 
@@ -1264,6 +1283,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     sonicell_effect_params[section][parameter] = (int16_t)semantic_value;
     sonicell_effect_param_valid[section][parameter] = true;
     sonicell_effect_param_requested[section][parameter] = false;
+    sonicell_effect_param_sent[section][parameter] = false;
     return true;
 }
 
@@ -4572,6 +4592,7 @@ int main(void)
         crash_stage(ST_USB);
         tud_task();
         midi_task(now);
+        sonicell_effect_param_request_pump(ms_ticks);
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
