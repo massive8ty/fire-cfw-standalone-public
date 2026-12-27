@@ -225,6 +225,24 @@ int main(void)
             assert(sonicell_mfx_param_decode_wire(&info,-24,&semantic) && semantic==-24);
             assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
         }
+        /* Every distinct signed continuous range uses min-offset wire units. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(30,6,&info)); /* -98..+98 feedback */
+            assert(sonicell_mfx_param_decode_wire(&info,196,&semantic) && semantic==98);
+            assert(sonicell_mfx_param_encode_wire(&info,-98,&wire) && wire==0);
+            assert(sonicell_mfx_param_info(14,1,&info)); /* -100..+100 speed */
+            assert(sonicell_mfx_param_decode_wire(&info,200,&semantic) && semantic==100);
+            assert(sonicell_mfx_param_encode_wire(&info,-100,&wire) && wire==0);
+            assert(sonicell_mfx_param_info(26,4,&info)); /* -20..+20 depth deviation */
+            assert(sonicell_mfx_param_decode_wire(&info,40,&semantic) && semantic==20);
+            assert(sonicell_mfx_param_encode_wire(&info,-20,&wire) && wire==0);
+            assert(sonicell_mfx_param_info(61,0,&info)); /* -24..+12 coarse */
+            assert(sonicell_mfx_param_decode_wire(&info,36,&semantic) && semantic==12);
+            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==0);
+            assert(sonicell_mfx_param_info(61,1,&info)); /* -100..+100 fine */
+            assert(sonicell_mfx_param_decode_wire(&info,200,&semantic) && semantic==100);
+        }
         assert(sonicell_mfx_param_info(1, 2, &info));
         assert(info.minimum == 200 && info.maximum == 8000);
         assert(sonicell_mfx_param_percent(&info, 200) == 0);
