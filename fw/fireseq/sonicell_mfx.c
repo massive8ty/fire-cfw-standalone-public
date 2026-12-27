@@ -172,7 +172,7 @@ enum {
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
 static const int16_t d_eq_low_freq[]={1,2};
 
-static const int16_t d_q[]={1,2,3,4,5};
+static const int16_t d_q[]={5,10,20,40,80};
 
 static const int16_t d_eq_high_freq[]={1,2,3};
 
