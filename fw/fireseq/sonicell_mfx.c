@@ -169,11 +169,12 @@ enum {
     DISC_TAPE_MODE, DISC_WP_TYPE, DISC_DISC_NOISE, DISC_HUM_FREQ, DISC_DISC_TYPE,
     DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE
 };
-static const int16_t d_eq_low_freq[]={200,400};
+/* SonicCell SysEx uses one-based enum indexes for these selectable values. */
+static const int16_t d_eq_low_freq[]={1,2};
 
-static const int16_t d_q[]={5,10,20,40,80};
+static const int16_t d_q[]={1,2,3,4,5};
 
-static const int16_t d_eq_high_freq[]={2000,4000,8000};
+static const int16_t d_eq_high_freq[]={1,2,3};
 
 static const int16_t d_filter_type[]={0,1,2,3};
 
@@ -632,6 +633,26 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
     *info=mfx_defs[id];
     if(type==2u&&parameter<3u){info->minimum=200;info->maximum=1000;info->scale=1;info->decimals=0;}
     if(type==3u&&parameter==0u)info->maximum=7;
+    return true;
+}
+
+/* SonicCell stores the documented -15..+15 dB gain range as 0..30 in DT1/RQ1 data. */
+static bool sonicell_mfx_db15(const sonicell_mfx_param_info_t *info)
+{
+    return info && !info->discrete_id && info->unit==SONICELL_MFX_UNIT_DB &&
+           info->minimum==-15 && info->maximum==15;
+}
+bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
+{
+    if(!info||!value)return false;
+    if(sonicell_mfx_db15(info)){ if(wire_value<0||wire_value>30)return false; *value=wire_value-15; }
+    else *value=wire_value;
+    return sonicell_mfx_param_value_valid(info,*value);
+}
+bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
+{
+    if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
+    *wire_value=sonicell_mfx_db15(info)?value+15:value;
     return true;
 }
 

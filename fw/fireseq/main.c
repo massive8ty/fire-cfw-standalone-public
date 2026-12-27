@@ -1267,7 +1267,7 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
         if (!sonicell_effect_type_valid[section] ||
             !sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info))
             return;
-        if (!sonicell_mfx_param_value_valid(&info, value)) {
+        if (!sonicell_mfx_param_decode_wire(&info, value, &value)) {
             sonicell_effect_param_valid[section][parameter] = false;
             sonicell_effect_param_requested[section][parameter] = false;
             dirty = true;
@@ -2752,7 +2752,11 @@ static void __attribute__((noinline)) render(void)
         char heading[24] = {0}, value[16];
         char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
         if (section == SONICELL_SECTION_CHORUS && sonicell_effect_type_valid[section]) cat(h, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
-        else if (sonicell_effect_type_valid[section]) { unsigned type = sonicell_effect_type_get(sonicell_effect_types, section); h = cat(h, type < 66u ? sonicell_mfx_name(type) : "UNKNOWN"); }
+        else if (sonicell_effect_type_valid[section]) {
+            unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
+            if(type<66u){ if(type<10u)h=cat(h,"0"); h=cat_int(h,(int)type); h=cat(h," "); h=cat(h,sonicell_mfx_name(type)); }
+            else h=cat(h,"UNKNOWN");
+        }
         else cat(h, "Reading effect...");
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 12);
@@ -4345,7 +4349,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             int32_t next=sonicell_mfx_param_adjust(&info,current,v);
             if(next!=current) {
                 uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
-                size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,next);
+                int32_t wire_next;
+                size_t n=sonicell_mfx_param_encode_wire(&info,next,&wire_next)
+                    ? sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,wire_next) : 0u;
                 if(n) {
                     midi_sendn(message,(int)n);
                     /* Keep the local shadow live while the user is moving the knob.

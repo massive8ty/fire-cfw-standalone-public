@@ -168,6 +168,22 @@ int main(void)
     {
         sonicell_mfx_param_info_t info;
         char value[24];
+        assert(sonicell_mfx_param_info(1, 0, &info));
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"200 Hz")==0);
+        assert(sonicell_mfx_param_format(&info,2,value,sizeof value) && strcmp(value,"400 Hz")==0);
+        assert(sonicell_mfx_param_info(1, 4, &info));
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"0.5")==0);
+        assert(sonicell_mfx_param_format(&info,5,value,sizeof value) && strcmp(value,"8.0")==0);
+        assert(sonicell_mfx_param_info(1, 8, &info));
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2000 Hz")==0);
+        assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8000 Hz")==0);
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(1,9,&info));
+            assert(sonicell_mfx_param_decode_wire(&info,2,&semantic) && semantic==-13);
+            assert(sonicell_mfx_param_format(&info,semantic,value,sizeof value) && strcmp(value,"-13 dB")==0);
+            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire) && wire==2);
+        }
         assert(sonicell_mfx_param_info(1, 2, &info));
         assert(info.minimum == 200 && info.maximum == 8000);
         assert(sonicell_mfx_param_percent(&info, 200) == 0);

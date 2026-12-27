@@ -74,6 +74,8 @@ bool sonicell_mfx_param_info(unsigned effect_type, unsigned parameter, sonicell_
 bool sonicell_effect_param_info(unsigned section, unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
 uint8_t sonicell_effect_param_label_id(unsigned section, unsigned effect_type, unsigned parameter);
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info, int32_t raw);
+bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info, int32_t wire_value, int32_t *value);
+bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info, int32_t value, int32_t *wire_value);
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info, int32_t raw, char *out, size_t capacity);
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info, int32_t raw, int delta);
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info, int32_t raw);
