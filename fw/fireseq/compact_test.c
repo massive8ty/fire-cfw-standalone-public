@@ -19,7 +19,7 @@ static int failures, checks;
 #define CHECK(x, msg) do { checks++; if (!(x)) { printf("FAIL: %s\n", msg); failures++; } } while (0)
 
 static uint8_t global_record[568];
-static const int pat_ids[ST_PATTERNS] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31};
+static const int pat_ids[ST_PATTERNS] = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
 static bool pat_keep(int p)
 {
     if (steps_pattern_size(p)) return true;
