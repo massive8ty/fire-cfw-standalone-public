@@ -818,7 +818,7 @@ static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFF
    each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
 static const char sonicell_mfx_param_pool[] =
     "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW SW\0AP LOW LVL\0AP MID SW\0AP MID LVL\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE SW\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0MIX\0MODE\0XFB\0LOW GN\0HIGH GN\0STEP RATE\0PAN\0SPEED\0FREQ\0BALANCE\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0WF SLOW\0WF FAST\0WF ACC\0WF LEVEL\0TW SLOW\0TW FAST\0TW ACC\0TW LEVEL\0SEPARATION\0BRAKE\0WF UP\0WF DOWN\0TW UP\0TW DOWN\0SPREAD\0PRE DLY\0FEEDBACK\0PRE DEV\0DEPTH DEV\0PAN DEV\0CHOR RATE\0CHOR DEPTH\0TREM RATE\0TREM SEP\0TREM PHASE\0OUTPUT MODE\0SPLIT FREQ\0LOW PRE\0LOW RATE\0LOW DEPTH\0LOW PHASE\0LOW FB\0HIGH PRE\0HIGH RATE\0HIGH DEPTH\0HIGH PHASE\0HIGH FB\0LOW STEP\0HIGH STEP\0AMP TYPE\0TONE\0AMP SW\0PREAMP SW\0PREAMP TYPE\0PRE VOL\0PRE MASTER\0PRE GAIN\0PRE BASS\0PRE MID\0PRE TREB\0PRESENCE\0BRIGHT\0SPKR SW\0SPKR TYPE\0MIC SET\0MIC LEVEL\0DIRECT LVL\0THRESHOLD\0POST GAIN\0RELEASE\0RATIO\0HOLD\0DELAY L\0DELAY R\0PHASE L\0PHASE R\0FB MODE\0HF DAMP\0DELAY TIME\0DELAY1\0DLY1 FB\0DLY1 HF\0DELAY2\0DLY2 FB\0DLY2 HF\0RATE MODE\0DLY L MODE\0DLY R MODE\0DLY1 MODE\0DLY1 TIME\0DLY1 NOTE\0DLY2 MODE\0DLY2 TIME\0DLY2 NOTE\0DLY L MS\0DLY L NOTE\0DLY R MS\0DLY R NOTE\0RATE NOTE\0\0DELAY C\0DLY3 TIME\0DLY4 TIME\0DLY1 LVL\0DLY2 LVL\0DLY3 LVL\0DLY4 LVL\0DLY1 PAN\0DLY2 PAN\0DLY3 PAN\0DLY4 PAN\0REV TIME\0REV FB\0REV HF\0REV PAN\0REV LEVEL\0DLY HF\0SHUFFLE\0ACCEL\0PAN A\0PAN B\0LEVEL A\0LEVEL B\0W/P TYPE\0W/P LPF\0W/P LEVEL\0DISC TYPE\0DISC LPF\0DISC LEVEL\0HUM TYPE\0HUM LPF\0HUM LEVEL\0PRE FIL\0LOFI TYPE\0POST FIL\0POST CUTOFF\0RADIO DETUNE\0RADIO NOISE\0REPEAT RATE\0INTENSITY\0BASS\0TREBLE\0HEAD S PAN\0HEAD M PAN\0HEAD L PAN\0TAPE DIST\0WOW RATE\0WOW DEPTH\0ECHO LEVEL\0VOICE QUAL\0COARSE\0FINE\0SIGNAL DIST\0FREQ RANGE\0SCRATCH LVL\0DUST LVL\0HISS LVL\0TOTAL NOISE\0WOW\0FLUTTER\0RANDOM\0TOTAL WOW\0TYPE\0GATE TIME\0P1 COARSE\0P1 FINE\0P1 DELAY\0P1 FB\0P1 PAN\0P1 LEVEL\0P2 COARSE\0P2 FINE\0P2 DELAY\0P2 FB\0P2 PAN\0P2 LEVEL";
-static const uint8_t sonicell_mfx_label_offsets_packed[346] = {
+static const uint8_t sonicell_mfx_label_offsets_packed[344] = {
 0, 8, 192, 1, 26, 32, 129, 11, 108, 0, 4, 37, 72, 193, 11, 106,
 176, 131, 32, 28, 161, 9, 83, 200, 194, 23, 202, 176, 134, 54, 208, 97,
 15, 131, 104, 4, 38, 68, 209, 138, 89, 232, 34, 24, 200, 120, 134, 53,
@@ -840,17 +840,17 @@ static const uint8_t sonicell_mfx_label_offsets_packed[346] = {
 51, 161, 35, 221, 233, 84, 207, 26, 215, 191, 86, 118, 181, 193, 173, 238,
 121, 247, 27, 225, 19, 215, 248, 199, 87, 110, 115, 161, 47, 157, 234, 96,
 39, 59, 219, 231, 222, 119, 193, 51, 222, 242, 158, 63, 125, 235, 105, 223,
-251, 227, 63, 31, 251, 222, 47, 63, 0, 0
+251, 227, 63, 31, 251, 222, 47, 63
 };
 /* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
    This removes the unused zero-filled tail of the former 66 x 16 matrix. */
-static const uint16_t sonicell_mfx_param_offsets[67] = {
-    0, 0, 11, 21, 31, 37, 48, 64, 69, 80, 93, 98,
-    109, 121, 131, 139, 146, 162, 168, 174, 190, 206, 217, 233,
-    243, 254, 266, 274, 282, 290, 301, 313, 326, 337, 350, 365,
-    371, 377, 385, 393, 409, 415, 422, 429, 440, 449, 464, 480,
-    492, 506, 522, 538, 549, 562, 571, 580, 594, 610, 618, 625,
-    629, 642, 650, 666, 682, 690, 697 
+static const uint8_t sonicell_mfx_param_offsets_packed[84] = {
+0, 0, 176, 64, 5, 31, 148, 0, 3, 16, 69, 64, 209, 133, 24, 109,
+228, 49, 200, 34, 146, 136, 130, 138, 43, 190, 56, 147, 77, 58, 243, 248,
+163, 144, 68, 26, 137, 212, 82, 78, 70, 69, 229, 85, 91, 115, 229, 21,
+88, 98, 153, 125, 102, 90, 107, 184, 5, 7, 29, 120, 236, 233, 167, 160,
+134, 37, 202, 184, 35, 145, 82, 138, 169, 102, 156, 117, 10, 170, 168, 166,
+170, 202, 154, 43
 };
 static const uint8_t sonicell_mfx_param_map[697] = {
 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
@@ -892,20 +892,27 @@ static const uint8_t sonicell_mfx_param_map[697] = {
 static uint16_t sonicell_mfx_label_offset(uint8_t id)
 {
     unsigned bit=(unsigned)id*11u,byte=bit>>3,shift=bit&7u;
-    uint32_t word=(uint32_t)sonicell_mfx_label_offsets_packed[byte]|
-                  ((uint32_t)sonicell_mfx_label_offsets_packed[byte+1u]<<8)|
-                  ((uint32_t)sonicell_mfx_label_offsets_packed[byte+2u]<<16);
+    uint16_t word=(uint16_t)sonicell_mfx_label_offsets_packed[byte]|
+                  ((uint16_t)sonicell_mfx_label_offsets_packed[byte+1u]<<8);
+    if(shift>5u)word|=(uint32_t)sonicell_mfx_label_offsets_packed[byte+2u]<<16;
     return (uint16_t)((word>>shift)&0x07ffu);
+}
+static uint16_t sonicell_mfx_param_offset(uint8_t type)
+{
+    unsigned bit=(unsigned)type*10u,byte=bit>>3,shift=bit&7u;
+    uint16_t word=(uint16_t)sonicell_mfx_param_offsets_packed[byte]|
+                  ((uint16_t)sonicell_mfx_param_offsets_packed[byte+1u]<<8);
+    return (uint16_t)((word>>shift)&0x03ffu);
 }
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     if (type >= 66u) return "";
-    unsigned first = sonicell_mfx_param_offsets[type];
-    unsigned count = sonicell_mfx_param_offsets[type + 1u] - first;
-    if (parameter >= count) return "";
-    uint8_t id = sonicell_mfx_param_map[first + parameter];
-    if (!id || id >= 250u) return "";
-    return sonicell_mfx_param_pool + sonicell_mfx_label_offset(id);
+    unsigned first=sonicell_mfx_param_offset((uint8_t)type);
+    unsigned count=sonicell_mfx_param_offset((uint8_t)(type+1u))-first;
+    if(parameter>=count)return "";
+    uint8_t id=sonicell_mfx_param_map[first+parameter];
+    if(!id||id>=250u)return "";
+    return sonicell_mfx_param_pool+sonicell_mfx_label_offset(id);
 }
 
 /* Effects without a complete supported map remain blank. Step-sequence effects expose
@@ -977,7 +984,7 @@ static const char sonicell_mfx_names[] =
     "2VOI PCH SHIFT\0"
     "STEP PCH SHIFT\0"
     "REVERB\0"
-    "GATED REVERB\0";
+    "GATED REVERB";
 static const char *sonicell_mfx_name(unsigned type)
 {
     const char *name=sonicell_mfx_names;

@@ -524,7 +524,7 @@ MFX_INFO(5,500,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_MS)
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids_packed[611] = {
+static const uint8_t mfx_ids_packed[610] = {
 1, 193, 64, 64, 24, 8, 8, 5, 129, 65, 32, 16, 8, 4, 2, 129,
 128, 96, 56, 28, 14, 8, 3, 194, 128, 48, 24, 18, 138, 133, 64, 96,
 96, 52, 12, 6, 5, 194, 241, 48, 24, 12, 6, 131, 193, 96, 48, 24,
@@ -563,8 +563,8 @@ static const uint8_t mfx_ids_packed[611] = {
 31, 131, 239, 215, 210, 8, 4, 31, 131, 239, 215, 210, 84, 12, 190, 95,
 75, 83, 49, 8, 4, 31, 131, 207, 231, 243, 249, 124, 62, 159, 207, 231,
 243, 249, 124, 62, 31, 111, 100, 120, 9, 4, 31, 67, 111, 4, 20, 8,
-62, 6,
- 0};
+62, 6
+};
 static const uint8_t mfx_cnt_packed[42] = {
 96, 41, 101, 22, 44, 171, 149, 197, 20, 58, 208, 24, 8, 23, 84, 139,
 33, 132, 22, 107, 171, 61, 99, 16, 130, 230, 156, 149, 30, 100, 14, 194,
@@ -581,7 +581,8 @@ static const uint8_t mfx_off_packed[84] = {
 static uint8_t mfx_id_at(uint16_t index)
 {
     unsigned bit=(unsigned)index*7u,byte=bit>>3,shift=bit&7u;
-    uint16_t word=(uint16_t)mfx_ids_packed[byte]|((uint16_t)mfx_ids_packed[byte+1u]<<8);
+    uint16_t word=mfx_ids_packed[byte];
+    if(shift>1u)word|=(uint16_t)mfx_ids_packed[byte+1u]<<8;
     return (uint8_t)((word>>shift)&0x7fu);
 }
 static uint16_t mfx_offset_at(uint8_t effect)
