@@ -1236,8 +1236,14 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     int32_t value;
     if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value)) return false;
     if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
-        value < INT16_MIN || value > INT16_MAX) return false;
-    sonicell_effect_params[section][parameter] = (int16_t)value;
+        !sonicell_effect_type_valid[section]) return false;
+    sonicell_mfx_param_info_t info;
+    int32_t semantic_value;
+    if (!sonicell_effect_param_info(section,
+            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info) ||
+        !sonicell_mfx_param_decode_wire(&info, value, &semantic_value) ||
+        semantic_value < INT16_MIN || semantic_value > INT16_MAX) return false;
+    sonicell_effect_params[section][parameter] = (int16_t)semantic_value;
     sonicell_effect_param_valid[section][parameter] = true;
     sonicell_effect_param_requested[section][parameter] = false;
     return true;
@@ -4556,7 +4562,11 @@ int main(void)
                 uint8_t sysex[SONICELL_SOURCE_MESSAGES_MAX];
                 size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
                 if (sysex_n) midi_sendn(sysex, (int)sysex_n);
-                sonicell_effect_param_request_bank(sonicell_selected_section);
+                /* Rebuild the live cache from the SonicCell after every USB reconnect.
+                   Parameter requests are only valid once the corresponding effect type
+                   has been read back, so request all four section types first. */
+                for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section)
+                    sonicell_effect_type_request(section);
                 /* Restore the saved 16-Part output matrix after the Performance effect sources. */
                 uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
                 size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
