@@ -226,6 +226,29 @@ int main(void)
         assert(!sonicell_mfx_param_info(31,13,&info));
     }
 
+
+    /* Roland Owner's Manual effects 32-38: split-band modulation and drive metadata. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(32,0,&info) && info.minimum==200 && info.maximum==8000);
+        assert(sonicell_mfx_param_info(32,2,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(32,9,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(33,5,&info) && info.minimum==-98 && info.maximum==98 && info.unit==SONICELL_MFX_UNIT_PERCENT);
+        assert(sonicell_mfx_param_info(34,6,&info) && info.minimum==10 && info.maximum==2000 && info.scale==100);
+        assert(sonicell_mfx_param_info(34,12,&info) && info.minimum==10 && info.maximum==2000 && info.scale==100);
+        assert(sonicell_mfx_param_info(35,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,3));
+        assert(!sonicell_mfx_param_value_valid(&info,4));
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"SMALL")==0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"BUILT-IN")==0);
+        assert(sonicell_mfx_param_format(&info,2,label,sizeof label) && strcmp(label,"2-STACK")==0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"3-STACK")==0);
+        assert(sonicell_mfx_param_info(37,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(38,7,&info) && info.minimum==0 && info.maximum==127);
+        assert(!sonicell_mfx_param_info(39,0,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
