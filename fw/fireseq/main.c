@@ -806,6 +806,13 @@ static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static void midi_sendn(const uint8_t *data, int length);
+static void sonicell_effect_param_request_bank(unsigned section);
+static void sonicell_effect_param_invalidate(unsigned section);
+static void sonicell_effect_type_request(unsigned section);
+static bool sonicell_effect_type_receive(const uint8_t *message, size_t length);
+static bool sonicell_effect_param_receive(const uint8_t *message, size_t length);
+
 /* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
    each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
 static const char sonicell_mfx_param_pool[] =
@@ -1167,6 +1174,73 @@ static void midi_send1(uint8_t a)
     if (!tud_midi_mounted()) return;
     const uint8_t pkt[4] = {0x0F, a, 0, 0};
     tud_midi_packet_write(pkt);
+}
+
+static void midi_sendn(const uint8_t *data, int length)
+{
+    if (!data || length <= 0 || !tud_midi_mounted()) return;
+    (void)tud_midi_stream_write(0, data, (uint32_t)length);
+}
+
+static void sonicell_effect_param_invalidate(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT) return;
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+        sonicell_effect_param_valid[section][p] = false;
+        sonicell_effect_param_requested[section][p] = false;
+    }
+}
+
+static void sonicell_effect_type_request(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
+    uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
+    if (n) {
+        midi_sendn(message, (int)n);
+        sonicell_effect_type_requested[section] = true;
+    }
+}
+
+static void sonicell_effect_param_request_bank(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
+    unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
+    for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+        if (sonicell_effect_param_valid[section][p] || sonicell_effect_param_requested[section][p]) continue;
+        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
+        if (n) {
+            midi_sendn(message, (int)n);
+            sonicell_effect_param_requested[section][p] = true;
+        }
+    }
+}
+
+static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
+{
+    unsigned section;
+    uint8_t type;
+    if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
+    sonicell_effect_types[section] = type;
+    sonicell_effect_type_valid[section] = true;
+    sonicell_effect_type_requested[section] = false;
+    sonicell_effect_param_invalidate(section);
+    sonicell_effect_param_request_bank(section);
+    return true;
+}
+
+static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
+{
+    unsigned section, parameter;
+    int32_t value;
+    if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value)) return false;
+    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
+        value < INT16_MIN || value > INT16_MAX) return false;
+    sonicell_effect_params[section][parameter] = (int16_t)value;
+    sonicell_effect_param_valid[section][parameter] = true;
+    sonicell_effect_param_requested[section][parameter] = false;
+    return true;
 }
 
 static uint32_t step_us(void) { return 60000000u / (uint32_t)(BPM * 4); }
@@ -4251,7 +4325,7 @@ static bool compact_all(void)
                          crash_rec.w[0] ? (const void *)&crash_rec : 0};   /* v0.39: a cleared record is not kept */
     uint32_t kept = 0;
     int r = compact_run(&c, &kept);
-    if (r == CP_REFUSED) return false;              /* nothing was touched */
+    if (r == CP_FAIL) return false;              /* nothing was touched */
     bool ok = r == CP_OK;
     if (ok) for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
     if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* crash record from RAM */
