@@ -154,6 +154,20 @@ int main(void)
         assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
         assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
 
+        /* Auto Wah has LPF/BPF only; do not reuse OFF/LPF/HPF from chorus. */
+        assert(sonicell_mfx_param_info(8, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, 0));
+        assert(sonicell_mfx_param_value_valid(&info, 1));
+        assert(!sonicell_mfx_param_value_valid(&info, 2));
+        assert(sonicell_mfx_param_format(&info, 0, value, sizeof value));
+        assert(strcmp(value, "LPF") == 0);
+        assert(sonicell_mfx_param_format(&info, 1, value, sizeof value));
+        assert(strcmp(value, "BPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 0, 1) == 1);
+        /* Chorus retains its distinct OFF/LPF/HPF filter choices. */
+        assert(sonicell_mfx_param_info(23, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, 2));
+
         assert(sonicell_mfx_param_info(23, 2, &info)); /* Chorus pre-delay */
         assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
         assert(strcmp(value, "2.0 ms") == 0);
