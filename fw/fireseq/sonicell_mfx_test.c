@@ -357,6 +357,35 @@ int main(void)
         assert(!sonicell_mfx_param_info(61,0,&info));
     }
 
+
+    /* Roland Owner's Manual effects 61-65: pitch shifters and reverbs. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sizeof(sonicell_mfx_param_info_t)==8);
+        assert(sonicell_mfx_param_info(61,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(61,1,&info) && info.minimum==-100 && info.maximum==100 && info.step==2);
+        assert(sonicell_mfx_param_info(61,2,&info) && info.maximum==1300 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_mfx_param_info(61,3,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_mfx_param_info(62,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(62,4,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(62,15,&info) && info.maximum==127);
+        assert(sonicell_mfx_param_info(63,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(63,15,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(64,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"ROOM1")==0);
+        assert(sonicell_mfx_param_format(&info,5,label,sizeof label) && strcmp(label,"HALL2")==0);
+        assert(sonicell_mfx_param_info(64,1,&info) && info.maximum==1000 && info.scale==10 && info.decimals==1);
+        assert(sonicell_mfx_param_info(64,3,&info) && info.maximum==8000);
+        assert(sonicell_mfx_param_info(65,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"NORMAL")==0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"SWEEP2")==0);
+        assert(sonicell_mfx_param_info(65,1,&info) && info.maximum==1000 && info.scale==10);
+        assert(sonicell_mfx_param_info(65,2,&info) && info.minimum==5 && info.maximum==500 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_mfx_param_info(65,3,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(!sonicell_mfx_param_info(66,0,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }

@@ -62,9 +62,9 @@ typedef struct {
     int16_t maximum;
     uint8_t step;
     uint8_t scale;
-    uint8_t decimals;
-    uint8_t format;
-    uint8_t unit;
+    uint8_t decimals : 2;
+    uint8_t format : 1;
+    uint8_t unit : 3;
     uint8_t discrete_id;
 } sonicell_mfx_param_info_t;
 
