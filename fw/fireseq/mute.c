@@ -1,3 +1,5 @@
+#include "mute.h"
+
 int mute_pad_index(int r, int c)
 {
     if (r < 0 || r > 3 || c < 0 || c > 7) return -1;
