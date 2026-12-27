@@ -274,6 +274,32 @@ int main(void)
         assert(!sonicell_mfx_param_info(43,0,&info));
     }
 
+
+    /* Roland Owner's Manual effects 43-48: delay families and note-synchronised modes. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(43,0,&info) && info.minimum==0 && info.maximum==1300);
+        assert(sonicell_mfx_param_info(43,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(43,4,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(43,6,&info) && info.minimum==0 && info.maximum==8000);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,200) && sonicell_mfx_param_value_valid(&info,8000));
+        assert(!sonicell_mfx_param_value_valid(&info,100));
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"BYPASS")==0);
+        assert(sonicell_mfx_param_adjust(&info,0,1)==200 && sonicell_mfx_param_adjust(&info,200,-1)==0);
+        assert(sonicell_mfx_param_info(44,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(44,4,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(45,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"MSEC")==0);
+        assert(sonicell_mfx_param_info(45,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,21,label,sizeof label) && strcmp(label,"2/1")==0);
+        assert(sonicell_mfx_param_info(46,9,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
+        assert(!sonicell_mfx_param_info(49,0,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
