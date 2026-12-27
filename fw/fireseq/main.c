@@ -1202,19 +1202,37 @@ static void sonicell_effect_type_request(unsigned section)
     }
 }
 
+static void sonicell_effect_param_request_one(unsigned section, unsigned parameter)
+{
+    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
+        !sonicell_effect_type_valid[section] || sonicell_effect_param_valid[section][parameter] ||
+        sonicell_effect_param_requested[section][parameter]) return;
+    sonicell_mfx_param_info_t info;
+    if (!sonicell_effect_param_info(section,
+            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
+    uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, parameter);
+    if (n) {
+        midi_sendn(message, (int)n);
+        sonicell_effect_param_requested[section][parameter] = true;
+    }
+}
+
 static void sonicell_effect_param_request_bank(unsigned section)
 {
     if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
-    for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-        if (sonicell_effect_param_valid[section][p] || sonicell_effect_param_requested[section][p]) continue;
-        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
-        if (n) {
-            midi_sendn(message, (int)n);
-            sonicell_effect_param_requested[section][p] = true;
-        }
-    }
+    for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
+}
+
+/* Read every catalogued parameter after an effect change, not just the visible
+   four. This makes the cache authoritative before the user pages through banks. */
+static void sonicell_effect_param_request_all(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
 }
 
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
@@ -1226,7 +1244,7 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
-    sonicell_effect_param_request_bank(section);
+    sonicell_effect_param_request_all(section);
     return true;
 }
 
