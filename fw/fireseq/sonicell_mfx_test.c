@@ -275,7 +275,7 @@ int main(void)
         assert(sonicell_mfx_param_info(42,1,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"GATE")==0);
         assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"DUCK")==0);
-        assert(!sonicell_mfx_param_info(43,0,&info));
+        assert(!sonicell_mfx_param_info(55,0,&info));
     }
 
 
@@ -301,7 +301,29 @@ int main(void)
         assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
         assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
-        assert(!sonicell_mfx_param_info(49,0,&info));
+        assert(!sonicell_mfx_param_info(55,0,&info));
+    }
+
+
+    /* Roland Owner's Manual effects 49-54: multi-tap, reverse, shuffle and time-control delays. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(49,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(49,4,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_mfx_param_info(49,6,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(50,0,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(50,1,&info) && info.maximum==1300);
+        assert(sonicell_mfx_param_info(50,3,&info) && info.maximum==8000);
+        assert(sonicell_mfx_param_info(50,15,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(51,1,&info) && info.minimum==0 && info.maximum==100);
+        assert(sonicell_mfx_param_info(51,2,&info) && info.minimum==0 && info.maximum==15);
+        assert(sonicell_mfx_param_info(52,8,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(52,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(53,0,&info) && info.maximum==1300);
+        assert(sonicell_mfx_param_info(53,1,&info) && info.maximum==15);
+        assert(sonicell_mfx_param_info(54,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(54,1,&info) && info.maximum==15);
+        assert(!sonicell_mfx_param_info(55,0,&info));
     }
 
     puts("SonicCell Performance source/section/type/parameter tests: OK");
