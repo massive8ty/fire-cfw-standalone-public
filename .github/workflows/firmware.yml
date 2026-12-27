@@ -58,7 +58,7 @@ jobs:
       - name: Run flash compaction tests
         working-directory: fw/fireseq
         run: |
-          gcc -O2 -Wall -fsanitize=address,undefined -I. compact_test.c compact.c store2.c steps.c uni.c -o /tmp/flame-compact-test
+          gcc -O2 -Wall -fsanitize=address,undefined -I. compact_test.c compact.c store2.c steps.c -o /tmp/flame-compact-test
           /tmp/flame-compact-test
 
       - name: Compile firmware
