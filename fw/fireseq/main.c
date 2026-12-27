@@ -907,18 +907,11 @@ static uint16_t sonicell_mfx_param_offset(uint8_t type)
 }
 
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter);
-static const uint8_t sonicell_chorus_label_ids[4][8] = {
-    {0,0,0,0,0,0,0,0},
-    {40,41,99,100,33,35,47,0},
-    {146,147,174,100,151,177,178,179},
-    {206,11,100,152,40,41,153,0}
-};
-static const uint8_t sonicell_chorus_label_counts[4] = {0,7,8,7};
 static const char *sonicell_effect_param_label(unsigned section,unsigned type,unsigned parameter)
 {
     if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_label(type,parameter);
-    if(type>SONICELL_CHORUS_TYPE_MAX||parameter>=sonicell_chorus_label_counts[type])return "";
-    return sonicell_mfx_param_pool+sonicell_mfx_label_offset(sonicell_chorus_label_ids[type][parameter]);
+    uint8_t id=sonicell_effect_param_label_id(section,type,parameter);
+    return id?sonicell_mfx_param_pool+sonicell_mfx_label_offset(id):"";
 }
 
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
@@ -1234,8 +1227,7 @@ static void sonicell_effect_param_request_bank(unsigned section)
 {
     if(section>=SONICELL_SECTION_COUNT || !tud_midi_mounted())return;
     if(!sonicell_effect_type_valid[section]){sonicell_effect_type_request(section);return;}
-    if(section==SONICELL_SECTION_CHORUS&&sonicell_effect_types[section]==0u)return;
-    unsigned bank=sonicell_effect_param_banks[section]%(section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS);
+    unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
     for(unsigned k=0;k<4u;k++){
         unsigned parameter=bank*4u+k;
         if(sonicell_effect_param_valid[section][parameter] || sonicell_effect_param_requested[section][parameter])continue;
@@ -1273,7 +1265,6 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
     if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
         sonicell_mfx_param_info_t info;
         if (!sonicell_effect_type_valid[section] ||
-            !sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0] ||
             !sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info))
             return;
         if (!sonicell_mfx_param_value_valid(&info, value)) {
@@ -2756,7 +2747,7 @@ static void __attribute__((noinline)) render(void)
     /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
     if (mode == MODE_DRUM) {
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-        unsigned bank = sonicell_effect_param_banks[section] % (section == SONICELL_SECTION_CHORUS ? 2u : SONICELL_EFFECT_PARAM_BANKS);
+        unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0}, value[16];
         char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
@@ -4335,7 +4326,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (menu_on) continue;                      /* the menu uses SELECT only */
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-            unsigned bank=sonicell_effect_param_banks[section]%(section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS);
+            unsigned bank=sonicell_effect_param_banks[section];
             unsigned parameter=bank*4u+(unsigned)k;
             if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
             /* Never write against a guessed effect type or a fabricated zero.

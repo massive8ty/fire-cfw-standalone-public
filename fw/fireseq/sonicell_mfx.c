@@ -601,19 +601,33 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 }
 
 
+
+static const uint16_t sonicell_chorus_param_map[22]={
+    (40u<<6)|15u,(41u<<6)|6u,(99u<<6)|35u,(100u<<6)|6u,(33u<<6)|16u,(35u<<6)|3u,(47u<<6)|18u,
+    (146u<<6)|45u,(147u<<6)|45u,(174u<<6)|45u,(100u<<6)|26u,(151u<<6)|47u,(177u<<6)|6u,(178u<<6)|6u,(179u<<6)|6u,
+    (206u<<6)|33u,(11u<<6)|6u,(100u<<6)|6u,(152u<<6)|6u,(40u<<6)|6u,(41u<<6)|6u,(189u<<6)|6u
+};
+static uint16_t sonicell_chorus_param_entry(unsigned type,unsigned parameter)
+{
+    unsigned base,count;
+    if(type==1u){base=0u;count=7u;}
+    else if(type==2u){base=7u;count=8u;}
+    else if(type==3u){base=15u;count=7u;}
+    else return 0u;
+    if(parameter>=count)return 0u;
+    return sonicell_chorus_param_map[base+parameter];
+}
+uint8_t sonicell_effect_param_label_id(unsigned section,unsigned type,unsigned parameter)
+{
+    if(section!=SONICELL_SECTION_CHORUS)return 0u;
+    return (uint8_t)(sonicell_chorus_param_entry(type,parameter)>>6);
+}
 bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned parameter,sonicell_mfx_param_info_t *info)
 {
-    static const uint8_t chorus_map[4][8]={
-        {0,0,0,0,0,0,0,0},
-        {15,6,35,6,16,3,18,0},
-        {45,45,45,26,47,6,6,6},
-        {33,6,6,6,6,6,6,0}
-    };
-    static const uint8_t chorus_count[4]={0,7,8,7};
     if(!info||section>=SONICELL_SECTION_COUNT)return false;
     if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_info(type,parameter,info);
-    if(type>SONICELL_CHORUS_TYPE_MAX||parameter>=chorus_count[type])return false;
-    uint8_t id=chorus_map[type][parameter];
+    uint16_t entry=sonicell_chorus_param_entry(type,parameter);
+    uint8_t id=(uint8_t)(entry&0x3fu);
     if(!id||id>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *info=mfx_defs[id];
     if(type==2u&&parameter<3u){info->minimum=0;info->maximum=1000;info->scale=1;info->decimals=0;}

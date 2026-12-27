@@ -408,6 +408,9 @@ int main(void)
         assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,7,&info) && info.maximum==127);
         assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,0,&info) && info.minimum==0 && info.maximum==7);
         assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,6,&info) && info.maximum==127);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,1,0)==40u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,3,6)==189u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,3,7)==0u);
         assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,0,0,&info));
         assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,7,&info));
     }

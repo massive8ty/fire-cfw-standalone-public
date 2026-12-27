@@ -72,6 +72,7 @@ typedef struct {
    documented unit (or fixed-point scale); discrete_id selects a shared list. */
 bool sonicell_mfx_param_info(unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
 bool sonicell_effect_param_info(unsigned section, unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
+uint8_t sonicell_effect_param_label_id(unsigned section, unsigned effect_type, unsigned parameter);
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info, int32_t raw);
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info, int32_t raw, char *out, size_t capacity);
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info, int32_t raw, int delta);
