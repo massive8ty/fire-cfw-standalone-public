@@ -642,27 +642,20 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
     return true;
 }
 
-/* Roland stores continuous bipolar controls as unsigned values offset by
-   the parameter minimum (e.g. -15..+15 dB is wire 0..30; pan -64..+63
-   is wire 0..127). Discrete enums retain their native enum values. */
-static bool sonicell_mfx_offset_encoded(const sonicell_mfx_param_info_t *info)
-{
-    return info && !info->discrete_id && info->minimum < 0;
-}
+/* The DT1 codec already translates Roland's 4-nibble 0x8000-biased
+   representation to/from a signed value. MFX metadata min/max are semantic
+   limits, not a second wire offset: applying minimum here corrupts negative
+   values (notably bipolar controls) and causes the SonicCell to clamp them. */
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
-    if(!info||!value)return false;
-    if(sonicell_mfx_offset_encoded(info)){
-        int32_t span=(int32_t)info->maximum-info->minimum;
-        if(wire_value<0||wire_value>span)return false;
-        *value=wire_value+info->minimum;
-    }else *value=wire_value;
-    return sonicell_mfx_param_value_valid(info,*value);
+    if(!info||!value||!sonicell_mfx_param_value_valid(info,wire_value))return false;
+    *value=wire_value;
+    return true;
 }
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
-    *wire_value=sonicell_mfx_offset_encoded(info)?value-info->minimum:value;
+    *wire_value=value;
     return true;
 }
 
