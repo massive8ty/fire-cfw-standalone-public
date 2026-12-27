@@ -676,7 +676,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
             }
         }
     }else used=mfx_append_i32(out,capacity,used,raw);
-    if(info->unit&&info->unit<sizeof units/sizeof units[0]){
+    if(info->unit){
         used=mfx_append(out,capacity,used," ");
         (void)mfx_append(out,capacity,used,units[info->unit]);
     }
