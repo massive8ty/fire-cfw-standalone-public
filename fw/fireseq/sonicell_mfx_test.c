@@ -198,6 +198,33 @@ int main(void)
             assert(sonicell_mfx_param_format(&info,semantic,value,sizeof value) && strcmp(value,"-13 dB")==0);
             assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire) && wire==2);
         }
+        /* Bipolar continuous ranges use the same minimum-offset wire encoding. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(3,0,&info)); /* Isolator -60..+4 dB */
+            assert(sonicell_mfx_param_decode_wire(&info,0,&semantic) && semantic==-60);
+            assert(sonicell_mfx_param_decode_wire(&info,64,&semantic) && semantic==4);
+            assert(sonicell_mfx_param_encode_wire(&info,-60,&wire) && wire==0);
+            assert(sonicell_mfx_param_encode_wire(&info,4,&wire) && wire==64);
+            assert(!sonicell_mfx_param_decode_wire(&info,65,&semantic));
+        }
+        {
+            sonicell_mfx_param_info_t pan={-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN,0};
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==-64);
+            assert(sonicell_mfx_param_decode_wire(&pan,64,&semantic) && semantic==0);
+            assert(sonicell_mfx_param_decode_wire(&pan,127,&semantic) && semantic==63);
+            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==0);
+            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==64);
+            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==127);
+        }
+        /* Negative enum values (e.g. filter slope) are not offset encoded. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(5,1,&info));
+            assert(sonicell_mfx_param_decode_wire(&info,-24,&semantic) && semantic==-24);
+            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
+        }
         assert(sonicell_mfx_param_info(1, 2, &info));
         assert(info.minimum == 200 && info.maximum == 8000);
         assert(sonicell_mfx_param_percent(&info, 200) == 0);
