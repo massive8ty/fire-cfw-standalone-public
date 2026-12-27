@@ -817,7 +817,8 @@ static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFF
 /* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
    each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
 static const char sonicell_mfx_param_pool[] =
-    "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW SW\0AP LOW LVL\0AP MID SW\0AP MID LVL\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE SW\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0MIX\0MODE\0XFB\0LOW GN\0HIGH GN\0STEP RATE\0PAN\0SPEED\0FREQ\0BALANCE\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0WF SLOW\0WF FAST\0WF ACC\0WF LEVEL\0TW SLOW\0TW FAST\0TW ACC\0TW LEVEL\0SEPARATION\0BRAKE\0WF UP\0WF DOWN\0TW UP\0TW DOWN\0SPREAD\0PRE DLY\0FEEDBACK\0PRE DEV\0DEPTH DEV\0PAN DEV\0CHOR RATE\0CHOR DEPTH\0TREM RATE\0TREM SEP\0TREM PHASE\0OUTPUT MODE\0SPLIT FREQ\0LOW PRE\0LOW RATE\0LOW DEPTH\0LOW PHASE\0LOW FB\0HIGH PRE\0HIGH RATE\0HIGH DEPTH\0HIGH PHASE\0HIGH FB\0LOW STEP\0HIGH STEP\0AMP TYPE\0TONE\0AMP SW\0PREAMP SW\0PREAMP TYPE\0PRE VOL\0PRE MASTER\0PRE GAIN\0PRE BASS\0PRE MID\0PRE TREB\0PRESENCE\0BRIGHT\0SPKR SW\0SPKR TYPE\0MIC SET\0MIC LEVEL\0DIRECT LVL\0THRESHOLD\0POST GAIN\0RELEASE\0RATIO\0HOLD\0DELAY L\0DELAY R\0PHASE L\0PHASE R\0FB MODE\0HF DAMP\0DELAY TIME\0DELAY1\0DLY1 FB\0DLY1 HF\0DELAY2\0DLY2 FB\0DLY2 HF\0RATE MODE\0DLY L MODE\0DLY R MODE\0DLY1 MODE\0DLY1 TIME\0DLY1 NOTE\0DLY2 MODE\0DLY2 TIME\0DLY2 NOTE\0DLY L MS\0DLY L NOTE\0DLY R MS\0DLY R NOTE\0RATE NOTE\0\0DELAY C\0DLY3 TIME\0DLY4 TIME\0DLY1 LVL\0DLY2 LVL\0DLY3 LVL\0DLY4 LVL\0DLY1 PAN\0DLY2 PAN\0DLY3 PAN\0DLY4 PAN\0REV TIME\0REV FB\0REV HF\0REV PAN\0REV LEVEL\0DLY HF\0SHUFFLE\0ACCEL\0PAN A\0PAN B\0LEVEL A\0LEVEL B\0W/P TYPE\0W/P LPF\0W/P LEVEL\0DISC TYPE\0DISC LPF\0DISC LEVEL\0HUM TYPE\0HUM LPF\0HUM LEVEL\0PRE FIL\0LOFI TYPE\0POST FIL\0POST CUTOFF\0RADIO DETUNE\0RADIO NOISE\0REPEAT RATE\0INTENSITY\0BASS\0TREBLE\0HEAD S PAN\0HEAD M PAN\0HEAD L PAN\0TAPE DIST\0WOW RATE\0WOW DEPTH\0ECHO LEVEL\0VOICE QUAL\0COARSE\0FINE\0SIGNAL DIST\0FREQ RANGE\0SCRATCH LVL\0DUST LVL\0HISS LVL\0TOTAL NOISE\0WOW\0FLUTTER\0RANDOM\0TOTAL WOW\0TYPE\0GATE TIME\0P1 COARSE\0P1 FINE\0P1 DELAY\0P1 FB\0P1 PAN\0P1 LEVEL\0P2 COARSE\0P2 FINE\0P2 DELAY\0P2 FB\0P2 PAN\0P2 LEVEL";
+    "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW SW\0AP LOW LVL\0AP MID SW\0AP MID LVL\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE SW\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0MIX\0MODE\0XFB\0LOW GN\0HIGH GN\0STEP RATE\0PAN\0SPEED\0FREQ\0BALANCE\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0WF SLOW\0WF FAST\0WF ACC\0WF LEVEL\0TW SLOW\0TW FAST\0TW ACC\0TW LEVEL\0SEPARATION\0BRAKE\0WF UP\0WF DOWN\0TW UP\0TW DOWN\0SPREAD\0PRE DLY\0FEEDBACK\0PRE DEV\0DEPTH DEV\0PAN DEV\0CHOR RATE\0CHOR DEPTH\0TREM RATE\0TREM SEP\0TREM PHASE\0OUTPUT MODE\0SPLIT FREQ\0LOW PRE\0LOW RATE\0LOW DEPTH\0LOW PHASE\0LOW FB\0HIGH PRE\0HIGH RATE\0HIGH DEPTH\0HIGH PHASE\0HIGH FB\0LOW STEP\0HIGH STEP\0AMP TYPE\0TONE\0AMP SW\0PREAMP SW\0PREAMP TYPE\0PRE VOL\0PRE MASTER\0PRE GAIN\0PRE BASS\0PRE MID\0PRE TREB\0PRESENCE\0BRIGHT\0SPKR SW\0SPKR TYPE\0MIC SET\0MIC LEVEL\0DIRECT LVL\0THRESHOLD\0POST GAIN\0RELEASE\0RATIO\0HOLD\0DELAY L\0DELAY R\0PHASE L\0PHASE R\0FB MODE\0HF DAMP\0DELAY TIME\0DELAY1\0DLY1 FB\0DLY1 HF\0DELAY2\0DLY2 FB\0DLY2 HF\0RATE MODE\0DLY L MODE\0DLY R MODE\0DLY1 MODE\0DLY1 TIME\0DLY1 NOTE\0DLY2 MODE\0DLY2 TIME\0DLY2 NOTE\0DLY L MS\0DLY L NOTE\0DLY R MS\0DLY R NOTE\0RATE NOTE\0\0DELAY C\0DLY3 TIME\0DLY4 TIME\0DLY1 LVL\0DLY2 LVL\0DLY3 LVL\0DLY4 LVL\0DLY1 PAN\0DLY2 PAN\0DLY3 PAN\0DLY4 PAN\0REV TIME\0REV FB\0REV HF\0REV PAN\0REV LEVEL\0DLY HF\0SHUFFLE\0ACCEL\0PAN A\0PAN B\0LEVEL A\0LEVEL B\0W/P TYPE\0W/P LPF\0W/P LEVEL\0DISC TYPE\0DISC LPF\0DISC LEVEL\0HUM TYPE\0HUM LPF\0HUM LEVEL\0PRE FIL\0LOFI TYPE\0POST FIL\0POST CUTOFF\0RADIO DETUNE\0RADIO NOISE\0REPEAT RATE\0INTENSITY\0BASS\0TREBLE\0HEAD S PAN\0HEAD M PAN\0HEAD L PAN\0TAPE DIST\0WOW RATE\0WOW DEPTH\0ECHO LEVEL\0VOICE QUAL\0COARSE\0FINE\0SIGNAL DIST\0FREQ RANGE\0SCRATCH LVL\0DUST LVL\0HISS LVL\0TOTAL NOISE\0WOW\0FLUTTER\0RANDOM\0TOTAL WOW\0TYPE\0GATE TIME\0P1 COARSE\0P1 FINE\0P1 DELAY\0P1 FB\0P1 PAN\0P1 LEVEL\0P2 COARSE\0P2 FINE\0P2 DELAY\0P2 FB\0P2 PAN\0P2 LEVEL"
+    "REV SEND\0";
 static const uint8_t sonicell_mfx_label_offsets_packed[344] = {
 0, 8, 192, 1, 26, 32, 129, 11, 108, 0, 4, 37, 72, 193, 11, 106,
 176, 131, 32, 28, 161, 9, 83, 200, 194, 23, 202, 176, 134, 54, 208, 97,
@@ -832,7 +833,7 @@ static const uint8_t sonicell_mfx_label_offsets_packed[344] = {
 180, 168, 109, 205, 108, 113, 203, 155, 224, 24, 87, 57, 205, 133, 110, 117,
 183, 251, 157, 242, 166, 199, 61, 242, 181, 207, 126, 253, 43, 224, 3, 47,
 24, 66, 22, 218, 16, 136, 72, 116, 226, 20, 183, 56, 198, 53, 206, 113,
-143, 131, 116, 100, 37, 59, 89, 74, 86, 210, 146, 151, 198, 140, 38, 55,
+143, 131, 108, 127, 37, 59, 89, 74, 86, 210, 146, 151, 198, 140, 38, 55,
 205, 9, 79, 125, 18, 212, 161, 24, 13, 41, 75, 107, 10, 84, 165, 46,
 117, 170, 93, 61, 43, 92, 243, 42, 216, 197, 82, 182, 179, 166, 125, 45,
 110, 127, 107, 92, 231, 98, 247, 187, 231, 109, 239, 124, 243, 27, 224, 4,
@@ -904,6 +905,21 @@ static uint16_t sonicell_mfx_param_offset(uint8_t type)
                   ((uint16_t)sonicell_mfx_param_offsets_packed[byte+1u]<<8);
     return (uint16_t)((word>>shift)&0x03ffu);
 }
+
+static const uint8_t sonicell_chorus_label_ids[4][8] = {
+    {0,0,0,0,0,0,0,0},
+    {40,41,99,100,33,35,47,0},
+    {146,147,174,100,151,177,178,179},
+    {206,11,100,152,40,41,153,0}
+};
+static const uint8_t sonicell_chorus_label_counts[4] = {0,7,8,7};
+static const char *sonicell_effect_param_label(unsigned section,unsigned type,unsigned parameter)
+{
+    if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_label(type,parameter);
+    if(type>SONICELL_CHORUS_TYPE_MAX||parameter>=sonicell_chorus_label_counts[type])return "";
+    return sonicell_mfx_param_pool+sonicell_mfx_label_offset(sonicell_chorus_label_ids[type][parameter]);
+}
+
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
     if (type >= 66u) return "";
@@ -1217,7 +1233,8 @@ static void sonicell_effect_param_request_bank(unsigned section)
 {
     if(section>=SONICELL_SECTION_COUNT || !tud_midi_mounted())return;
     if(!sonicell_effect_type_valid[section]){sonicell_effect_type_request(section);return;}
-    unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
+    if(section==SONICELL_SECTION_CHORUS&&sonicell_effect_types[section]==0u)return;
+    unsigned bank=sonicell_effect_param_banks[section]%(section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS);
     for(unsigned k=0;k<4u;k++){
         unsigned parameter=bank*4u+k;
         if(sonicell_effect_param_valid[section][parameter] || sonicell_effect_param_requested[section][parameter])continue;
@@ -1255,9 +1272,10 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
     if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
         sonicell_mfx_param_info_t info;
         if (!sonicell_effect_type_valid[section] ||
-            !sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0])
+            !sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0])
             return; /* Do not attach a response to an effect schema we have not identified. */
-        if (sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) {
+        if (!sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
+        {
             bool in_range = true;
             in_range = sonicell_mfx_param_value_valid(&info, value);
             if (!in_range) {
@@ -2741,7 +2759,7 @@ static void __attribute__((noinline)) render(void)
     /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
     if (mode == MODE_DRUM) {
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-        unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
+        unsigned bank = sonicell_effect_param_banks[section] % (section == SONICELL_SECTION_CHORUS ? 2u : SONICELL_EFFECT_PARAM_BANKS);
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0}, value[16];
         char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
@@ -2753,22 +2771,15 @@ static void __attribute__((noinline)) render(void)
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
             int y = 15 + (int)k * 12, scaled = 0;
-            const char *label = sonicell_mfx_param_label(sonicell_effect_type_get(sonicell_effect_types, section), parameter);
+            const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
-            bool native = sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            if (!label[0]) continue; /* effects expose only their real, catalogued parameters */
+            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
+            if (!label[0] || !native) continue; /* only catalogued Roland parameters are editable */
             draw_text(0, y, label, 1);
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
-                if (native) {
-                    (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
-                    scaled = sonicell_mfx_param_percent(&info, raw);
-                } else {
-                    scaled = ((raw - SONICELL_EFFECT_PARAM_MIN) * 100 + 20000) / 40000;
-                    if (scaled < 0) scaled = 0;
-                    if (scaled > 100) scaled = 100;
-                    value[0] = 0; cat_int(value, scaled);
-                }
+                (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
+                scaled = sonicell_mfx_param_percent(&info, raw);
             } else strcpy(value, "--");
             draw_rect(0, y + 8, 127, y + 11);
             if (sonicell_effect_param_valid[section][parameter] && scaled > 0)
@@ -4326,7 +4337,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (menu_on) continue;                      /* the menu uses SELECT only */
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-            unsigned parameter=(unsigned)sonicell_effect_param_banks[section]*4u+(unsigned)k;
+            unsigned bank=sonicell_effect_param_banks[section]%(section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS);
+            unsigned parameter=bank*4u+(unsigned)k;
             if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
             /* Never write against a guessed effect type or a fabricated zero.
                The SonicCell readback is the only source of the starting value. */
@@ -4339,16 +4351,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             int32_t current = sonicell_effect_params[section][parameter];
             sonicell_mfx_param_info_t info;
-            bool native = sonicell_mfx_param_info(sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            int32_t next;
-            if (native) next = sonicell_mfx_param_adjust(&info, current, v);
-            else {
-                /* Uncatalogued parameters retain the conservative legacy transport step. */
-                int32_t increment = (current >= -127 && current <= 127) ? 1 : 128;
-                next = current + (int32_t)v * increment;
-                if(next<SONICELL_EFFECT_PARAM_MIN)next=SONICELL_EFFECT_PARAM_MIN;
-                if(next>SONICELL_EFFECT_PARAM_MAX)next=SONICELL_EFFECT_PARAM_MAX;
-            }
+            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
+            if (!native) continue;
+            int32_t next=sonicell_mfx_param_adjust(&info,current,v);
             if(next!=current) {
                 uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
                 size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,next);
@@ -4366,8 +4371,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
             }
             char display[24];
-            if (native) (void)sonicell_mfx_param_format(&info, next, display, sizeof display);
-            else { display[0]=0; cat_int(display, next); }
+            (void)sonicell_mfx_param_format(&info,next,display,sizeof display);
             char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
             o=cat(o," "); cat(o,display);
             dirty=true;

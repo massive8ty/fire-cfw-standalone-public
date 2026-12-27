@@ -393,6 +393,25 @@ int main(void)
         assert(!sonicell_mfx_param_info(66,0,&info));
     }
 
+
+    /* Performance Chorus uses a different schema from MFX effects 1-65. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,0,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100 && info.unit==SONICELL_MFX_UNIT_HZ);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,2,&info) && info.maximum==1000 && info.scale==10 && info.decimals==1 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,4,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,1) && sonicell_mfx_param_value_valid(&info,2));
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,6,&info) && info.minimum==0 && info.maximum==180 && info.unit==SONICELL_MFX_UNIT_DEG);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,0,&info) && info.minimum==0 && info.maximum==1000 && info.scale==1 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,3,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,4,&info) && info.maximum==8000);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,7,&info) && info.maximum==127);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,0,&info) && info.minimum==0 && info.maximum==7);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,6,&info) && info.maximum==127);
+        assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,0,0,&info));
+        assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,7,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }

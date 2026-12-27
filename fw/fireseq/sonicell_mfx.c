@@ -600,6 +600,27 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     return true;
 }
 
+
+bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned parameter,sonicell_mfx_param_info_t *info)
+{
+    static const uint8_t chorus_map[4][8]={
+        {0,0,0,0,0,0,0,0},
+        {15,6,35,6,16,3,18,0},
+        {45,45,45,26,47,6,6,6},
+        {33,6,6,6,6,6,6,0}
+    };
+    static const uint8_t chorus_count[4]={0,7,8,7};
+    if(!info||section>=SONICELL_SECTION_COUNT)return false;
+    if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_info(type,parameter,info);
+    if(type>SONICELL_CHORUS_TYPE_MAX||parameter>=chorus_count[type])return false;
+    uint8_t id=chorus_map[type][parameter];
+    if(!id||id>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
+    *info=mfx_defs[id];
+    if(type==2u&&parameter<3u){info->minimum=0;info->maximum=1000;info->scale=1;info->decimals=0;}
+    if(type==3u&&parameter==0u)info->maximum=7;
+    return true;
+}
+
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
     const int16_t *values;const uint16_t *labels;uint8_t count;
