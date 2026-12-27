@@ -10,11 +10,8 @@
  *   KNOB MODE button  step knob page 2 (MIXER lit): knob 1 condition, 2 lock value, 3 chord (melodic)
  *   hold row + knob 3 that track's lock CC;  hold PERFORM = FILL (for FILL conditions)
  *   tap PERFORM       FADERS: up to 32 CC faders, 4 rows at a time, each its own CC / channel / colour
- *   v0.40 second views: NOTE again = CHORD mode, DRUM again = MUTE mode, PERFORM again = UNIVERSAL;
  *                     hold NOTE = the key page (scale, root, NOTE layout); SHIFT + a row button = solo (keys.h for the rules)
- *   UNIVERSAL         (v0.31; v0.38 NOTE x2; v0.40 PERFORM x2): 8 pages of pads + knobs stored ON THE FIRE (uni.h), set up from
  *                     the ORC web page (host 10-15) or here. GRID < > page; KNOB MODE = knob bank 1-4; SHIFT held = each
- *                     pad's SHIFT assignment (UNI_LAYER_BTN). Editing (UNI_EDIT_BTN = ALT held):
  *     ALT + tap pad   edit it (it plays, so you hear it); + SHIFT = its SHIFT assignment. Knobs: 1 type, 2 channel,
  *                     3 number, 4 value; KNOB MODE = page 2: 1 off value, 2 colour. Type "off" = clear it.
  *     ALT + hold A, tap B  copy pad A to pad B;   ALT + turn a knob = edit that knob (1 type, 2 ch, 3 CC, 4 start)
@@ -57,7 +54,6 @@
 #include "screens.h"
 #include "crash.h"
 #include "ctl.h"                                    /* the control decisions (tested on the host: ctl_test.c) */
-#include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
 #include "mute.h"                                    /* 56-track MUTE / STACK logic (mute_test.c) */
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
@@ -355,8 +351,8 @@ typedef struct {
     uint8_t kbx_bank[3];
     uint8_t kbx_fn[3][4][4], kbx_ch[3][4][4], kbx_abs[3][4][4];
     uint8_t kbx_init;
-    /* v0.31 (appended: an older save reads zeros = page 1, bank 1): UNIVERSAL mode's page (0-7) and knob bank (0-3) */
-    uint8_t uni_page, uni_bank;
+    /* Retired mode settings: retain the two bytes to preserve flash offsets. */
+    uint8_t reserved_universal[2];
     /* v0.40 (appended: an older save reads zeros = C major, chromatic keyboard, the default chord rows, empty chord slots,
        no mute groups, mutes at once) */
     uint8_t reserved_note_settings[3];            /* retired NOTE settings; retain on-flash offsets */
@@ -437,12 +433,8 @@ static global_t G_snap;                             /* the settings record being
 static uint32_t saving_size;                        /* pool bytes of the pattern being written (-> steps_saved when done) */
 static uint32_t pat_stuck;                          /* bit p: pattern p's saved record didn't fit at boot: never overwrite it */
 #define KIND_PAT(p) (17 + (p))                      /* pattern records (steps.c v2, self-describing) */
-#define KIND_UNI(p) (49 + (p))                      /* v0.31: UNIVERSAL pages 0-7 (uni.h), kinds 49-56 */
 #define IS_KIND_PAT(k) ((k) >= KIND_PAT(0) && (k) < KIND_PAT(PATTERNS))
-#define IS_KIND_UNI(k) ((k) >= KIND_UNI(0) && (k) < KIND_UNI(UNI_PAGES))
-_Static_assert(KIND_UNI(UNI_PAGES) <= S2_KINDS && KIND_UNI(0) >= KIND_PAT(PATTERNS), "store2 kinds");
 #define KIND_CRASH 61                               /* v0.39: the last crash, kept in flash through a power-off */
-static bool uni_dirty(void);                        /* (UNIVERSAL section, below) */
 #define KIND_PAT_V1(p) (9 + (p))                    /* v0.10's sparse records; kinds 1-8 = the old full-size ones */
 static uint32_t pat_dirty;                          /* bit p = pattern p needs saving */
 static bool global_dirty;
@@ -796,14 +788,14 @@ static uint8_t saves_global;                        /* settings records written 
 /* the PI VU bars + the BROWSER menu (state; the code is below, after the text helpers) */
 /* Retired PI VU settings remain reserved in the saved record to preserve its layout. */
 static bool menu_on, menu_edit;
-static int pop_kind;                                /* a big-number popup after a change: 1 tempo, 2 swing, 3 UNIVERSAL page (v0.49) */
+static int pop_kind;                                /* a big-number popup after a change: 1 tempo, 2 swing */
 static uint32_t pop_ms;
 static int menu_sel, menu_grp;                      /* the selected row, and which menu page is open (0 = the top) */
 static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_UNI, MODE_MUTE, MODE_DRUM };
+enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
@@ -1114,7 +1106,7 @@ static void touched_pattern(int p)
 static void commit_pending(void)
 {
     save_lazy_due = 0;
-    if ((global_dirty || (pat_dirty & ~pat_stuck) || uni_dirty()) && !save_due && !save_run) save_soon();
+    if ((global_dirty || (pat_dirty & ~pat_stuck)) && !save_due && !save_run) save_soon();
 }
 static void pool_full(void) { memcpy(status_line, "full", 5); dirty = true; }   /* the step pool is out of room */
 
@@ -1175,368 +1167,6 @@ static void midi_send1(uint8_t a)
     if (!tud_midi_mounted()) return;
     const uint8_t pkt[4] = {0x0F, a, 0, 0};
     tud_midi_packet_write(pkt);
-}
-
-/* ---------- UNIVERSAL mode (v0.31): pages of pads + knobs stored ON THE FIRE (uni.h) ----------
-   The pages live in flash only (store2 kinds 49-56; RAM has no room for them). An edit made on the Fire is a PATCH slot
-   in RAM (uni_ps) that the pads use at once; the saver writes the page with its patches applied, read through a cursor
-   (O(1) per flash word). A host write streams into flash as the chunks arrive (uw, uni_poll). Knob values, toggle
-   states and latched notes are RAM only (not saved). Every lookup the main loop makes is O(1) (the index) or a cached
-   number (uni_cache): nothing here walks a page per word, per pad or per knob detent (review 2026-10-27). */
-#define UNI_LAYER_BTN IN_SHIFT                      /* held = each pad's second assignment (the owner: one constant, so ALT is a one-line change) */
-#define UNI_EDIT_BTN IN_ALT                         /* held = edit what you touch */
-#define UNI_ALL ((1u << US_EDIT) | (1u << US_PEND) | (1u << US_SAVE))
-static const uint8_t UNI_EMPTY[UNI_HDR] = {UNI_VER, ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
-static const int UNI_ID[UNI_PAGES] = {0, 1, 2, 3, 4, 5, 6, 7};
-static uni_patch_t uni_ps[UNI_SLOTS];               /* edits made on the Fire, until saved */
-static uint8_t uni_ix[UNI_KEYS];                    /* entry number of every key (base, SHIFT, knob) in the page uni_ix_* was built from */
-static const uint8_t *uni_ix_rec; static uint32_t uni_ix_len, uni_ix_gen; static int uni_ix_page = -1;
-static uint32_t uni_gen;                            /* +1 on every page record written and every compaction (the index rebuilds) */
-static uint16_t uni_pver[UNI_PAGES];                /* +1 when a page's record or its edits change (its cached numbers are redone) */
-static struct { uint16_t ver, len, sum, stored; bool ok; } uni_cache[UNI_PAGES];   /* per page: with its edits / as stored */
-static uni_cur_t uni_wcur;                          /* the saver's cursor over the page it is writing */
-static uint8_t uni_kv[UNI_PAGES][UNI_KNOBS];        /* knob values (RAM: at power-on each knob starts at its start value) */
-static uint64_t uni_tog[UNI_PAGES][2];              /* CC toggle pads that are on, per layer (RAM: off at power-on) */
-static uint8_t ubtn_tog[UNI_PAGES][2], ubtn_held;    /* v0.49 the mute buttons: toggles on (bit = button), held */
-static struct { uint8_t on, cc, ch, num, off; } ubr[4];   /* v0.49 what a held button's release must send */
-static uni_latch_t uni_lat[UNI_LATCH_MAX];          /* latched notes: what each latched pad SENT (current page only) */
-static uint64_t uni_held;                           /* held pads whose release sends nothing (lit while held) */
-static int uni_ed, uni_ed_idx, uni_ed_layer, uni_ed_kpage;   /* on-Fire edit: uni_ed 0 none, 1 a pad, 2 a knob */
-static int uni_copy_src = -1;                       /* ALT + a pad held: tapping another pad copies it there */
-static int uni_last_knob = -1;                      /* the knob slot turned last (marked on the screen) */
-static struct {                                     /* a host page write (10 / 11 / 12) or clear (15) */
-    uint8_t state, page, ack;                       /* state 0 idle, 1 receiving chunks, 2 committing; ack = the command to answer */
-    bool gen;                                       /* the clear: the payload is the empty page */
-    uint16_t len, done, cbase, clen;                /* done = payload bytes in flash; the chunk in RAM covers cbase .. +clen */
-    uint32_t last_ms;
-    uint8_t chunk[UNI_CHUNK];
-} uw;
-static char *cat(char *o, const char *str);
-static bool compact_all(void);
-static void midi_sendn(const uint8_t *m, int n) { if (n > 0 && m && tud_midi_mounted()) (void)tud_midi_stream_write(0, m, (uint32_t)n); }
-
-static void sonicell_effect_type_request(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT || sonicell_effect_type_valid[section] ||
-       sonicell_effect_type_requested[section] || !tud_midi_mounted())return;
-    uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-    size_t n=sonicell_effect_type_request_build(request,sizeof request,0x10u,section);
-    if(n){midi_sendn(request,(int)n);sonicell_effect_type_requested[section]=true;}
-}
-static void sonicell_effect_param_request_bank(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT || !tud_midi_mounted())return;
-    if(!sonicell_effect_type_valid[section]){sonicell_effect_type_request(section);return;}
-    unsigned bank=sonicell_effect_param_banks[section]%SONICELL_EFFECT_PARAM_BANKS;
-    for(unsigned k=0;k<4u;k++){
-        unsigned parameter=bank*4u+k;
-        if(sonicell_effect_param_valid[section][parameter] || sonicell_effect_param_requested[section][parameter])continue;
-        uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t n=sonicell_effect_param_request_build(request,sizeof request,0x10u,section,parameter);
-        if(n){midi_sendn(request,(int)n);sonicell_effect_param_requested[section][parameter]=true;}
-    }
-}
-static void sonicell_effect_param_invalidate(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT)return;
-    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
-        sonicell_effect_param_valid[section][p]=false;
-        sonicell_effect_param_requested[section][p]=false;
-    }
-}
-static bool sonicell_effect_type_receive(const uint8_t *message,unsigned length)
-{
-    unsigned section; uint8_t type;
-    if(!sonicell_effect_type_response_parse(message,length,&section,&type))return false;
-    /* A different effect type has a different parameter schema. Never reuse
-       the previous effect's cached values or let a stale response drive a knob. */
-    if (sonicell_effect_type_valid[section] && sonicell_effect_types[section] != type)
-        sonicell_effect_param_invalidate(section);
-    sonicell_effect_types[section]=type;
-    sonicell_effect_type_valid[section]=true;
-    sonicell_effect_type_requested[section]=false;
-    sonicell_effect_param_request_bank(section);
-    dirty = true;
-    return true;
-}
-static void sonicell_effect_param_receive(const uint8_t *message,unsigned length)
-{
-    unsigned section,parameter; int32_t value;
-    if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
-        sonicell_mfx_param_info_t info;
-        if (!sonicell_effect_type_valid[section] ||
-            !sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info))
-            return;
-        if (!sonicell_mfx_param_decode_wire(&info, value, &value)) {
-            sonicell_effect_param_valid[section][parameter] = false;
-            sonicell_effect_param_requested[section][parameter] = false;
-            dirty = true;
-            return; /* A native value outside Roland's documented range is not safe to edit. */
-        }
-        sonicell_effect_params[section][parameter]=(int16_t)value;
-        sonicell_effect_param_valid[section][parameter]=true;
-        sonicell_effect_param_requested[section][parameter]=false;
-        dirty = true;
-    }
-}
-
-
-/* the stored page (0 = none, or a version this firmware doesn't know) */
-static const uint8_t *uni_base(int page, uint32_t *len)
-{
-    const uint8_t *r = store2_ptr(KIND_UNI(page), len);
-    if (r && uni_len_ok(*len) && r[0] == UNI_VER) return r;
-    *len = 0;
-    return 0;
-}
-static int uni_slot(int page, int key)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page && uni_ps[i].key == key) return i;
-    return -1;
-}
-static bool uni_has_slots(int page, unsigned mask)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page && (mask >> uni_ps[i].state & 1)) return true;
-    return false;
-}
-/* The entry that counts for (page, key): an edit not saved yet, else the stored page, by the index (O(1) for every key,
-   SHIFT ones too: the pads repaint every pass). The index follows the page asked for. */
-static const uint8_t *uni_entry(int page, int key)
-{
-    int s = uni_slot(page, key);
-    if (s >= 0) return uni_ps[s].del ? 0 : uni_ps[s].e;
-    uint32_t len;
-    const uint8_t *r = uni_base(page, &len);
-    if (!r || key < 0 || key >= UNI_KEYS) return 0;
-    if (page != uni_ix_page || r != uni_ix_rec || len != uni_ix_len || uni_gen != uni_ix_gen) {   /* (re)build the index */
-        uni_index(r, len, uni_ix);
-        uni_ix_page = page; uni_ix_rec = r; uni_ix_len = len; uni_ix_gen = uni_gen;
-    }
-    return uni_ix[key] == 255 ? 0 : r + UNI_HDR + UNI_ENT * (uint32_t)uni_ix[key];
-}
-/* a pad's assignment on a layer; a SHIFT press on a pad with no SHIFT assignment plays its base one (*layer = which) */
-static bool uni_pad_get(int page, int pad, int *layer, uni_pad_t *p)
-{
-    const uint8_t *e = *layer ? uni_entry(page, uni_pad_key(pad, UL_SHIFT)) : 0;
-    if (!e) { *layer = UL_BASE; e = uni_entry(page, uni_pad_key(pad, UL_BASE)); }
-    if (!e) return false;
-    *p = uni_pad_of(e);
-    return true;
-}
-static bool uni_knob_get(int page, int slot, uni_knob_t *k)
-{
-    const uint8_t *e = uni_entry(page, uni_knob_key(slot));
-    if (!e) return false;
-    *k = uni_knob_of(e);
-    return k->type != UK_NONE;
-}
-/* latched notes off: exactly what each latched pad sent (pad < 0: all of them) */
-static void uni_latch_off(int pad)
-{
-    uint8_t m[3 * UNI_LATCH_MAX];
-    int n = uni_latch_release(uni_lat, pad, m, sizeof m);
-    if (n) { midi_sendn(m, n); dirty = true; }
-}
-static void uni_values_reset(int page)              /* knobs to their start values, toggles off (a host rewrote the page) */
-{
-    for (int s = 0; s < UNI_KNOBS; s++) { uni_knob_t k; uni_kv[page][s] = uni_knob_get(page, s, &k) ? k.init : 64; }
-    uni_tog[page][0] = uni_tog[page][1] = 0; ubtn_tog[page][0] = ubtn_tog[page][1] = 0;
-}
-static void uni_touch(int page) { uni_pver[page]++; dirty = true; }   /* its cached numbers are redone when next asked */
-/* a page's length + checksum with its edits, and as stored: one pass (uni_patched_*), only when the page changed */
-static void uni_cached(int page)
-{
-    if (uni_cache[page].ok && uni_cache[page].ver == uni_pver[page]) return;
-    uint32_t bl;
-    const uint8_t *b = uni_base(page, &bl);
-    uni_cache[page].len = (uint16_t)uni_patched_len(b, bl, uni_ps, UNI_SLOTS, page, UNI_ALL);
-    uni_cache[page].sum = uni_patched_sum(b, bl, uni_ps, UNI_SLOTS, page, UNI_ALL);
-    uni_cache[page].stored = (uint16_t)bl;
-    uni_cache[page].ver = uni_pver[page]; uni_cache[page].ok = true;
-}
-/* bytes a page takes in the budget: the largest of what is stored, what it will be with its edits, and a host write of
-   it under way (a Fire edit elsewhere must not take the room that write was promised: review 2026-10-27) */
-static uint32_t uni_size(int page)
-{
-    uni_cached(page);
-    uint32_t s = uni_cache[page].stored;
-    if (s || uni_has_slots(page, UNI_ALL)) s = uni_cache[page].len > s ? uni_cache[page].len : s;
-    if (uw.state && uw.page == page && uw.len > s) s = uw.len;
-    return s;
-}
-static uint32_t uni_used_others(int page) { uint32_t u = 0; for (int p = 0; p < UNI_PAGES; p++) if (p != page) u += uni_size(p); return u; }
-static bool uni_dirty(void) { for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_PEND) return true; return false; }
-static bool uni_unsaved(void) { for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE) return true; return false; }
-static void uni_slots_state(int page, int from, int to)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == from && uni_ps[i].page == page) uni_ps[i].state = (uint8_t)to;
-    uni_touch(page);
-}
-static void save_soon(void);
-/* an edit to a page the saver is writing: that write never counts, its edits wait for the next save */
-static void uni_save_cancel(int page)
-{
-    if (saving_kind == KIND_UNI(page) && store2_busy_kind() == KIND_UNI(page)) { store2_cancel(); saving_kind = -1; save_run = false; }
-    uni_slots_state(page, US_SAVE, US_PEND);
-    if (!save_due) save_soon();
-}
-/* (page, key) = e, or removed (del), as an edit under way. false = no free slot, or the pages would not fit the budget.
-   A pad that changes ends its latched notes first (with what they sent). */
-static bool uni_set(int page, int key, const uint8_t *e, bool del)
-{
-    int s = uni_slot(page, key);
-    if (s >= 0 && uni_ps[s].state == US_SAVE) uni_save_cancel(page);
-    for (int i = 0; i < UNI_SLOTS && s < 0; i++) if (uni_ps[i].state == US_FREE) s = i;
-    if (s < 0) { cat(status_line, "save first"); dirty = true; return false; }   /* 8 edits waiting (AUTOSAVE off): SAVE NOW */
-    if (page == G.uni_page && (key < 2 * UNI_PADS || key >= 2 * UNI_BTN_VPAD)) uni_latch_off(key >> 1);   /* (v0.49: buttons too) */
-    uni_patch_t old = uni_ps[s];
-    uni_ps[s].page = (int8_t)page; uni_ps[s].key = (uint8_t)key; uni_ps[s].del = del; uni_ps[s].state = US_EDIT;
-    if (!del) memcpy(uni_ps[s].e, e, UNI_ENT);
-    uni_touch(page);
-    if (!del && uni_size(page) + uni_used_others(page) > UNI_BUDGET) {
-        uni_ps[s] = old;
-        uni_touch(page);
-        cat(status_line, "pages full"); dirty = true;
-        return false;
-    }
-    return true;
-}
-/* ALT let go (or the edit left): the edits are done, saved like any edit */
-static void uni_edit_end(void)
-{
-    bool any = false;
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_EDIT) { uni_ps[i].state = US_PEND; any = true; }
-    if (any) save_soon();
-    uni_ed = 0; uni_copy_src = -1; uni_ed_kpage = 0;
-    dirty = true;
-}
-/* v0.49 (public issue 5) THE MUTE BUTTONS IN UNIVERSAL: set up and played like pads (ALT + press = edit it; SHIFT =
-   its second assignment); button r is the virtual pad UNI_BTN_VPAD + r (uni.h). Lit green when set up, bright when on. */
-static void uni_btn_off(int r)
-{
-    ubr[r].on = 0;
-    midi_send3((uint8_t)((ubr[r].cc ? 0xB0 : 0x80) | ubr[r].ch), ubr[r].num, ubr[r].cc ? ubr[r].off : 0);
-}
-static void uni_button(int r, bool down)
-{
-    int vp = UNI_BTN_VPAD + r, pg = G.uni_page, ly = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-    dirty = true;
-    if (!down) { ubtn_held &= (uint8_t)~(1u << r); return; }
-    if (fire_held(UNI_EDIT_BTN)) { uni_ed = 1; uni_ed_idx = vp; uni_ed_layer = ly; uni_ed_kpage = 0; uni_copy_src = -1; }   /* (and it plays) */
-    uni_pad_t p; uint8_t m[3];
-    if (!uni_pad_get(pg, vp, &ly, &p)) return;
-    if (p.type == UT_LATCH) {
-        int nl = uni_latch_press(uni_lat, uni_pad_key(vp, ly), p, m);
-        if (!nl) cat(status_line, "16 latched");
-        midi_sendn(m, nl);
-    } else {
-        uint8_t tg = (uint8_t)(ubtn_tog[pg][ly] >> r & 1); int n, rel = uni_press(p, &tg, m, &n);
-        ubtn_tog[pg][ly] = (uint8_t)((ubtn_tog[pg][ly] & ~(1u << r)) | (unsigned)tg << r);
-        midi_sendn(m, n);
-        if (rel != UREL_NONE) { ubr[r].on = 1; ubr[r].cc = rel == UREL_CC; ubr[r].ch = p.ch; ubr[r].num = p.num; ubr[r].off = p.off; }
-    }
-    ubtn_held |= (uint8_t)(1u << r);
-}
-/* a page's unsaved Fire edits are thrown away (the host replaced the page, or they can no longer fit: USER_GUIDE) */
-static void uni_drop_edits(int page, const char *why)
-{
-    if (page == G.uni_page) { uni_latch_off(-1); uni_ed = 0; uni_copy_src = -1; }
-    bool any = false;
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page) { uni_ps[i].state = US_FREE; any = true; }
-    uni_touch(page);
-    if (any) cat(status_line, why);
-}
-
-/* host write / clear: the answer F0 7D 'ORC' <cmd> <result> <page> <done hi> <done lo> F7 */
-static void uni_ack(int cmd, int res, int page)
-{
-    if (!tud_midi_mounted()) return;
-    const uint8_t m[11] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, (uint8_t)cmd, (uint8_t)res, (uint8_t)(page & 0x7F),
-                           (uint8_t)(uw.done >> 7 & 0x7F), (uint8_t)(uw.done & 0x7F), 0xF7};
-    tud_midi_stream_write(0, m, sizeof m);
-}
-static void uw_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
-{
-    (void)ctx;
-    for (uint32_t i = 0; i < n; i++, off++)
-        dst[i] = uw.gen ? (off < UNI_HDR ? UNI_EMPTY[off] : 0)
-                        : (off >= uw.cbase && off < (uint32_t)uw.cbase + uw.clen) ? uw.chunk[off - uw.cbase] : 0xFF;
-}
-/* claim the space for a page record; no room = compact first (stopped only: it stalls ~1-2 s), else UR_ROOM */
-static int uni_begin_write(int page, uint32_t len)
-{
-    if (store2_begin_src(KIND_UNI(page), len, uw_reader, 0)) return UR_OK;
-    if (playing || ext_playing) return UR_ROOM;
-    if (compact_all() && store2_begin_src(KIND_UNI(page), len, uw_reader, 0)) return UR_OK;
-    return UR_FAIL;
-}
-/* busy = a commit / clear under way, or the writer is someone else's: answered BUSY with nothing touched (review
-   2026-10-27: resetting first let a clear + a begin in one pass commit a 9-byte record of 0xFF) */
-static bool uni_host_busy(void) { return uw.state == 2 || (uw.state == 0 && store2_busy()); }
-static void uni_host_begin(int page, uint32_t len)  /* 10 */
-{
-    if (uni_host_busy()) { uni_ack(0x10, UR_BUSY, page); return; }
-    if (uw.state == 1) { store2_cancel(); uw.state = 0; }   /* a new begin restarts: the old write never counts */
-    uw.done = 0; uw.clen = 0; uw.gen = false;
-    int r = uni_begin_check(page, len, uni_used_others(page));
-    if (r == UR_OK) r = uni_begin_write(page, len);
-    if (r == UR_OK) { uw.state = 1; uw.page = (uint8_t)page; uw.len = (uint16_t)len; uw.cbase = 0; uw.ack = 0x10; uw.last_ms = ms_ticks; }
-    uni_ack(0x10, r, page);
-}
-static void uni_host_chunk(uint32_t off, const uint8_t *d, uint32_t n)   /* 11: answered once the chunk is in flash */
-{
-    int r = uw.state != 1 ? UR_ORDER : uw.clen ? UR_BUSY : uni_chunk_check(off, n, uw.done, uw.len);
-    if (r != UR_OK) { uni_ack(0x11, r, uw.state ? uw.page : 127); return; }
-    memcpy(uw.chunk, d, n); uw.cbase = uw.done; uw.clen = (uint16_t)n; uw.ack = 0x11; uw.last_ms = ms_ticks;
-}
-static void uni_host_commit(uint32_t sum)           /* 12: checked IN FLASH, then the commit word; answered when it counts */
-{
-    int r = (uw.state != 1 || uw.clen || uw.done != uw.len) ? UR_ORDER : UR_OK;
-    if (r == UR_OK) {
-        const uint8_t *pl = store2_busy_payload();
-        r = !pl ? UR_FAIL : uni_sum(pl, uw.len) != sum ? UR_SUM : uni_check(pl, uw.len);
-        if (r != UR_OK) { store2_cancel(); uw.state = 0; }   /* a bad page never counts */
-    }
-    if (r != UR_OK) { uni_ack(0x12, r, uw.page); return; }
-    uw.state = 2; uw.ack = 0x12; uw.last_ms = ms_ticks;
-}
-static void uni_host_clear(int page)                /* 15: the empty page (9 bytes) */
-{
-    if (uni_host_busy()) { uni_ack(0x15, UR_BUSY, page); return; }
-    if (uw.state == 1) { store2_cancel(); uw.state = 0; }
-    uw.done = 0; uw.clen = 0; uw.gen = true;
-    int r = uni_begin_write(page, UNI_HDR);
-    if (r != UR_OK) { uw.gen = false; uni_ack(0x15, r, page); return; }
-    uw.state = 2; uw.page = (uint8_t)page; uw.len = UNI_HDR; uw.done = UNI_HDR; uw.ack = 0x15; uw.last_ms = ms_ticks;
-}
-/* the main loop: a few flash words per quiet moment (like the saver), never more than the host has sent */
-static void uni_poll(bool quiet)
-{
-    if (!uw.state) return;
-    if (!store2_busy()) {                           /* the commit word is in (state 2), or a flash write failed */
-        bool ok = uw.state == 2 && !store2_last_failed();
-        int p = uw.page;
-        uw.state = 0; uw.gen = false;
-        if (ok) {                                   /* the host's page replaces any edit made here (USER_GUIDE) */
-            uni_drop_edits(p, "edits replaced");
-            if (G.uni_page == p) uni_latch_off(-1);
-            uni_gen++;
-            uni_values_reset(p);
-        }
-        uni_touch(p);
-        uni_ack(uw.ack, ok ? UR_OK : UR_FAIL, p);
-        return;
-    }
-    if (uw.state == 1 && ms_ticks - uw.last_ms > 3000) { store2_cancel(); uw.state = 0; uni_touch(uw.page); return; }   /* the host went quiet */
-    if (!quiet) return;
-    uint32_t have = uw.clen ? (uint32_t)uw.cbase + uw.clen : uw.done;
-    uint32_t target = uw.state == 2 ? store2_words_total() : 8u + (have == uw.len ? (have + 3u) / 4u : have / 4u);
-    uint32_t wd = store2_words_done();
-    if (wd < target) store2_step(target - wd > 8 ? 8 : target - wd);
-    if (uw.state == 1 && uw.clen && store2_busy() && store2_words_done() >= target) {
-        uw.done = (uint16_t)(uw.cbase + uw.clen); uw.clen = 0;
-        uni_ack(0x11, UR_OK, uw.page);
-    }
 }
 
 static uint32_t step_us(void) { return 60000000u / (uint32_t)(BPM * 4); }
@@ -2387,7 +2017,7 @@ static void map_major(void) { map_tracks(true); }
 
 static void menu_save_now(void)
 {
-    bool any = global_dirty || (pat_dirty & ~pat_stuck) || uni_dirty();
+    bool any = global_dirty || (pat_dirty & ~pat_stuck);
     if (save_run || store2_busy()) menu_toast_set("busy, retry");
     else if (!any) menu_toast_set("nothing new");
     else { save_force = true; saver_start(); menu_toast_set("saving..."); }
@@ -2503,7 +2133,7 @@ static bool overlay_event(int idx, int pad)
 /* unsaved changes: a save pending / running, or (with AUTOSAVE off) anything waiting for SAVE NOW */
 static bool unsaved(void)
 {
-    return save_due || save_lazy_due || save_run || save_waiting_compact || uni_unsaved() || (G.autosave_off && (global_dirty || (pat_dirty & ~pat_stuck)));
+    return save_due || save_lazy_due || save_run || save_waiting_compact || (G.autosave_off && (global_dirty || (pat_dirty & ~pat_stuck)));
 }
 
 static void __attribute__((noinline)) draw_menu(void)
@@ -2741,11 +2371,6 @@ static void __attribute__((noinline)) render(void)
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
         else if (pop_kind == 2) scr_popup("Swing", G.swing, "%", G.swing, 50, 75, unsaved());
-        else {                                      /* v0.49 (a tester's ask): which UNIVERSAL page, big */
-            char t[16] = "Page  "; uint32_t ln; const uint8_t *r = uni_base(G.uni_page, &ln);
-            for (int i = 1; r && i <= UNI_NAME; i++) t[5 + i] = (char)r[i];
-            scr_popup(t, G.uni_page + 1, "of 8", G.uni_page, 0, UNI_PAGES - 1, unsaved());
-        }
         return;
     }
     pop_kind = 0;
@@ -3414,7 +3039,6 @@ static void set_mode(int m)
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
-    if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
 }
 
@@ -3589,7 +3213,7 @@ static void live_release(int pad)
     live[pad].on = false;
     dirty = true;
     rec_release((uint16_t)(pad + 1), us_now());     /* v0.49: a recorded note's length */
-    if (live[pad].cc) {                             /* an MPC panel pad (off 0) / a UNIVERSAL CC hold pad: its off value */
+    if (live[pad].cc) {
         live[pad].cc = false;
         midi_send3((uint8_t)(0xB0 | live[pad].chan), live[pad].note, live[pad].off);
         return;
@@ -4423,7 +4047,6 @@ static bool sx_on;
      06 [1]            the last crash on record (cause, PC, LR, stage ...: crash.h); 06 01 also clears it
      0D <0-31>         queue a pattern for the next bar, like PATTERN up / down (v0.30, ctl.h)
      0E <0|1>          bar messages (0F, Fire -> host) off / on; off at power-on (v0.30, ctl.h)
-     10-15             UNIVERSAL pages (v0.31): write (begin / chunk / commit), read, list, clear (ctl.h, uni.h, USER_GUIDE)
    Anything else is ignored. 07-0C: USER_GUIDE "The host protocol". Version 2 = v0.30 (0D / 0E / 0F), 3 = v0.31 (10-15),
    5 = v0.31d (1A-1E; 4 was the rolled-back v0.32's 18 / 19 and is never used). */
 #define HOST_VERSION 6                              /* ORC host mode commands removed */
@@ -4532,45 +4155,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     case HC_BARS:                                   /* 0E: bar messages (0F) off / on */
         bar_msgs = h.arg == 1;
         break;
-    case HC_UBEGIN: uni_host_begin(h.arg, h.len); break;   /* v0.31 UNIVERSAL pages (uni.h, USER_GUIDE) */
-    case HC_UCHUNK: uni_host_chunk((uint32_t)h.arg, h.data, h.len); break;
-    case HC_UCOMMIT: uni_host_commit((uint32_t)h.arg); break;
-    case HC_UCLEAR: uni_host_clear(h.arg); break;
-    case HC_UREAD:                                  /* 13: a page as the Fire plays it now (its edits not saved yet included) */
-        if (tud_midi_mounted()) {
-            uint32_t bl, off = h.len;
-            const uint8_t *b = uni_base(h.arg, &bl);
-            uint32_t len = uni_patched_len(b, bl, uni_ps, UNI_SLOTS, h.arg, UNI_ALL);
-            uint32_t n = off > len ? 0 : (len - off > UNI_CHUNK ? UNI_CHUNK : len - off);
-            uint8_t m[12 + UNI_CHUNK + 1] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x13, (uint8_t)(off > len ? UR_BAD : UR_OK), (uint8_t)h.arg,
-                                             (uint8_t)(len >> 7 & 0x7F), (uint8_t)(len & 0x7F), (uint8_t)(off >> 7 & 0x7F), (uint8_t)(off & 0x7F)};
-            if (n) uni_patched_read(b, bl, uni_ps, UNI_SLOTS, h.arg, UNI_ALL, off, m + 12, n);
-            m[12 + n] = 0xF7;
-            tud_midi_stream_write(0, m, 13 + n);
-        }
-        break;
-    case HC_ULIST:                                  /* 14: every page's length, checksum and name, the budget */
-        if (tud_midi_mounted()) {
-            uint8_t m[14 + UNI_PAGES * 12 + 1];
-            uint32_t used = 0;
-            for (int p = 0; p < UNI_PAGES; p++) used += uni_size(p);
-            const uint8_t hd[14] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x14, UNI_PAGES, (uint8_t)(UNI_BUDGET >> 7 & 0x7F), (uint8_t)(UNI_BUDGET & 0x7F),
-                                    (uint8_t)(used >> 7 & 0x7F), (uint8_t)(used & 0x7F), (uint8_t)(uw.state ? uw.page : 127),
-                                    G.uni_page, mode == MODE_UNI};
-            memcpy(m, hd, sizeof hd);
-            for (int p = 0; p < UNI_PAGES; p++) {
-                uint8_t *q = m + 14 + 12 * p;
-                uint32_t bl;
-                const uint8_t *b = uni_base(p, &bl);
-                uni_cached(p);                      /* (length + sum cached per page change: no walk here) */
-                uint32_t len = uni_cache[p].len, sum = uni_cache[p].sum;
-                for (int i = 0; i < UNI_NAME; i++) q[4 + i] = b ? b[1 + i] : ' ';   /* (edits never change the name) */
-                q[0] = (uint8_t)(len >> 7 & 0x7F); q[1] = (uint8_t)(len & 0x7F); q[2] = (uint8_t)(sum >> 7 & 0x7F); q[3] = (uint8_t)(sum & 0x7F);
-            }
-            m[sizeof m - 1] = 0xF7;
-            tud_midi_stream_write(0, m, sizeof m);
-        }
-        break;
     default: break;
     }
 }
@@ -4649,12 +4233,7 @@ static void pat_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) 
 
 /* Erase the area and write the current state: the global record + one sparse record per pattern
    (old full-size records are dropped here). */
-/* v0.31: UNIVERSAL pages live only in flash, so compaction copies them into this dedicated
-   scratch buffer plus the MIDI batch buffer before erasing the save area. */
-static uint8_t compact_scratch[3072];
-#define UNI_SCRATCH (sizeof compact_scratch + sizeof batch)
-_Static_assert(UNI_BUDGET <= UNI_SCRATCH, "the pages must fit the compaction scratch");
-_Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0), "compact.h kinds");
+_Static_assert(CP_KIND_PAT == KIND_PAT(0), "compact.h pattern kind");
 static bool pat_keep_cb(int p)                      /* an empty pattern with default lengths needs no record */
 {
     if (steps_pattern_size(p)) return true;
@@ -4667,20 +4246,15 @@ static bool compact_all(void)
     if (pat_stuck) return false;                    /* a pattern we couldn't load would be written empty: never */
     saving_kind = -1;
     batch_flush();                                  /* (the batch buffer is part of the page scratch) */
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_SAVE) uni_ps[i].state = US_PEND;
     G_snap = G;
     const compact_t c = {&G_snap, sizeof G_snap, PATTERNS, pat_keep_cb, pat_len_cb, pat_reader, PAT_ID,
-                         compact_scratch, sizeof compact_scratch, sizeof batch, batch,
                          crash_rec.w[0] ? (const void *)&crash_rec : 0};   /* v0.39: a cleared record is not kept */
     uint32_t kept = 0;
     int r = compact_run(&c, &kept);
     if (r == CP_REFUSED) return false;              /* nothing was touched */
-    uni_gen++;
-    for (int p = 0; p < UNI_PAGES; p++) uni_touch(p);
     bool ok = r == CP_OK;
     if (ok) for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
     if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* crash record from RAM */
-    if (ok && uni_dirty()) save_soon();             /* v0.31: page edits still waiting are saved after it */
     return ok;
 }
 
@@ -4688,24 +4262,18 @@ static bool compact_all(void)
 
 static void saver_start(void) { save_run = true; save_due = 0; save_forced_run = save_force; save_force = false; save_aux_only = false; dirty = true; }
 
-/* v0.31: the stored page + its edits, through the cursor set up when the save began: O(1) per flash word (review
-   2026-10-27: re-walking the page per word took 7-10 us a word = 1-2 ms per quiet pass) */
-static void uni_save_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) { (void)ctx; uni_cur_read(&uni_wcur, off, dst, n); }
 static void saver_poll(bool quiet_moment)
 {
-    if (uw.state) return;                           /* v0.31: a host page write owns the writer (uni_poll steps it) */
     if (store2_busy()) {
         if (quiet_moment) store2_step(8);           /* ~8 x 16 us of flash stall per pass */
         if (!store2_busy() && store2_last_failed()) {   /* write failed: mark it unsaved again, retry later */
             if (saving_kind == S2_KIND_GLOBAL) global_dirty = true;
             else if (IS_KIND_PAT(saving_kind)) pat_dirty |= (uint32_t)(1u << (saving_kind - KIND_PAT(0)));
-            else if (IS_KIND_UNI(saving_kind)) uni_slots_state(saving_kind - KIND_UNI(0), US_SAVE, US_PEND);
             else if (saving_kind == KIND_CRASH) crash_pend = true;   /* v0.39 */
             save_run = false; save_due = ms_ticks + 10000; if (!save_due) save_due = 1;
             if (save_forced_run) save_force = true;     /* a SAVE NOW that failed retries even with AUTOSAVE off */
         } else if (!store2_busy() && saving_kind == S2_KIND_GLOBAL) { G_saved_sum = g_sum(&G_snap); saves_global = (saves_global + 1) & 127; }   /* what was written */
         else if (!store2_busy() && IS_KIND_PAT(saving_kind)) steps_saved[saving_kind - KIND_PAT(0)] = (uint16_t)saving_size;
-        else if (!store2_busy() && IS_KIND_UNI(saving_kind)) { uni_slots_state(saving_kind - KIND_UNI(0), US_SAVE, US_FREE); uni_gen++; dirty = true; }   /* now in flash */
         if (!store2_busy()) saving_kind = -1;
         return;
     }
@@ -4715,34 +4283,11 @@ static void saver_poll(bool quiet_moment)
     if (save_aux_only) p = PATTERNS;                /* crash-only: skip settings, patterns and pages */
     else if (global_dirty) kind = S2_KIND_GLOBAL;
     else for (p = 0; p < PATTERNS; p++) if ((pat_dirty & ~pat_stuck) >> p & 1) { kind = KIND_PAT(p); break; }
-    uint32_t ulen = 0;
-    int udrop = -1;
-    if (kind < 0 && !save_aux_only)               /* v0.31: a UNIVERSAL page with edits, if it fits the budget with the others as STORED */
-        for (p = 0; p < UNI_PAGES && kind < 0; p++) {
-            if (!uni_has_slots(p, 1u << US_PEND)) continue;
-            uint32_t bl, others = 0;
-            const uint8_t *b = uni_base(p, &bl);
-            ulen = uni_patched_len(b, bl, uni_ps, UNI_SLOTS, p, (1u << US_PEND) | (1u << US_SAVE));   /* (one pass, once per save) */
-            for (int q = 0; q < UNI_PAGES; q++) if (q != p) { uint32_t ql; if (uni_base(q, &ql)) others += ql; }
-            if (others + ulen <= UNI_BUDGET) { kind = KIND_UNI(p); break; }
-            if (udrop < 0) udrop = p;
-        }
-    if (kind < 0 && udrop >= 0) {                   /* no page's edits can ever fit (pages grew meanwhile): dropped, never stuck (USER_GUIDE) */
-        uni_drop_edits(udrop, "edits dropped");
-        return;                                     /* (the run goes on next pass) */
-    }
     if (kind < 0 && crash_pend) kind = KIND_CRASH;  /* v0.39 the last crash (from crash_rec) */
     if (kind < 0) { save_run = false; save_waiting_compact = false; dirty = true; return; }
     if (kind == S2_KIND_GLOBAL) G_snap = G;
     else if (IS_KIND_PAT(kind)) saving_size = steps_pattern_size(p);
-    else if (IS_KIND_UNI(kind)) {                                          /* these edits go into this record (an edit to one of them cancels it) */
-        uint32_t bl;
-        const uint8_t *b = uni_base(p, &bl);       /* (the page being written is not the newest until its commit word) */
-        uni_slots_state(p, US_PEND, US_SAVE);
-        uni_cur_init(&uni_wcur, b, bl, uni_ps, UNI_SLOTS, p, 1u << US_SAVE);
-    }
     bool begun = kind == S2_KIND_GLOBAL ? store2_begin(kind, &G_snap, sizeof G_snap)   /* from a snapshot */
-               : IS_KIND_UNI(kind) ? store2_begin_src(kind, ulen, uni_save_reader, &UNI_ID[p])
                : kind == KIND_CRASH ? store2_begin(kind, &crash_rec, sizeof crash_rec)   /* (a clear cancels it first) */
                                         : store2_begin_src(kind, steps_record_len(p), pat_reader, &PAT_ID[p]);   /* live: edits cancel it */
     if (begun) {
@@ -4751,7 +4296,6 @@ static void saver_poll(bool quiet_moment)
         saving_kind = kind;
         return;
     }
-    if (IS_KIND_UNI(kind)) uni_slots_state(p, US_SAVE, US_PEND);   /* (not begun: they wait) */
     /* no room: erase + rewrite everything, but only while stopped (it stalls ~1-2 s) */
     if (!playing && !ext_playing) { if (!compact_all()) memcpy(status_line, "full", 5); save_run = false; save_waiting_compact = false; }
     else save_waiting_compact = true;
@@ -4900,9 +4444,6 @@ int main(void)
        The post-tusb_init GCCFG override is intentionally omitted for this diagnostic build. */
     if (!G.pad_hold_v28) { G.pad_hold = PAD_HOLD_DEFAULT; G.pad_hold_v28 = 1; }   /* v0.28: a save from before the hold-off (or none) gets 20 ms */
     G.pad_hold %= 6;
-    G.uni_page %= UNI_PAGES; G.uni_bank &= 3;       /* v0.31 */
-    uni_latch_init(uni_lat);
-    for (int p = 0; p < UNI_PAGES; p++) uni_values_reset(p);   /* knobs at their start values, toggles off */
     kc_init_copies();                               /* v0.29: the per-section knob banks start as the STEP ones */
     memset(kb_val, 64, sizeof kb_val);
     crash_load(&crash_boot);
@@ -5037,8 +4578,7 @@ int main(void)
             }
             crash_stage(ST_SAVER);
             saver_poll(quiet);
-            uni_poll(quiet);                        /* v0.31: a host page write, streamed into flash */
-        }
+                }
         crash_stage(ST_KNOBS);
         if ((int32_t)(ms_ticks - next_knobs) >= 0) { next_knobs = ms_ticks + 5; fire_knobs_poll(); }
 
