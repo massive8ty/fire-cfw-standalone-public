@@ -642,23 +642,27 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
     return true;
 }
 
-/* SonicCell stores the documented -15..+15 dB gain range as 0..30 in DT1/RQ1 data. */
-static bool sonicell_mfx_db15(const sonicell_mfx_param_info_t *info)
+/* Roland stores continuous bipolar controls as unsigned values offset by
+   the parameter minimum (e.g. -15..+15 dB is wire 0..30; pan -64..+63
+   is wire 0..127). Discrete enums retain their native enum values. */
+static bool sonicell_mfx_offset_encoded(const sonicell_mfx_param_info_t *info)
 {
-    return info && !info->discrete_id && info->unit==SONICELL_MFX_UNIT_DB &&
-           info->minimum==-15 && info->maximum==15;
+    return info && !info->discrete_id && info->minimum < 0;
 }
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
     if(!info||!value)return false;
-    if(sonicell_mfx_db15(info)){ if(wire_value<0||wire_value>30)return false; *value=wire_value-15; }
-    else *value=wire_value;
+    if(sonicell_mfx_offset_encoded(info)){
+        int32_t span=(int32_t)info->maximum-info->minimum;
+        if(wire_value<0||wire_value>span)return false;
+        *value=wire_value+info->minimum;
+    }else *value=wire_value;
     return sonicell_mfx_param_value_valid(info,*value);
 }
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
-    *wire_value=sonicell_mfx_db15(info)?value+15:value;
+    *wire_value=sonicell_mfx_offset_encoded(info)?value-info->minimum:value;
     return true;
 }
 
