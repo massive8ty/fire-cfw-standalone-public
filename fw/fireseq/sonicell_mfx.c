@@ -605,7 +605,7 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 static const uint16_t sonicell_chorus_param_map[22]={
     (40u<<6)|15u,(41u<<6)|6u,(99u<<6)|35u,(100u<<6)|6u,(33u<<6)|16u,(35u<<6)|3u,(47u<<6)|18u,
     (146u<<6)|45u,(147u<<6)|45u,(174u<<6)|45u,(100u<<6)|26u,(151u<<6)|47u,(177u<<6)|6u,(178u<<6)|6u,(179u<<6)|6u,
-    (206u<<6)|33u,(11u<<6)|6u,(100u<<6)|6u,(152u<<6)|6u,(40u<<6)|6u,(41u<<6)|6u,(189u<<6)|6u
+    (206u<<6)|33u,(11u<<6)|6u,(100u<<6)|6u,(152u<<6)|6u,(40u<<6)|6u,(41u<<6)|6u,(153u<<6)|6u
 };
 static uint16_t sonicell_chorus_param_entry(unsigned type,unsigned parameter)
 {
