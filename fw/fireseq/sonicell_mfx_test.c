@@ -204,6 +204,28 @@ int main(void)
         assert(!sonicell_mfx_param_info(5, 0, NULL));
     }
 
+
+    /* Roland Owner's Manual effects 26-30: complete native metadata. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(26,0,&info) && info.minimum==0 && info.maximum==1000 && info.scale==10);
+        assert(sonicell_mfx_param_info(26,1,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(26,3,&info) && info.minimum==0 && info.maximum==20);
+        assert(sonicell_mfx_param_info(26,4,&info) && info.minimum==-20 && info.maximum==20);
+        assert(sonicell_mfx_param_info(27,3,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(27,5,&info) && info.minimum==0 && info.maximum==180 && info.unit==SONICELL_MFX_UNIT_DEG);
+        assert(sonicell_mfx_param_info(28,4,&info) && info.minimum==-15 && info.maximum==15 && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(29,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,2));
+        assert(!sonicell_mfx_param_value_valid(&info,3));
+        assert(sonicell_mfx_param_info(29,6,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,1));
+        assert(sonicell_mfx_param_info(30,6,&info) && info.minimum==-98 && info.maximum==98 && info.unit==SONICELL_MFX_UNIT_PERCENT);
+        assert(sonicell_mfx_param_info(30,11,&info) && info.minimum==0 && info.maximum==127);
+        assert(!sonicell_mfx_param_info(26,8,&info));
+        assert(!sonicell_mfx_param_info(31,13,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
