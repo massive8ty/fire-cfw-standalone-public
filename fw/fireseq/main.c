@@ -3979,45 +3979,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (pad >= 0 && mode == MODE_UNI) {         /* v0.31 UNIVERSAL: the page's pads (a live pad's release was handled above) */
-            uint64_t bit = (uint64_t)1 << pad;
-            if (!down) { uni_held &= ~bit; dirty = true; continue; }
-            int pg = G.uni_page;
-            if (fire_held(UNI_EDIT_BTN)) {                  /* ALT held (v0.42: or PATTERN/SONG mapping): edit */
-                int src = uni_copy_src;
-                if (src >= 0 && src != pad && fire_held(pad_of_input(src))) {   /* ALT + hold A, tap B: B = A (pad_of_input is its own inverse) */
-                    const uint8_t *se = uni_entry(pg, uni_pad_key(src, uni_ed_layer));
-                    uint8_t e[UNI_ENT] = {0};
-                    if (se) { memcpy(e, se, UNI_ENT); e[0] = (uint8_t)pad; }
-                    if (uni_set(pg, uni_pad_key(pad, uni_ed_layer), e, !se)) { char *o = cat(status_line, "copy > "); o = cat_int(o, pad / 16 + 1); o = cat(o, "-"); cat_int(o, pad % 16 + 1); }
-                    dirty = true;
-                    continue;
-                }
-                uni_ed = 1; uni_ed_idx = pad; uni_ed_layer = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE; uni_ed_kpage = 0;
-                uni_copy_src = pad;                 /* (and it plays below, so you hear what it does) */
-            }
-            int ly = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-            uni_pad_t p;
-            if (!uni_pad_get(pg, pad, &ly, &p)) { dirty = true; continue; }
-            uint8_t m[3], tg = (uint8_t)(uni_tog[pg][ly] >> pad & 1);
-            if (p.type == UT_LATCH) {               /* a note latch: on, or exactly the note it sent off (uni_latch_press) */
-                int nl = uni_latch_press(uni_lat, uni_pad_key(pad, ly), p, m);
-                if (!nl) cat(status_line, "16 latched");
-                midi_sendn(m, nl);
-                uni_held |= bit;
-                dirty = true;
-                continue;
-            }
-            int n, rel = uni_press(p, &tg, m, &n);
-            uni_tog[pg][ly] = (uni_tog[pg][ly] & ~bit) | ((uint64_t)tg << pad);
-            midi_sendn(m, n);
-            if (rel != UREL_NONE) {                 /* a note / CC hold: its release ends it (live_release), whatever happens meanwhile */
-                live[pad].note = p.num; live[pad].chan = p.ch;
-                live[pad].cc = rel == UREL_CC; live[pad].off = p.off; live[pad].on = true;
-            } else uni_held |= bit;
-            dirty = true;
-            continue;
-        }
         if (pad >= 0) {
             int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
@@ -4067,8 +4028,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             continue;
         }
-        if (row >= 0 && !down && ubr[row].on) uni_btn_off(row);   /* v0.49: a held UNIVERSAL button ends wherever its release lands */
-        if (row >= 0 && mode == MODE_UNI) { uni_button(row, down); continue; }   /* v0.49 (a tester's ask): mappable, like pads */
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_snapshot_recall();
@@ -4113,8 +4072,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_param_request_bank(section);
                 char *ko=cat(status_line,"Effect bank "); cat_int(ko,sonicell_effect_param_banks[section]+1u);
             }
-            else if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
-            else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
             dirty = true;
@@ -4194,9 +4151,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (next > last_bar) next = last_bar;
                 play_start_page = (uint8_t)next;
                 dirty = true;
-            } else if (mode == MODE_UNI) {           /* v0.31: page 1-8 (an edit under way ends first) */
-                int np = G.uni_page + (idx == IN_GRID_R ? 1 : -1);
-                if (np >= 0 && np < UNI_PAGES) { if (uni_ed || uni_copy_src >= 0) uni_edit_end(); uni_latch_off(-1); G.uni_page = (uint8_t)np; touched_global(); pop_kind = 3; pop_ms = ms_ticks; }
             } else if (mode == MODE_STEP) {
                 if (idx == IN_GRID_L && page > 0) page--;
                 if (idx == IN_GRID_R && page < PAGES - 1) page++;
@@ -4312,11 +4266,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             held_mute_used = true;
             edited_global();
             char *o = cat(status_line, track_name_rt(rt)); o = cat(o, " ch "); cat_int(o, rt_channel(rt));
-        } else if (mode == MODE_UNI && fire_held(UNI_EDIT_BTN)) {
-            uni_ed = 2; uni_ed_idx = UNI_SEL_SLOT;  /* v0.49 (a tester's ask): ALT + turn SELECT = edit it (knobs 1-4 set it) */
-        } else if (mode == MODE_UNI) {              /* v0.49: SELECT = the page's SELECT knob, if it has one */
-            uni_knob_t kn; uint8_t m[3];
-            if (uni_knob_get(G.uni_page, UNI_SEL_SLOT, &kn)) midi_sendn(m, uni_knob_turn(kn, &uni_kv[G.uni_page][UNI_SEL_SLOT], d, m));
         } else {
             scroll_tracks(d);                       /* SELECT: scroll tracks */
         }
@@ -4386,41 +4335,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (picker_on()) {                          /* picker: knob 1 = the picked pattern's colour */
             if (k == 0) { pat_recolour(picker_sel, v); picker_used = true; }
-            continue;
-        }
-        if (mode == MODE_UNI) {                     /* v0.31 UNIVERSAL */
-            int pg = G.uni_page;
-            if (uni_ed == 1) {                      /* editing a pad: knob k = one of its settings (uni_edit_pad) */
-                int key = uni_pad_key(uni_ed_idx, uni_ed_layer);
-                const uint8_t *e = uni_entry(pg, key);
-                uni_pad_t p = e ? uni_pad_of(e) : uni_pad_blank();
-                uni_edit_pad(&p, uni_ed_kpage, k, v, uni_ed_layer);
-                uint8_t ne[UNI_ENT];
-                uni_pad_enc(ne, uni_ed_idx, uni_ed_layer, p);
-                if (p.type != UT_OFF) uni_set(pg, key, ne, false);
-                else if (e) uni_set(pg, key, ne, true);   /* type "off" = the pad is cleared */
-                dirty = true;
-                continue;
-            }
-            if (uni_ed == 2 || fire_held(UNI_EDIT_BTN)) {   /* ALT (v0.42: or mapping) + turn a knob: edit it (that first turn only picks it) */
-                if (uni_ed != 2) { uni_ed = 2; uni_ed_idx = (G.uni_bank & 3) * 4 + k; dirty = true; continue; }
-                int key = uni_knob_key(uni_ed_idx);
-                const uint8_t *e = uni_entry(pg, key);
-                uni_knob_t kn = e ? uni_knob_of(e) : uni_knob_blank();
-                uni_edit_knob(&kn, k, v);
-                uint8_t ne[UNI_ENT];
-                uni_knob_enc(ne, uni_ed_idx, kn);
-                if (kn.type != UK_NONE) uni_set(pg, key, ne, false);
-                else if (e) uni_set(pg, key, ne, true);
-                dirty = true;
-                continue;
-            }
-            int slot = (G.uni_bank & 3) * 4 + k;    /* playing: the bank's knob sends its CC / pitch bend */
-            uni_knob_t kn;
-            if (!uni_knob_get(pg, slot, &kn)) continue;
-            uint8_t m[3];
-            midi_sendn(m, uni_knob_turn(kn, &uni_kv[pg][slot], v, m));
-            uni_last_knob = slot; dirty = true;
             continue;
         }
         if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { /* long-held step: per-step knob editing */
