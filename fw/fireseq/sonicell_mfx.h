@@ -60,8 +60,8 @@ typedef enum {
 typedef struct {
     int16_t minimum;
     int16_t maximum;
-    int16_t step;
-    uint16_t scale;
+    uint8_t step;
+    uint8_t scale;
     uint8_t decimals;
     uint8_t format;
     uint8_t unit;
