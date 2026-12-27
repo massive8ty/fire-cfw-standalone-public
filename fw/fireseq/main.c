@@ -2003,7 +2003,7 @@ static void paint_drum(void)
 {
     /* Physical rows top-to-bottom: L/R white, MFX3 blue, MFX2 green, MFX1 red. */
     static const uint8_t route_rgb[SONICELL_ROUTE_COUNT][3] = {
-        {7, 0, 0}, {0, 7, 0}, {0, 0, 7}, {7, 7, 7}
+        {7, 7, 7}, {7, 0, 0}, {0, 7, 0}, {0, 0, 7}
     };
     for (int part = 0; part < SONICELL_PART_COUNT; ++part) {
         int selected = sonicell_part_route_get(G.sonicell_part_route, (unsigned)part);
@@ -3846,22 +3846,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     o = cat(o, " -> ");
                     static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};
                     cat(o, names[route]);
-                    dirty = true;
-                }
-            }
-            continue;
-        }
-        if (pad >= 0 && mode == MODE_DRUM) {
-            /* 4x16 routing matrix: top row L/R, then MFX3, MFX2, MFX1. */
-            if (down) {
-                unsigned physical_row = (unsigned)pad / 16u;
-                unsigned part = (unsigned)pad % 16u;
-                sonicell_route_t route = physical_row == 0u ? SONICELL_ROUTE_LR : (sonicell_route_t)(4u - physical_row);
-                if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
-                    uint8_t message[SONICELL_PART_ROUTE_MAX];
-                    size_t message_len = sonicell_part_route_build(message, sizeof message, 0x10u, part, route);
-                    if (message_len) midi_sendn(message, (int)message_len);
-                    edited_global();
                     dirty = true;
                 }
             }
