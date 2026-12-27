@@ -388,7 +388,7 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"NORMAL")==0);
         assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"SWEEP2")==0);
         assert(sonicell_mfx_param_info(65,1,&info) && info.maximum==1000 && info.scale==10);
-        assert(sonicell_mfx_param_info(65,2,&info) && info.minimum==5 && info.maximum==500 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_mfx_param_info(65,2,&info) && info.minimum==5 && info.maximum==500 && info.scale==10 && info.decimals==1 && info.unit==SONICELL_MFX_UNIT_MS);
         assert(sonicell_mfx_param_info(65,3,&info) && info.unit==SONICELL_MFX_UNIT_DB);
         assert(!sonicell_mfx_param_info(66,0,&info));
     }
