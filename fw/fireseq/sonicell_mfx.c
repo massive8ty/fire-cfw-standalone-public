@@ -167,7 +167,7 @@ enum {
     DISC_PREAMP_TYPE, DISC_PREAMP_GAIN, DISC_RATIO, DISC_GATE_MODE,
     DISC_PHASE, DISC_FEEDBACK_MODE, DISC_NUM_NOTE, DISC_NOTE_VALUE,
     DISC_TAPE_MODE, DISC_WP_TYPE, DISC_DISC_NOISE, DISC_HUM_FREQ, DISC_DISC_TYPE,
-    DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE
+    DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE, DISC_AUTO_WAH_FILTER
 };
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
 static const int16_t d_eq_low_freq[]={1,2};
@@ -187,6 +187,7 @@ static const int16_t d_wave[]={0,1,2,3,4};
 static const int16_t d_low_boost_width[]={0,1,2};
 
 static const int16_t d_simple_filter[]={0,1,2};
+static const int16_t d_auto_wah_filter[]={0,1};
 
 static const int16_t d_polarity[]={0,1};
 
@@ -374,6 +375,7 @@ static const uint16_t l_on_off[] = {91,95};
 static const uint16_t l_wave[] = {98,102,106,110,115};
 static const uint16_t l_low_boost_width[] = {120,125,129};
 static const uint16_t l_simple_filter[] = {91,52,60};
+static const uint16_t l_auto_wah_filter[] = {52,56};
 static const uint16_t l_polarity[] = {136,139};
 static const uint16_t l_phaser_mode[] = {144,152,160};
 static const uint16_t l_infinite_mode[] = {169,171,173,175};
@@ -415,6 +417,7 @@ static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t *
     MFX_LIST(DISC_WAVE,d_wave,l_wave);
     MFX_LIST(DISC_LOW_BOOST_WIDTH,d_low_boost_width,l_low_boost_width);
     MFX_LIST(DISC_SIMPLE_FILTER,d_simple_filter,l_simple_filter);
+    MFX_LIST(DISC_AUTO_WAH_FILTER,d_auto_wah_filter,l_auto_wah_filter);
     MFX_LIST(DISC_POLARITY,d_polarity,l_polarity);
     MFX_LIST(DISC_PHASER_MODE,d_phaser_mode,l_phaser_mode);
     MFX_LIST(DISC_INFINITE_MODE,d_infinite_mode,l_infinite_mode);
@@ -597,6 +600,9 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
+    /* Auto Wah exposes only LPF/BPF; the shared simple-filter enum used by
+       chorus/flanger effects (OFF/LPF/HPF) is not valid for this parameter. */
+    if(e==8u&&p==0u)i->discrete_id=DISC_AUTO_WAH_FILTER;
     if(e==65u&&p==2u){i->minimum=5;i->maximum=500;i->scale=1;i->decimals=0;}
     return true;
 }
