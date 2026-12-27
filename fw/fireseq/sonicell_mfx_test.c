@@ -526,14 +526,14 @@ int main(void)
         sonicell_mfx_param_info_t info;
         size_t length;
 
-        /* Isolator: semantic -60 dB is wire value 0. */
+        /* Isolator: semantic -60 dB remains signed -60 through DT1. */
         assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 3, 0, &info));
-        assert(sonicell_mfx_param_encode_wire(&info, -60, &encoded) && encoded == 0);
+        assert(sonicell_mfx_param_encode_wire(&info, -60, &encoded) && encoded == -60);
         length = sonicell_effect_param_build(message, sizeof message, 0x10,
                                              SONICELL_SECTION_MFX1, 0, encoded);
         assert(length == sizeof message);
         assert(sonicell_effect_param_response_parse(message, length, &section, &parameter, &wire));
-        assert(section == SONICELL_SECTION_MFX1 && parameter == 0 && wire == 0);
+        assert(section == SONICELL_SECTION_MFX1 && parameter == 0 && wire == -60);
         assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -60);
 
         /* Super Filter slope is a negative enum, not a min-offset continuous value. */
