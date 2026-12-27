@@ -40,6 +40,23 @@ int main(void)
         assert(sonicell_section_get(0xff) == SONICELL_SECTION_MFX1);
     }
 
+
+    {
+        /* Captured SonicCell USB-MIDI reply: MFX1 parameter 0, raw value 2. */
+        static const uint8_t reply[17]={
+            0xf0,0x41,0x10,0x00,0x00,0x25,0x12,0x10,0x00,0x02,0x11,
+            0x08,0x00,0x00,0x02,0x53,0xf7
+        };
+        uint8_t bad[sizeof reply];
+        unsigned section=99,parameter=99;
+        int32_t value=99999;
+        assert(sonicell_effect_param_response_parse(reply,sizeof reply,&section,&parameter,&value));
+        assert(section==SONICELL_SECTION_MFX1 && parameter==0u && value==2);
+        memcpy(bad,reply,sizeof bad);
+        bad[15]^=1u;
+        assert(!sonicell_effect_param_response_parse(bad,sizeof bad,&section,&parameter,&value));
+    }
+
     {
         static const uint8_t addresses[4][4] = {
             {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
