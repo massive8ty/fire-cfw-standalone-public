@@ -573,7 +573,9 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
         if(raw==0){if(delta<=0)return 0;int64_t first=200+(int64_t)(delta-1)*(info->step>0?info->step:1);return first>8000?8000:(int32_t)first;}
         int64_t next=(int64_t)raw+(int64_t)delta*(info->step>0?info->step:1);
-        if(next<200)return 0;if(next>8000)next=8000;return (int32_t)next;
+        if (next < 200) return 0;
+        if (next > 8000) next = 8000;
+        return (int32_t)next;
     }
     if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
         unsigned index=0;for(unsigned i=0;i<count;i++)if(raw==values[i]){index=i;break;}
@@ -589,7 +591,9 @@ int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw
     const int16_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return 0;
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
-        if(raw<=0)return 0;if(raw<200)raw=200;if(raw>8000)raw=8000;
+        if (raw <= 0) return 0;
+        if (raw < 200) raw = 200;
+        if (raw > 8000) raw = 8000;
         return (int)(((int64_t)(raw-200)*100+3900)/7800);
     }
     if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
