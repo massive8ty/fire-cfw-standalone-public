@@ -59,6 +59,7 @@
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
 #include "sonicell_mfx.h"
 #include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
+#include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -1020,6 +1021,13 @@ static bool patch_view, patch_rhythm_active;
 static uint8_t patch_synth_sel, patch_rhythm_sel;
 static uint16_t patch_index = 1;
 static int patch_target_track = -1;
+#define PATCH_NAME_CACHE_COUNT 32u
+typedef struct { uint8_t msb, lsb, pc; char name[13]; bool valid; } patch_name_cache_t;
+static patch_name_cache_t patch_name_cache[PATCH_NAME_CACHE_COUNT];
+static uint8_t patch_name_cache_next;
+static bool patch_name_request_pending, patch_name_response_pending;
+static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
+static uint32_t patch_name_request_due, patch_name_response_deadline;
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -2398,6 +2406,53 @@ static bool patch_selected(int *cat_id, int *index, patch_value_t *value)
     *cat_id = c; *index = patch_index;
     return patch_lookup(c, patch_index, value);
 }
+static const char *patch_name_find(uint8_t msb, uint8_t lsb, uint8_t pc)
+{
+    for (unsigned i = 0; i < PATCH_NAME_CACHE_COUNT; ++i)
+        if (patch_name_cache[i].valid && patch_name_cache[i].msb == msb &&
+            patch_name_cache[i].lsb == lsb && patch_name_cache[i].pc == pc)
+            return patch_name_cache[i].name;
+    return NULL;
+}
+static void patch_name_store(uint8_t msb, uint8_t lsb, uint8_t pc, const char *name)
+{
+    patch_name_cache_t *entry = &patch_name_cache[patch_name_cache_next++ % PATCH_NAME_CACHE_COUNT];
+    entry->msb = msb; entry->lsb = lsb; entry->pc = pc;
+    memcpy(entry->name, name, sizeof entry->name);
+    entry->name[12] = 0; entry->valid = true;
+}
+static void patch_name_schedule(uint8_t part, const patch_value_t *v)
+{
+    patch_name_part = part; patch_name_msb = v->msb; patch_name_lsb = v->lsb; patch_name_pc = v->pc;
+    patch_name_request_pending = true; patch_name_response_pending = false;
+    patch_name_request_due = ms_ticks + 60u;
+}
+static void patch_name_request_pump(uint32_t now_ms)
+{
+    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
+        patch_name_response_pending = false;
+    if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
+    uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
+    size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
+    patch_name_request_pending = false;
+    if (n) {
+        midi_sendn(message, (int)n);
+        patch_name_response_pending = true;
+        patch_name_response_deadline = now_ms + 500u;
+    }
+}
+static bool patch_name_receive(const uint8_t *message, size_t length)
+{
+    unsigned part;
+    char name[SONICELL_PATCH_NAME_LENGTH + 1u];
+    if (!patch_name_response_pending ||
+        !sonicell_patch_name_response_parse(message, length, &part, name) ||
+        part != patch_name_part) return false;
+    patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, name);
+    patch_name_response_pending = false;
+    dirty = true;
+    return true;
+}
 static void patch_send_selected(void)
 {
     int cat_id, index;
@@ -2408,6 +2463,9 @@ static void patch_send_selected(void)
     midi_send3((uint8_t)(0xB0 | ch), 0, v.msb);
     midi_send3((uint8_t)(0xB0 | ch), 32, v.lsb);
     midi_send2((uint8_t)(0xC0 | ch), v.pc);
+    /* SonicCell Performance defaults to Part N receiving MIDI channel N.
+       Read that part's temporary Patch Common name after the Program Change settles. */
+    patch_name_schedule(ch, &v);
 }
 static void patch_scroll(int delta)
 {
@@ -2479,15 +2537,23 @@ static void draw_patch_view(void)
         if (selected_cat < 0) {
             ok = patch_favourite_at(ix - 1, &c, &ci, &v);
             if (ok) {
-                o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*");
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                if (name) { o = cat(lines_buf[row], name); cat(o, "*"); }
+                else { o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*"); }
             }
         } else {
             c = selected_cat; ci = ix; ok = patch_lookup(c, ci, &v);
             if (ok) {
-                o = cat(lines_buf[row], "#"); o = cat_int(o, ci);
-                if (patch_favourite(c, ci)) o = cat(o, "*");
-                o = cat(o, " "); o = cat_int(o, v.msb); o = cat(o, "/"); o = cat_int(o, v.lsb);
-                o = cat(o, "/"); cat_int(o, v.pc);
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                if (name) {
+                    o = cat(lines_buf[row], name);
+                    if (patch_favourite(c, ci)) cat(o, "*");
+                } else {
+                    o = cat(lines_buf[row], "#"); o = cat_int(o, ci);
+                    if (patch_favourite(c, ci)) o = cat(o, "*");
+                    o = cat(o, " "); o = cat_int(o, v.msb); o = cat(o, "/"); o = cat_int(o, v.lsb);
+                    o = cat(o, "/"); cat_int(o, v.pc);
+                }
             }
         }
     }
@@ -3894,6 +3960,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (rt >= 0) {
                     patch_view = true; patch_target_track = rt; patch_rhythm_active = false;
                     patch_synth_sel = 0; patch_index = 1;
+                    patch_send_selected();
                     if (held_mute_track == rt) { held_mute_used = true; held_mute_pending = false; }
                     dirty = true;
                 }
@@ -4364,7 +4431,9 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
             const uint8_t *hp; unsigned hn;
             if (sx_len == sizeof DFU && !memcmp(sx, DFU, sizeof DFU)) dfu_requested = true;
             else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u) {
-                if(!sonicell_effect_type_receive(sx,sx_len))sonicell_effect_param_receive(sx,sx_len);
+                if (!patch_name_receive(sx, sx_len) &&
+                    !sonicell_effect_type_receive(sx, sx_len))
+                    sonicell_effect_param_receive(sx, sx_len);
             }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
                 host_cmd(hp, hn);                   /* F0 7D 'O' 'R' 'C' <cmd + data> F7 (a message longer than the buffer is dropped) */
@@ -4647,6 +4716,7 @@ int main(void)
         tud_task();
         midi_task(now);
         sonicell_effect_param_request_pump(ms_ticks);
+        patch_name_request_pump(ms_ticks);
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
