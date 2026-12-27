@@ -596,7 +596,7 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
-    if(e==65u&&p==2u){i->minimum=5;i->maximum=500;}
+    if(e==65u&&p==2u){i->minimum=5;i->maximum=500;i->scale=1;i->decimals=0;}
     return true;
 }
 
