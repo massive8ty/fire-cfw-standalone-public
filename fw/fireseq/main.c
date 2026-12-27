@@ -903,20 +903,12 @@ static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
     if (parameter >= count) return "";
     uint8_t id = sonicell_mfx_param_map[first + parameter];
     if (!id || id >= sizeof sonicell_mfx_label_offsets / sizeof sonicell_mfx_label_offsets[0]) return "";
-    return sonicell_mfx_param_pool + sonicell_mfx_param_offsets[id];
+    return sonicell_mfx_param_pool + sonicell_mfx_label_offsets[id];
 }
 
 /* Effects without a complete supported map remain blank. Step-sequence effects expose
    their 16 editable step slots here; sequence-wide controls beyond those slots are not
    represented by the current 16-parameter UI buffer. */
-static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
-{
-    if (type >= 66u || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
-        parameter >= sonicell_mfx_param_count[type]) return "";
-    uint8_t id = sonicell_mfx_param_map[type][parameter];
-    if (!id || id >= sizeof sonicell_mfx_param_offsets / sizeof sonicell_mfx_param_offsets[0]) return "";
-    return sonicell_mfx_param_pool + sonicell_mfx_label_offsets[id];
-}
 static const char *const sonicell_mfx_names[66] = {
     "THRU", /* 00 */
     "EQUALIZER", /* 01 */
