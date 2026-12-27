@@ -565,36 +565,41 @@ static const uint8_t mfx_ids_packed[611] = {
 243, 249, 124, 62, 31, 111, 100, 120, 9, 4, 31, 67, 111, 4, 20, 8,
 62, 6,
  0};
-static const uint8_t mfx_cnt[66] = {
-0, 11, 10, 10, 6, 11, 16, 5, 11, 13, 5, 11, 12, 10, 8, 7,
-16, 6, 6, 16, 16, 11, 16, 10, 11, 12, 8, 8, 8, 11, 12, 13,
-11, 13, 15, 6, 6, 8, 8, 16, 6, 7, 7, 11, 9, 15, 16, 12,
-14, 16, 16, 11, 13, 9, 9, 14, 16, 8, 7, 4, 13, 8, 16, 16,
-8, 7
+static const uint8_t mfx_cnt_packed[42] = {
+96, 41, 101, 22, 44, 171, 149, 197, 20, 58, 208, 24, 8, 23, 84, 139,
+33, 132, 22, 107, 171, 61, 99, 16, 130, 230, 156, 149, 30, 100, 14, 194,
+213, 82, 114, 16, 29, 210, 16, 132, 232, 0
 };
-static const uint16_t mfx_off[67] = {
-0, 0, 11, 21, 31, 37, 48, 64,
-69, 80, 93, 98, 109, 121, 131, 139,
-146, 162, 168, 174, 190, 206, 217, 233,
-243, 254, 279, 287, 295, 303, 314, 266,
-326, 337, 350, 365, 371, 377, 385, 393,
-409, 415, 422, 429, 440, 449, 464, 480,
-492, 506, 522, 538, 549, 562, 571, 580,
-594, 610, 618, 625, 629, 642, 650, 666,
-682, 690, 697
+static const uint8_t mfx_off_packed[84] = {
+0, 0, 176, 64, 5, 31, 148, 0, 3, 16, 69, 64, 209, 133, 24, 109,
+228, 49, 200, 34, 146, 136, 130, 138, 43, 190, 56, 147, 77, 58, 243, 248,
+115, 209, 71, 39, 189, 164, 147, 66, 70, 69, 229, 85, 91, 115, 229, 21,
+88, 98, 153, 125, 102, 90, 107, 184, 5, 7, 29, 120, 236, 233, 167, 160,
+134, 37, 202, 184, 35, 145, 82, 138, 169, 102, 156, 117, 10, 170, 168, 166,
+170, 202, 154, 43
 };
 static uint8_t mfx_id_at(uint16_t index)
 {
-    unsigned bit=(unsigned)index*7u;
-    unsigned byte=bit>>3;
-    unsigned shift=bit&7u;
-    uint16_t word=(uint16_t)mfx_ids_packed[byte] | ((uint16_t)mfx_ids_packed[byte+1u]<<8);
+    unsigned bit=(unsigned)index*7u,byte=bit>>3,shift=bit&7u;
+    uint16_t word=(uint16_t)mfx_ids_packed[byte]|((uint16_t)mfx_ids_packed[byte+1u]<<8);
     return (uint8_t)((word>>shift)&0x7fu);
+}
+static uint16_t mfx_offset_at(uint8_t effect)
+{
+    unsigned bit=(unsigned)effect*10u,byte=bit>>3,shift=bit&7u;
+    uint16_t word=(uint16_t)mfx_off_packed[byte]|((uint16_t)mfx_off_packed[byte+1u]<<8);
+    return (uint16_t)((word>>shift)&0x03ffu);
+}
+static uint8_t mfx_count_at(uint8_t effect)
+{
+    unsigned bit=(unsigned)effect*5u,byte=bit>>3,shift=bit&7u;
+    uint16_t word=(uint16_t)mfx_cnt_packed[byte]|((uint16_t)mfx_cnt_packed[byte+1u]<<8);
+    return (uint8_t)((word>>shift)&0x1fu);
 }
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 {
-    if(!i||!e||e>65||p>=mfx_cnt[e])return false;
-    uint8_t n=mfx_id_at((uint16_t)(mfx_off[e]+p));
+    if(!i||!e||e>65||p>=mfx_count_at((uint8_t)e))return false;
+    uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
     return true;
