@@ -906,6 +906,7 @@ static uint16_t sonicell_mfx_param_offset(uint8_t type)
     return (uint16_t)((word>>shift)&0x03ffu);
 }
 
+static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter);
 static const uint8_t sonicell_chorus_label_ids[4][8] = {
     {0,0,0,0,0,0,0,0},
     {40,41,99,100,33,35,47,0},
@@ -1272,18 +1273,14 @@ static void sonicell_effect_param_receive(const uint8_t *message,unsigned length
     if(sonicell_effect_param_response_parse(message,length,&section,&parameter,&value)){
         sonicell_mfx_param_info_t info;
         if (!sonicell_effect_type_valid[section] ||
-            !sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0])
-            return; /* Do not attach a response to an effect schema we have not identified. */
-        if (!sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
-        {
-            bool in_range = true;
-            in_range = sonicell_mfx_param_value_valid(&info, value);
-            if (!in_range) {
-                sonicell_effect_param_valid[section][parameter] = false;
-                sonicell_effect_param_requested[section][parameter] = false;
-                dirty = true;
-                return; /* A native value outside Roland's documented range is not safe to edit. */
-            }
+            !sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter)[0] ||
+            !sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info))
+            return;
+        if (!sonicell_mfx_param_value_valid(&info, value)) {
+            sonicell_effect_param_valid[section][parameter] = false;
+            sonicell_effect_param_requested[section][parameter] = false;
+            dirty = true;
+            return; /* A native value outside Roland's documented range is not safe to edit. */
         }
         sonicell_effect_params[section][parameter]=(int16_t)value;
         sonicell_effect_param_valid[section][parameter]=true;
@@ -4116,7 +4113,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
             else if (mode == MODE_DRUM) {
                 unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-                sonicell_effect_param_banks[section]=(uint8_t)((sonicell_effect_param_banks[section]+1u)%SONICELL_EFFECT_PARAM_BANKS);
+                unsigned banks=section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                sonicell_effect_param_banks[section]=(uint8_t)((sonicell_effect_param_banks[section]+1u)%banks);
                 sonicell_effect_param_request_bank(section);
                 char *ko=cat(status_line,"Effect bank "); cat_int(ko,sonicell_effect_param_banks[section]+1u);
             }
