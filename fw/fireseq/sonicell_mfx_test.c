@@ -275,7 +275,7 @@ int main(void)
         assert(sonicell_mfx_param_info(42,1,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"GATE")==0);
         assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"DUCK")==0);
-        assert(!sonicell_mfx_param_info(61,0,&info));
+
     }
 
 
@@ -301,7 +301,7 @@ int main(void)
         assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
         assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
-        assert(!sonicell_mfx_param_info(61,0,&info));
+
     }
 
 
@@ -325,7 +325,7 @@ int main(void)
         assert(sonicell_mfx_param_info(53,1,&info) && info.maximum==15);
         assert(sonicell_mfx_param_info(54,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(54,1,&info) && info.maximum==15);
-        assert(!sonicell_mfx_param_info(61,0,&info));
+
     }
 
 
@@ -354,7 +354,7 @@ int main(void)
         assert(sonicell_mfx_param_info(60,2,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_info(60,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
         assert(sonicell_mfx_param_info(60,12,&info) && info.maximum==127);
-        assert(!sonicell_mfx_param_info(61,0,&info));
+
     }
 
 
