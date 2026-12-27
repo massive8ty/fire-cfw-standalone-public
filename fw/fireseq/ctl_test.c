@@ -5,7 +5,7 @@
 #include "ctl.h"
 
 static int fails, checks;
-#define EXPECTED 127
+#define EXPECTED 126
 #define CHECK(c, msg) do { checks++; if (!(c)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
 
 int main(void)
@@ -55,25 +55,10 @@ int main(void)
         CHECK(none && ctl_bar_msg(m, 0, 16, 0, 0) == CTL_BAR_LEN && ctl_bar_msg(m, 16 * 130, 16, 31, 15) && m[8] == 2 && m[6] == 31 && m[7] == 15,
               "0F only on a bar start (step 0 too); the bar count wraps at 128, all bytes stay 7-bit");
     }
-    /* v0.31 UNIVERSAL pages: 10 begin, 11 chunk, 12 commit, 13 read, 14 list, 15 clear */
-    {
-        uint8_t u[30] = {0x10, 7, 6, 105};
-        ctl_host_t t = ctl_host_parse(u, 4);
-        CHECK(t.cmd == HC_UBEGIN && t.arg == 7 && t.len == 873 && ctl_host_parse(u, 3).cmd == HC_NONE, "10 <page> <len 14 bits> = begin a page write");
-        u[1] = 8; CHECK(ctl_host_parse(u, 4).cmd == HC_NONE, "10: page 8 is refused");
-        uint8_t c[28] = {0x11, 1, 2};
-        for (int i = 3; i < 27; i++) c[i] = (uint8_t)i;
-        t = ctl_host_parse(c, 27);
-        CHECK(t.cmd == HC_UCHUNK && t.arg == 130 && t.len == 24 && t.data == c + 3 && ctl_host_parse(c, 28).cmd == HC_NONE
-              && ctl_host_parse(c, 3).cmd == HC_NONE && ctl_host_parse(c, 4).len == 1, "11 <offset> <1-24 bytes> = a chunk");
-        uint8_t m[3] = {0x12, 127, 127};
-        CHECK(ctl_host_parse(m, 3).cmd == HC_UCOMMIT && ctl_host_parse(m, 3).arg == 16383 && ctl_host_parse(m, 2).cmd == HC_NONE, "12 <sum 14 bits> = commit");
-        uint8_t r2[4] = {0x13, 3, 0, 48};
-        t = ctl_host_parse(r2, 4);
-        CHECK(t.cmd == HC_UREAD && t.arg == 3 && t.len == 48, "13 <page> <offset> = read 24 bytes");
-        uint8_t l[2] = {0x14, 0}, cl[2] = {0x15, 7};
-        CHECK(ctl_host_parse(l, 1).cmd == HC_ULIST && ctl_host_parse(l, 2).cmd == HC_NONE && ctl_host_parse(cl, 2).cmd == HC_UCLEAR
-              && ctl_host_parse(cl, 2).arg == 7 && (cl[1] = 8, ctl_host_parse(cl, 2).cmd == HC_NONE), "14 = the list, 15 <page> = clear");
+    /* Retired UNIVERSAL commands are now unknown and ignored. */
+    for (uint8_t cmd = 0x10; cmd <= 0x15; cmd++) {
+        b[0] = cmd;
+        CHECK(ctl_host_parse(b, 1).cmd == HC_NONE, "retired UNIVERSAL command is ignored");
     }
     b[0] = 0x7E;
     CHECK(ctl_host_parse(b, 2).cmd == HC_NONE && ctl_host_parse(b, 1).cmd == HC_NONE && ctl_host_parse(0, 0).cmd == HC_NONE, "an unknown command, and no payload at all, are ignored");
