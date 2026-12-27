@@ -2436,7 +2436,7 @@ static void __attribute__((noinline)) render(void)
         unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0}, value[16];
-        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "4: " : section == SONICELL_SECTION_MFX1 ? "1: " : section == SONICELL_SECTION_MFX2 ? "2: " : "3: ");
+        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "CHORUS " : section == SONICELL_SECTION_MFX1 ? "MFX1 " : section == SONICELL_SECTION_MFX2 ? "MFX2 " : "MFX3 ");
         if (section == SONICELL_SECTION_CHORUS && sonicell_effect_type_valid[section]) cat(h, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
         else if (sonicell_effect_type_valid[section]) {
             unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
