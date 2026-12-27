@@ -6,47 +6,51 @@
 #define PATCH_RANGE_N 86
 #define PATCH_TOTAL 1274
 typedef struct { uint8_t category, msb, lsb, pc_start, pc_end; } patch_range_t;
-static const char *const patch_category_name[PATCH_CAT_N] = {
-    "AC.BRASS",
-    "AC.GUITAR",
-    "AC.PIANO",
-    "ACCRDION",
-    "BASS",
-    "BEAT&GROOVE",
-    "BELL",
-    "BRIGHT PAD",
-    "COMBINATION",
-    "DIST.GUITAR",
-    "DRUM_MENU",
-    "DRUM_SETS",
-    "EL.GUITAR",
-    "EL.PIANO",
-    "ETHNIC",
-    "FLUTE",
-    "FRETTED",
-    "HARD LEAD",
-    "HARMONICA",
-    "HIT&STAB",
-    "KEYBOARDS",
-    "MALLET",
-    "ORCHESTRA",
-    "ORGAN",
-    "OTHER SYNTH",
-    "PERCUSSION",
-    "PLUCKED",
-    "PULSATING",
-    "SAX",
-    "SOFT LEAD",
-    "SOFT PAD",
-    "SOUND FX",
-    "STRINGS",
-    "SYNTH BASS",
-    "SYNTH BRASS",
-    "SYNTH FX",
-    "TECHNO SYNTH",
-    "VOX",
-    "WIND",
-};
+static const char patch_category_names[] =
+    "AC.BRASS\0"
+    "AC.GUITAR\0"
+    "AC.PIANO\0"
+    "ACCRDION\0"
+    "BASS\0"
+    "BEAT&GROOVE\0"
+    "BELL\0"
+    "BRIGHT PAD\0"
+    "COMBINATION\0"
+    "DIST.GUITAR\0"
+    "DRUM_MENU\0"
+    "DRUM_SETS\0"
+    "EL.GUITAR\0"
+    "EL.PIANO\0"
+    "ETHNIC\0"
+    "FLUTE\0"
+    "FRETTED\0"
+    "HARD LEAD\0"
+    "HARMONICA\0"
+    "HIT&STAB\0"
+    "KEYBOARDS\0"
+    "MALLET\0"
+    "ORCHESTRA\0"
+    "ORGAN\0"
+    "OTHER SYNTH\0"
+    "PERCUSSION\0"
+    "PLUCKED\0"
+    "PULSATING\0"
+    "SAX\0"
+    "SOFT LEAD\0"
+    "SOFT PAD\0"
+    "SOUND FX\0"
+    "STRINGS\0"
+    "SYNTH BASS\0"
+    "SYNTH BRASS\0"
+    "SYNTH FX\0"
+    "TECHNO SYNTH\0"
+    "VOX\0"
+    "WIND\0";
+static const uint16_t patch_category_name_offset[PATCH_CAT_N] = {0, 9, 19, 28, 37, 42, 54, 59, 70, 82, 94, 104, 114, 124, 133, 140, 146, 154, 164, 174, 183, 193, 200, 210, 216, 228, 239, 247, 257, 261, 271, 280, 289, 297, 308, 320, 329, 342, 346};
+static inline const char *patch_category_name_at(unsigned i)
+{
+    return i < PATCH_CAT_N ? patch_category_names + patch_category_name_offset[i] : "";
+}
 static const uint16_t patch_category_base[PATCH_CAT_N] = {0, 27, 39, 75, 78, 113, 141, 165, 218, 224, 239, 263, 305, 320, 366, 371, 375, 376, 430, 433, 500, 521, 536, 545, 577, 673, 676, 697, 776, 790, 848, 908, 923, 974, 1075, 1104, 1151, 1228, 1260};
 static const uint8_t patch_category_count[PATCH_CAT_N] = {27, 12, 36, 3, 35, 28, 24, 53, 6, 15, 24, 42, 15, 46, 5, 4, 1, 54, 3, 67, 21, 15, 9, 32, 96, 3, 21, 79, 14, 58, 60, 15, 51, 101, 29, 47, 77, 32, 14};
 static const patch_range_t patch_ranges[PATCH_RANGE_N] = {

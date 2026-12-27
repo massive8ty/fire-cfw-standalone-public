@@ -166,45 +166,131 @@ enum {
     DISC_LEGATO_SLASH, DISC_OUTPUT_MODE
 };
 static const int16_t d_eq_low_freq[]={200,400};
-static const char *const l_eq_low_freq[]={"200 Hz","400 Hz"};
-static const int16_t d_q[]={5,10,20,40,80};
-static const char *const l_q[]={"0.5","1.0","2.0","4.0","8.0"};
-static const int16_t d_eq_high_freq[]={2000,4000,8000};
-static const char *const l_eq_high_freq[]={"2 kHz","4 kHz","8 kHz"};
-static const int16_t d_filter_type[]={0,1,2,3};
-static const char *const l_filter_type[]={"LPF","BPF","HPF","NOTCH"};
-static const int16_t d_filter_slope[]={-12,-24,-36};
-static const char *const l_filter_slope[]={"-12 dB","-24 dB","-36 dB"};
-static const int16_t d_on_off[]={0,1};
-static const char *const l_on_off[]={"OFF","ON"};
-static const int16_t d_wave[]={0,1,2,3,4};
-static const char *const l_wave[]={"TRI","SQR","SIN","SAW1","SAW2"};
-static const int16_t d_low_boost_width[]={0,1,2};
-static const char *const l_low_boost_width[]={"WIDE","MID","NARROW"};
-static const int16_t d_simple_filter[]={0,1,2};
-static const char *const l_simple_filter[]={"OFF","LPF","HPF"};
-static const int16_t d_polarity[]={0,1};
-static const char *const l_polarity[]={"UP","DOWN"};
-static const int16_t d_phaser_mode[]={0,1,2};
-static const char *const l_phaser_mode[]={"4-STAGE","8-STAGE","12-STAGE"};
-static const int16_t d_infinite_mode[]={1,2,3,4};
-static const char *const l_infinite_mode[]={"1","2","3","4"};
-static const int16_t d_vowel[]={0,1,2,3,4};
-static const char *const l_vowel[]={"a","e","i","o","u"};
-static const int16_t d_speaker[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
-static const char *const l_speaker[]={"SMALL 1","SMALL 2","MIDDLE","JC-120","BUILT 1","BUILT 2","BUILT 3","BUILT 4","BUILT 5","BG 1","BG 2","MS 1","MS 2","METAL","2-STACK","3-STACK"};
-static const int16_t d_mic[]={1,2,3};
-static const char *const l_mic[]={"1","2","3"};
-static const int16_t d_slow_fast[]={0,1};
-static const char *const l_slow_fast[]={"SLOW","FAST"};
-static const int16_t d_inverse_synchro[]={0,1};
-static const char *const l_inverse_synchro[]={"INVERSE","SYNCHRO"};
-static const int16_t d_legato_slash[]={0,1};
-static const char *const l_legato_slash[]={"LEGATO","SLASH"};
-static const int16_t d_output_mode[]={0,1};
-static const char *const l_output_mode[]={"SPEAKER","PHONES"};
 
-static bool mfx_discrete_list(uint8_t id,const int16_t **values,const char *const **labels,uint8_t *count)
+static const int16_t d_q[]={5,10,20,40,80};
+
+static const int16_t d_eq_high_freq[]={2000,4000,8000};
+
+static const int16_t d_filter_type[]={0,1,2,3};
+
+static const int16_t d_filter_slope[]={-12,-24,-36};
+
+static const int16_t d_on_off[]={0,1};
+
+static const int16_t d_wave[]={0,1,2,3,4};
+
+static const int16_t d_low_boost_width[]={0,1,2};
+
+static const int16_t d_simple_filter[]={0,1,2};
+
+static const int16_t d_polarity[]={0,1};
+
+static const int16_t d_phaser_mode[]={0,1,2};
+
+static const int16_t d_infinite_mode[]={1,2,3,4};
+
+static const int16_t d_vowel[]={0,1,2,3,4};
+
+static const int16_t d_speaker[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+
+static const int16_t d_mic[]={1,2,3};
+
+static const int16_t d_slow_fast[]={0,1};
+
+static const int16_t d_inverse_synchro[]={0,1};
+
+static const int16_t d_legato_slash[]={0,1};
+
+static const int16_t d_output_mode[]={0,1};
+
+
+static const char mfx_label_pool[] =
+    "200 Hz\0"
+    "400 Hz\0"
+    "0.5\0"
+    "1.0\0"
+    "2.0\0"
+    "4.0\0"
+    "8.0\0"
+    "2 kHz\0"
+    "4 kHz\0"
+    "8 kHz\0"
+    "LPF\0"
+    "BPF\0"
+    "HPF\0"
+    "NOTCH\0"
+    "-12 dB\0"
+    "-24 dB\0"
+    "-36 dB\0"
+    "OFF\0"
+    "ON\0"
+    "TRI\0"
+    "SQR\0"
+    "SIN\0"
+    "SAW1\0"
+    "SAW2\0"
+    "WIDE\0"
+    "MID\0"
+    "NARROW\0"
+    "UP\0"
+    "DOWN\0"
+    "4-STAGE\0"
+    "8-STAGE\0"
+    "12-STAGE\0"
+    "1\0"
+    "2\0"
+    "3\0"
+    "4\0"
+    "a\0"
+    "e\0"
+    "i\0"
+    "o\0"
+    "u\0"
+    "SMALL 1\0"
+    "SMALL 2\0"
+    "MIDDLE\0"
+    "JC-120\0"
+    "BUILT 1\0"
+    "BUILT 2\0"
+    "BUILT 3\0"
+    "BUILT 4\0"
+    "BUILT 5\0"
+    "BG 1\0"
+    "BG 2\0"
+    "MS 1\0"
+    "MS 2\0"
+    "METAL\0"
+    "2-STACK\0"
+    "3-STACK\0"
+    "SLOW\0"
+    "FAST\0"
+    "INVERSE\0"
+    "SYNCHRO\0"
+    "LEGATO\0"
+    "SLASH\0"
+    "SPEAKER\0"
+    "PHONES\0";
+static const uint16_t l_eq_low_freq[] = {0,1};
+static const uint16_t l_q[] = {2,3,4,5,6};
+static const uint16_t l_eq_high_freq[] = {7,8,9};
+static const uint16_t l_filter_type[] = {10,11,12,13};
+static const uint16_t l_filter_slope[] = {14,15,16};
+static const uint16_t l_on_off[] = {17,18};
+static const uint16_t l_wave[] = {19,20,21,22,23};
+static const uint16_t l_low_boost_width[] = {24,25,26};
+static const uint16_t l_simple_filter[] = {17,10,12};
+static const uint16_t l_polarity[] = {27,28};
+static const uint16_t l_phaser_mode[] = {29,30,31};
+static const uint16_t l_infinite_mode[] = {32,33,34,35};
+static const uint16_t l_vowel[] = {36,37,38,39,40};
+static const uint16_t l_speaker[] = {41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56};
+static const uint16_t l_mic[] = {32,33,34};
+static const uint16_t l_slow_fast[] = {57,58};
+static const uint16_t l_inverse_synchro[] = {59,60};
+static const uint16_t l_legato_slash[] = {61,62};
+static const uint16_t l_output_mode[] = {63,64};
+
+static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t **labels,uint8_t *count)
 {
 #define MFX_LIST(n,v,l) case n:*values=v;*labels=l;*count=(uint8_t)(sizeof(v)/sizeof((v)[0]));return true
     if(!values||!labels||!count)return false;
@@ -291,7 +377,7 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int16_t *values;const char *const *labels;uint8_t count;
+    const int16_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return false;
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count))return false;
@@ -319,13 +405,13 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 }
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
-    const int16_t *values;const char *const *labels;uint8_t count;size_t used=0;
+    const int16_t *values;const uint16_t *labels;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
     out[0]='\0';
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count)){mfx_append(out,capacity,used,"?");return true;}
-        for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,labels[i]);return true;}
+        for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,&mfx_label_pool[labels[i]]);return true;}
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
@@ -368,7 +454,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
 {
-    const int16_t *values;const char *const *labels;uint8_t count;
+    const int16_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return raw;
     if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
         unsigned index=0;for(unsigned i=0;i<count;i++)if(raw==values[i]){index=i;break;}
@@ -381,7 +467,7 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
 }
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int16_t *values;const char *const *labels;uint8_t count;
+    const int16_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return 0;
     if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
         for(unsigned i=0;i<count;i++)if(raw==values[i])return count<=1u?0:(int)((i*100u+(count-1u)/2u)/(count-1u));

@@ -2675,7 +2675,7 @@ static void draw_patch_view(void)
     const char *lines[4] = {lines_buf[0], lines_buf[1], lines_buf[2], lines_buf[3]};
     int selected_cat = patch_category(), n = patch_count();
     if (selected_cat < 0) strcpy(ctx, "SAVED");
-    else strcpy(ctx, patch_category_name[selected_cat]);
+    else strcpy(ctx, patch_category_name_at(selected_cat));
     char *o;
     if (patch_target_track >= 0 && patch_target_track < RT_TRACKS) {
         o = cat(status, "CH "); cat_int(o, rt_channel(patch_target_track));
@@ -2692,7 +2692,7 @@ static void draw_patch_view(void)
         if (selected_cat < 0) {
             ok = patch_favourite_at(ix - 1, &c, &ci, &v);
             if (ok) {
-                o = cat(lines_buf[row], patch_category_name[c]); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*");
+                o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*");
             }
         } else {
             c = selected_cat; ci = ix; ok = patch_lookup(c, ci, &v);
