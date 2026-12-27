@@ -14,13 +14,6 @@ int main(void)
     uint8_t b[40];
     memset(b, 0, sizeof b);
     CHECK(ctl_host_parse(b, 1).cmd == HC_HELLO && ctl_host_parse(b, 2).cmd == HC_NONE, "00 = hello, exactly one byte");
-    {   /* v0.31r 20 remote input: sub-command + its bytes handed to remote.c */
-        const uint8_t ri[] = {0x20, 0x01, 79, 1};
-        ctl_host_t h = ctl_host_parse(ri, 4);
-        CHECK(h.cmd == HC_INPUT && h.arg == 1 && h.data == ri + 2 && h.len == 2, "20 01 79 01 = remote input, sub 1, 2 data bytes");
-        CHECK(ctl_host_parse(ri, 1).cmd == HC_NONE && ctl_host_parse(ri, 2).cmd == HC_INPUT && ctl_host_parse(ri, 2).len == 0,
-              "20 alone is ignored; 20 <sub> with no data is passed on (len 0)");
-    }
     b[0] = 9; { uint32_t a = 0x40026010u; for (int i = 0; i < 5; i++) { b[1 + i] = (uint8_t)(a & 0x7F); a >>= 7; } }
     ctl_host_t pk = ctl_host_parse(b, 6);
     CHECK(pk.cmd == HC_PEEK && (uint32_t)pk.arg == 0x40026010u, "09 = peek: the 5 data bytes are the address, low 7 bits first");
