@@ -603,8 +603,8 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 
 
 static const uint16_t sonicell_chorus_param_map[22]={
-    (40u<<6)|15u,(41u<<6)|6u,(99u<<6)|35u,(100u<<6)|6u,(33u<<6)|16u,(35u<<6)|3u,(47u<<6)|18u,
-    (146u<<6)|45u,(147u<<6)|45u,(174u<<6)|45u,(100u<<6)|26u,(151u<<6)|47u,(177u<<6)|6u,(178u<<6)|6u,(179u<<6)|6u,
+    (40u<<6)|15u,(41u<<6)|6u,(99u<<6)|35u,(100u<<6)|6u,(47u<<6)|18u,(33u<<6)|16u,(35u<<6)|3u,
+    (174u<<6)|45u,(146u<<6)|45u,(147u<<6)|45u,(100u<<6)|26u,(179u<<6)|6u,(177u<<6)|6u,(178u<<6)|6u,(151u<<6)|47u,
     (206u<<6)|33u,(11u<<6)|6u,(100u<<6)|6u,(152u<<6)|6u,(40u<<6)|6u,(41u<<6)|6u,(153u<<6)|6u
 };
 static uint16_t sonicell_chorus_param_entry(unsigned type,unsigned parameter)
@@ -630,7 +630,7 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
     uint8_t id=(uint8_t)(entry&0x3fu);
     if(!id||id>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *info=mfx_defs[id];
-    if(type==2u&&parameter<3u){info->minimum=0;info->maximum=1000;info->scale=1;info->decimals=0;}
+    if(type==2u&&parameter<3u){info->minimum=200;info->maximum=1000;info->scale=1;info->decimals=0;}
     if(type==3u&&parameter==0u)info->maximum=7;
     return true;
 }

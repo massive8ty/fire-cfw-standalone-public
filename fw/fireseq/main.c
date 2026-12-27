@@ -916,7 +916,7 @@ static const char *sonicell_effect_param_label(unsigned section,unsigned type,un
 
 static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
 {
-    if (type >= 66u) return "";
+    if (type == 0u || type >= 66u) return "";
     unsigned first=sonicell_mfx_param_offset((uint8_t)type);
     unsigned count=sonicell_mfx_param_offset((uint8_t)(type+1u))-first;
     if(parameter>=count)return "";
