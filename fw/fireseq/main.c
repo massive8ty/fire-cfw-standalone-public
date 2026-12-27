@@ -2576,19 +2576,22 @@ static void __attribute__((noinline)) render(void)
         unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0}, value[16];
-        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "CHORUS " : section == SONICELL_SECTION_MFX1 ? "MFX1 " : section == SONICELL_SECTION_MFX2 ? "MFX2 " : "MFX3 ");
-        if (section == SONICELL_SECTION_CHORUS && sonicell_effect_type_valid[section]) cat(h, chorus_names[sonicell_effect_type_get(sonicell_effect_types, section)]);
-        else if (sonicell_effect_type_valid[section]) {
+        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "CHORUS - " : section == SONICELL_SECTION_MFX1 ? "MFX1 - " : section == SONICELL_SECTION_MFX2 ? "MFX2 - " : "MFX3 - ");
+        if (sonicell_effect_type_valid[section]) {
             unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
-            if(type<66u){ if(type<10u)h=cat(h,"0"); h=cat_int(h,(int)type); h=cat(h," "); h=cat(h,sonicell_mfx_name(type)); }
-            else h=cat(h,"UNKNOWN");
-        }
-        else cat(h, "Reading effect...");
+            if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
+            else if (type < 66u) {
+                if (type < 10u) h = cat(h, "0");
+                h = cat_int(h, (int)type);
+                h = cat(h, ": ");
+                h = cat(h, sonicell_mfx_name(type));
+            } else h = cat(h, "UNKNOWN");
+        } else cat(h, "Reading...");
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 12);
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
-            int y = 15 + (int)k * 12, scaled = 0;
+            int y = 17 + (int)k * 11;
             const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
@@ -2597,11 +2600,7 @@ static void __attribute__((noinline)) render(void)
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
                 (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
-                scaled = sonicell_mfx_param_percent(&info, raw);
             } else strcpy(value, "--");
-            draw_rect(0, y + 8, 127, y + 11);
-            if (sonicell_effect_param_valid[section][parameter] && scaled > 0)
-                draw_fill(1, y + 9, 1 + (scaled * 125) / 100, y + 10, 1);
             draw_text(78, y, value, 1);
         }
         return;
