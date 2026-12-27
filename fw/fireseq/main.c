@@ -59,7 +59,7 @@
 #include "ctl.h"                                    /* the control decisions (tested on the host: ctl_test.c) */
 #include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
-#include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
+#include "mute.h"                                    /* 56-track MUTE / STACK logic (mute_test.c) */
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
 #include "sonicell_mfx.h"
 #include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
@@ -359,19 +359,12 @@ typedef struct {
     uint8_t uni_page, uni_bank;
     /* v0.40 (appended: an older save reads zeros = C major, chromatic keyboard, the default chord rows, empty chord slots,
        no mute groups, mutes at once) */
-    uint8_t key_root;                               /* 0-11 = C .. B (hold NOTE) */
-    uint8_t key_scale;                              /* KEY_NAME index + 1, 0 = KEY_DEFAULT_SCALE (Major) */
-    uint8_t note_layout;                            /* v0.40d-v0.43 NOTE layout choice; v0.44 unused (NOTE = the bass layout, fixed) */
+    uint8_t reserved_note_settings[3];            /* retired NOTE settings; retain on-flash offsets */
     uint8_t mute_timing;                            /* MUTE mode: MT_NOW / MT_BEAT / MT_BAR */
-    uint8_t crow_trk[4];                            /* CHORD's keyboards (v0.45: [0], [1]): 0 = default (v0.46: the next track(s) after NOTE's), 1-8 = M1-M8 */
-    uint8_t crow_oct[4];                            /* their octave + 1 (the row's C = 12 x (octave + 1)), 0 = default */
-    uint8_t cslot[CH_SLOTS][3];                     /* the chord row's 8 user slots (keys.h cslot_*) */
+    uint8_t reserved_chord_settings[32];           /* retired CHORD settings; retain on-flash offsets */
     uint8_t mgrp[28];                               /* STACK-only membership, 4 bits per track (keys.h stack56_*) */
     uint8_t pad_vel;                                /* v0.42 live pads' velocity 1-127, 0 = 100 (BROWSER > Playing, a knob bank) */
-    uint8_t cslot4[CH_SLOTS];                       /* v0.43 each chord slot's 4th note (the slot's cslot[] + this = keys.h's 4 bytes) */
-    uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
-    uint8_t ch_inv;                                 /* v0.44 CHORD: their inversion 0-3 */
-    uint8_t root_hi;                                /* v0.44 CHORD: the root came from the piano's high C (chord pads an octave up) */
+    uint8_t reserved_chord_tail[11];                /* retired CHORD settings; retain on-flash offsets */
     /* Retired Song-mode extension: keep its 225 bytes reserved to preserve later field offsets. */
     uint8_t reserved_song_extension[225];
     uint8_t bank_view[4];                           /* v0.47 each STEP knob bank's first track on screen + 1 (0 = T1 / T5 / M1 / M5) */
@@ -2378,6 +2371,13 @@ static void menu_toast_set(const char *s) { cat(menu_toast, s); menu_toast_ms = 
 
 /* Work in display order. CC tracks keep their slots in the scale. Validate
    every destination before changing any of the global track assignments. */
+static int major_degree_note(int base, int degree)
+{
+    static const uint8_t major_iv[7] = {0, 2, 4, 5, 7, 9, 11};
+    if (degree < 0) degree = 0;
+    return base + 12 * (degree / 7) + major_iv[degree % 7];
+}
+
 static void map_tracks(bool major)
 {
     uint8_t notes[RT_DRUM_TRACKS] = {0};
@@ -2385,7 +2385,7 @@ static void map_tracks(bool major)
     bool any = false;
     for (int rt = 0; rt < RT_DRUM_TRACKS; rt++) {
         if (rt_is_cc(rt)) continue;
-        int note = major ? key_deg_note(root, KEY_DEFAULT_SCALE, rt) : root + rt;
+        int note = major ? major_degree_note(root, rt) : root + rt;
         if (note > 127) { menu_toast_set("Root too high"); return; }
         notes[rt] = (uint8_t)note;
         any = true;

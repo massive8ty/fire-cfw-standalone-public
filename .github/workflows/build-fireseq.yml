@@ -55,8 +55,8 @@ jobs:
         run: |
           gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c fw/fireseq/steps.c -o /tmp/fireseq-steps-test
           /tmp/fireseq-steps-test
-          gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/keys_test.c fw/fireseq/keys.c -o /tmp/fireseq-keys-test
-          /tmp/fireseq-keys-test
+          gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/mute_test.c fw/fireseq/mute.c -o /tmp/fireseq-mute-test
+          /tmp/fireseq-mute-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/play_test.c fw/fireseq/play.c -lm -o /tmp/fireseq-play-test
           /tmp/fireseq-play-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/screens_test.c fw/fireseq/screens.c fw/fireseq/draw.c -lm -o /tmp/fireseq-screens-test
