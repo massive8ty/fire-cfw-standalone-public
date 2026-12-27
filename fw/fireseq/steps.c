@@ -9,7 +9,7 @@
 int steps_legacy_track_target(int format, int source_track)
 {
     if (source_track < 0) return -1;
-    if (format == 1 || format == 2) {
+    if (format == 2) {
         if (source_track >= 24) return -1;
         return source_track < 16 ? source_track : source_track + 16;
     }
@@ -454,34 +454,3 @@ bool steps_record_load(int p, const uint8_t *rec, uint32_t len)
     return load_body(p, format, nt, rec + 4, rec + 4 + nt, rec + hdr, len - hdr, rec[1], rec[2]);
 }
 
-bool steps_record_load_v1(int p, const uint8_t *rec, uint32_t len)
-{
-    if (p < 0 || p >= ST_PATTERNS || len < ST_REC_HDR_V1) return false;
-    return load_body(p, 1, ST_TRACKS_V2, rec, rec + ST_TRACKS_V2, rec + ST_REC_HDR_V1, len - ST_REC_HDR_V1, 1, 2);
-}
-
-/* ---------- old full-size saves ---------- */
-
-bool steps_convert_full(int p, const uint8_t *r, uint32_t len)
-{
-    steps_clear_pattern(p);
-    memset(steps_len[p], 0, sizeof steps_len[p]);
-    for (int t = 0; t < ST_MEL_FIRST; t++) {
-        if (len >= 16u + (uint32_t)(t + 1) * ST_MAXSTEPS) {
-            steps_len[p][t] = r[t] <= ST_MAXSTEPS ? r[t] : 0;
-            for (int s = 0; s < ST_MAXSTEPS; s++) {
-                uint8_t b = r[16 + t * ST_MAXSTEPS + s];
-                if ((b & 3) && !steps_set(p, t, s, b, 0)) return false;
-            }
-        }
-    }
-    if (len >= 4120u)                               /* v0.9 melodic part: len_m @2064, step_m @2072, note_m @3096 */
-        for (int i = 0; i < (ST_MEL_END - ST_MEL_FIRST); i++) {
-            steps_len[p][ST_MEL_FIRST + i] = r[2064 + i] <= ST_MAXSTEPS ? r[2064 + i] : 0;
-            for (int s = 0; s < ST_MAXSTEPS; s++) {
-                uint8_t b = r[2072 + i * ST_MAXSTEPS + s];
-                if ((b & 3) && !steps_set(p, ST_MEL_FIRST + i, s, b, r[3096 + i * ST_MAXSTEPS + s])) return false;
-            }
-        }
-    return true;
-}
