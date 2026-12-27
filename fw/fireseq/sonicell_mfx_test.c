@@ -547,6 +547,51 @@ int main(void)
         assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -24);
     }
 
+    /* Exhaustively validate every catalogued parameter for effects 1..65.
+       This catches missing parameter definitions and range/codec inconsistencies
+       before they can leave the live readback cache stuck in its "--" state. */
+    {
+        for (unsigned effect = 1; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            unsigned count = 0u;
+            bool ended = false;
+            for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                int32_t decoded = 0, encoded = 0;
+                if (!sonicell_mfx_param_info(effect, parameter, &info)) {
+                    ended = true;
+                    continue;
+                }
+                assert(!ended); /* parameter metadata must be contiguous */
+                ++count;
+                if (info.discrete_id) {
+                    bool found_value = false;
+                    for (int32_t raw = -256; raw <= 512; ++raw)
+                        if (sonicell_mfx_param_value_valid(&info, raw)) {
+                            found_value = true;
+                            assert(sonicell_mfx_param_encode_wire(&info, raw, &encoded));
+                            assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                            assert(decoded == raw);
+                        }
+                    assert(found_value);
+                } else {
+                    assert(info.minimum <= info.maximum);
+                    assert(sonicell_mfx_param_value_valid(&info, info.minimum));
+                    assert(sonicell_mfx_param_value_valid(&info, info.maximum));
+                    assert(sonicell_mfx_param_encode_wire(&info, info.minimum, &encoded));
+                    assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                    assert(decoded == info.minimum);
+                    assert(sonicell_mfx_param_encode_wire(&info, info.maximum, &encoded));
+                    assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                    assert(decoded == info.maximum);
+                    assert(sonicell_mfx_param_percent(&info, info.minimum) == 0);
+                    assert(sonicell_mfx_param_percent(&info, info.maximum) == 100);
+                }
+            }
+            assert(count > 0u);
+            assert(!sonicell_mfx_param_info(effect, SONICELL_EFFECT_PARAM_COUNT, &(sonicell_mfx_param_info_t){0}));
+        }
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
