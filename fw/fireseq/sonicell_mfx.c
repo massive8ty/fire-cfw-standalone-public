@@ -163,7 +163,8 @@ enum {
     DISC_FILTER_SLOPE, DISC_ON_OFF, DISC_WAVE, DISC_LOW_BOOST_WIDTH,
     DISC_SIMPLE_FILTER, DISC_POLARITY, DISC_PHASER_MODE, DISC_INFINITE_MODE,
     DISC_VOWEL, DISC_SPEAKER, DISC_MIC, DISC_SLOW_FAST, DISC_INVERSE_SYNCHRO,
-    DISC_LEGATO_SLASH, DISC_OUTPUT_MODE, DISC_AMP_TYPE
+    DISC_LEGATO_SLASH, DISC_OUTPUT_MODE, DISC_AMP_TYPE,
+    DISC_PREAMP_TYPE, DISC_PREAMP_GAIN, DISC_RATIO, DISC_GATE_MODE
 };
 static const int16_t d_eq_low_freq[]={200,400};
 
@@ -203,6 +204,10 @@ static const int16_t d_legato_slash[]={0,1};
 
 static const int16_t d_output_mode[]={0,1};
 static const int16_t d_amp_type[]={0,1,2,3};
+static const int16_t d_preamp_type[]={0,1,2,3,4,5,6,7,8,9,10,11,12};
+static const int16_t d_preamp_gain[]={0,1,2};
+static const int16_t d_ratio[]={0,1,2,3};
+static const int16_t d_gate_mode[]={0,1};
 
 
 static const char mfx_label_pool[] =
@@ -272,7 +277,28 @@ static const char mfx_label_pool[] =
     "SPEAKER\0"
     "PHONES\0"
     "SMALL\0"
-    "BUILT-IN\0";
+    "BUILT-IN\0"
+    "CLEAN TWIN\0"
+    "MATCH DRIVE\0"
+    "BG LEAD\0"
+    "MS1959I\0"
+    "MS1959II\0"
+    "SLDN LEAD\0"
+    "METAL 5150\0"
+    "METAL LEAD\0"
+    "OD-1\0"
+    "OD-2 TURBO\0"
+    "DISTORTION\0"
+    "FUZZ\0"
+    "LOW\0"
+    "MIDDLE\0"
+    "HIGH\0"
+    "1.5:1\0"
+    "2:1\0"
+    "4:1\0"
+    "100:1\0"
+    "GATE\0"
+    "DUCK\0";
 static const uint16_t l_eq_low_freq[] = {0,7};
 static const uint16_t l_q[] = {14,18,22,26,30};
 static const uint16_t l_eq_high_freq[] = {34,40,46};
@@ -293,6 +319,10 @@ static const uint16_t l_inverse_synchro[] = {309,317};
 static const uint16_t l_legato_slash[] = {325,332};
 static const uint16_t l_output_mode[] = {338,346};
 static const uint16_t l_amp_type[] = {353,359,283,291};
+static const uint16_t l_preamp_type[] = {210,368,379,391,399,407,416,426,437,448,453,464,475};
+static const uint16_t l_preamp_gain[] = {480,484,491};
+static const uint16_t l_ratio[] = {496,502,506,510};
+static const uint16_t l_gate_mode[] = {516,521};
 
 static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t **labels,uint8_t *count)
 {
@@ -319,6 +349,10 @@ static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t *
     MFX_LIST(DISC_LEGATO_SLASH,d_legato_slash,l_legato_slash);
     MFX_LIST(DISC_OUTPUT_MODE,d_output_mode,l_output_mode);
     MFX_LIST(DISC_AMP_TYPE,d_amp_type,l_amp_type);
+    MFX_LIST(DISC_PREAMP_TYPE,d_preamp_type,l_preamp_type);
+    MFX_LIST(DISC_PREAMP_GAIN,d_preamp_gain,l_preamp_gain);
+    MFX_LIST(DISC_RATIO,d_ratio,l_ratio);
+    MFX_LIST(DISC_GATE_MODE,d_gate_mode,l_gate_mode);
     default:return false;
     }
 #undef MFX_LIST
@@ -370,7 +404,12 @@ MS100,
 MFX_ENUM(DISC_OUTPUT_MODE),
 MFX_INFO(0,20,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
 MFX_INFO(-20,20,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
-MFX_ENUM(DISC_AMP_TYPE)
+MFX_ENUM(DISC_AMP_TYPE),
+MFX_ENUM(DISC_PREAMP_TYPE),
+MFX_ENUM(DISC_PREAMP_GAIN),
+MFX_INFO(0,18,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DB),
+MFX_ENUM(DISC_RATIO),
+MFX_ENUM(DISC_GATE_MODE)
 };
 #undef MFX_INFO
 #undef MFX_ENUM
@@ -378,22 +417,22 @@ MFX_ENUM(DISC_AMP_TYPE)
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids[] = {1,2,3,2,4,3,2,4,5,2,6,2,2,2,2,2,2,2,2,4,6,7,7,7,8,6,8,6,8,6,6,9,10,11,2,2,6,12,13,6,6,10,8,14,15,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,2,2,6,16,6,6,6,17,15,6,18,2,2,6,8,6,19,19,15,6,8,6,20,2,2,21,6,22,23,6,6,6,24,6,15,6,25,6,26,6,2,2,6,24,6,15,6,25,6,26,27,6,2,2,6,28,6,15,6,6,6,21,2,2,6,29,30,6,6,21,2,2,6,6,6,17,2,2,31,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,14,15,6,2,2,6,14,15,6,2,2,6,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,32,15,15,33,6,15,15,33,6,6,6,32,8,15,15,6,6,6,15,15,6,6,6,34,2,2,6,16,3,35,15,6,18,2,2,31,6,16,3,35,15,6,18,26,2,2,31,6,16,3,35,15,6,18,26,27,2,2,31,6,16,3,35,15,6,18,26,27,36,2,2,31,6,35,15,6,37,38,37,31,6,35,15,6,15,6,18,31,6,35,15,6,18,2,2,31,6,16,3,35,15,6,18,36,2,2,31,6,16,3,35,15,6,18,26,36,2,2,31,6,3,35,15,6,18,35,15,6,18,31,6,3,35,15,6,18,26,35,15,6,18,26,31,6,3,35,15,6,18,26,27,35,15,6,18,26,27,31,6,6,39,2,2,21,6,6,39,2,2,21,6,6,6,8,39,2,2,21,6,6,6,8,39,2,2,21,6};
+static const uint8_t mfx_ids[] = {1,2,3,2,4,3,2,4,5,2,6,2,2,2,2,2,2,2,2,4,6,7,7,7,8,6,8,6,8,6,6,9,10,11,2,2,6,12,13,6,6,10,8,14,15,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,2,2,6,16,6,6,6,17,15,6,18,2,2,6,8,6,19,19,15,6,8,6,20,2,2,21,6,22,23,6,6,6,24,6,15,6,25,6,26,6,2,2,6,24,6,15,6,25,6,26,27,6,2,2,6,28,6,15,6,6,6,21,2,2,6,29,30,6,6,21,2,2,6,6,6,17,2,2,31,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,14,15,6,2,2,6,14,15,6,2,2,6,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,21,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,32,15,15,33,6,15,15,33,6,6,6,32,8,15,15,6,6,6,15,15,6,6,6,34,2,2,6,16,3,35,15,6,18,2,2,31,6,16,3,35,15,6,18,26,2,2,31,6,16,3,35,15,6,18,26,27,2,2,31,6,16,3,35,15,6,18,26,27,36,2,2,31,6,35,15,6,37,38,37,31,6,35,15,6,15,6,18,31,6,35,15,6,18,2,2,31,6,16,3,35,15,6,18,36,2,2,31,6,16,3,35,15,6,18,26,36,2,2,31,6,3,35,15,6,18,35,15,6,18,31,6,3,35,15,6,18,26,35,15,6,18,26,31,6,3,35,15,6,18,26,27,35,15,6,18,26,27,31,6,6,39,2,2,21,6,6,39,2,2,21,6,6,6,8,39,2,2,21,6,6,6,8,39,2,2,21,6,8,40,6,6,41,6,6,6,6,8,8,23,24,6,6,21,6,6,42,2,2,6,6,6,43,42,2,2,6,6,44,6,6,6,31,6};
 static const uint16_t mfx_off[67] = {
 0, 0, 11, 21, 31, 37, 48, 64,
 69, 80, 93, 98, 109, 121, 131, 139,
 146, 162, 168, 174, 190, 206, 217, 233,
 243, 254, 279, 287, 295, 303, 314, 266,
 326, 337, 350, 365, 371, 377, 385, 393,
-393, 393, 393, 393, 393, 393, 393, 393,
-393, 393, 393, 393, 393, 393, 393, 393,
-393, 393, 393, 393, 393, 393, 393, 393,
-393, 393, 393
+409, 415, 422, 429, 429, 429, 429, 429,
+429, 429, 429, 429, 429, 429, 429, 429,
+429, 429, 429, 429, 429, 429, 429, 429,
+429, 429, 429
 };
 static const uint8_t mfx_cnt[66] = {
 0, 11, 10, 10, 6, 11, 16, 5, 11, 13, 5, 11, 12, 10, 8, 7,
 16, 6, 6, 16, 16, 11, 16, 10, 11, 12, 8, 8, 8, 11, 12, 13,
-11, 13, 15, 6, 6, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+11, 13, 15, 6, 6, 8, 8, 16, 6, 7, 7, 0, 0, 0, 0, 0,
 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 0, 0
 };

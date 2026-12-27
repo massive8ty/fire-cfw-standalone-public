@@ -249,6 +249,31 @@ int main(void)
         assert(!sonicell_mfx_param_info(39,0,&info));
     }
 
+
+    /* Roland Owner's Manual effects 39-42: guitar amp, compressor, limiter and gate. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(39,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(39,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,12));
+        assert(!sonicell_mfx_param_value_valid(&info,13));
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"CLEAN TWIN")==0);
+        assert(sonicell_mfx_param_format(&info,12,label,sizeof label) && strcmp(label,"FUZZ")==0);
+        assert(sonicell_mfx_param_info(39,4,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"LOW")==0);
+        assert(sonicell_mfx_param_format(&info,2,label,sizeof label) && strcmp(label,"HIGH")==0);
+        assert(sonicell_mfx_param_info(39,11,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(39,12,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(40,2,&info) && info.minimum==0 && info.maximum==18 && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(41,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"100:1")==0);
+        assert(sonicell_mfx_param_info(42,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"GATE")==0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"DUCK")==0);
+        assert(!sonicell_mfx_param_info(43,0,&info));
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
