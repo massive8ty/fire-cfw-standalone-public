@@ -13,8 +13,7 @@
 /* ---- host protocol (the Pi -> the Fire): F0 7D 'O' 'R' 'C' <cmd> <data...> F7 ---- */
 enum { HC_NONE = -1, HC_HELLO = 0, HC_CRASH = 6, HC_STATUS = 7, HC_STACK = 8, HC_PEEK = 9,
        HC_QUEUE = 13, HC_BARS = 14,
-       HC_UBEGIN = 16, HC_UCHUNK = 17, HC_UCOMMIT = 18, HC_UREAD = 19, HC_ULIST = 20, HC_UCLEAR = 21,
-       HC_UCLEAR = 21 };
+       HC_UBEGIN = 16, HC_UCHUNK = 17, HC_UCOMMIT = 18, HC_UREAD = 19, HC_ULIST = 20, HC_UCLEAR = 21 };
 typedef struct { int cmd; int arg; const uint8_t *data; unsigned len; } ctl_host_t;
 /* p/n = the payload after 7D 'ORC' (cmd + data). cmd = HC_NONE when the length or a value is wrong. */
 ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n);
