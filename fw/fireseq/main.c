@@ -4684,7 +4684,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             const uint8_t R[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x07,
                 0, 127, 0, 0, 0,                    /* (the PI VU bars until v0.35: gone; 127 = no light mode) */
                 unsaved(), save_lazy_due != 0, saves_global,
-                playing, ext_playing, (uint8_t)(G.lt_mode & 127), (uint8_t)(G.lt_speed & 127), menu_on,
+                playing, ext_playing, 0, 0, menu_on,
                 0,                                  /* (PI VU frames drawn until v0.35) */
                 0, 0,                           /* reserved: extended stack high-water diagnostic removed */
                 0, 0,                               /* (the ORC surface + its channel until v0.35: gone) */
