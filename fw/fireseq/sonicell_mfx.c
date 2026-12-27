@@ -270,25 +270,25 @@ static const char mfx_label_pool[] =
     "SLASH\0"
     "SPEAKER\0"
     "PHONES\0";
-static const uint16_t l_eq_low_freq[] = {0,1};
-static const uint16_t l_q[] = {2,3,4,5,6};
-static const uint16_t l_eq_high_freq[] = {7,8,9};
-static const uint16_t l_filter_type[] = {10,11,12,13};
-static const uint16_t l_filter_slope[] = {14,15,16};
-static const uint16_t l_on_off[] = {17,18};
-static const uint16_t l_wave[] = {19,20,21,22,23};
-static const uint16_t l_low_boost_width[] = {24,25,26};
-static const uint16_t l_simple_filter[] = {17,10,12};
-static const uint16_t l_polarity[] = {27,28};
-static const uint16_t l_phaser_mode[] = {29,30,31};
-static const uint16_t l_infinite_mode[] = {32,33,34,35};
-static const uint16_t l_vowel[] = {36,37,38,39,40};
-static const uint16_t l_speaker[] = {41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56};
-static const uint16_t l_mic[] = {32,33,34};
-static const uint16_t l_slow_fast[] = {57,58};
-static const uint16_t l_inverse_synchro[] = {59,60};
-static const uint16_t l_legato_slash[] = {61,62};
-static const uint16_t l_output_mode[] = {63,64};
+static const uint16_t l_eq_low_freq[] = {0,7};
+static const uint16_t l_q[] = {14,18,22,26,30};
+static const uint16_t l_eq_high_freq[] = {34,40,46};
+static const uint16_t l_filter_type[] = {52,56,60,64};
+static const uint16_t l_filter_slope[] = {70,77,84};
+static const uint16_t l_on_off[] = {91,95};
+static const uint16_t l_wave[] = {98,102,106,110,115};
+static const uint16_t l_low_boost_width[] = {120,125,129};
+static const uint16_t l_simple_filter[] = {91,52,60};
+static const uint16_t l_polarity[] = {136,139};
+static const uint16_t l_phaser_mode[] = {144,152,160};
+static const uint16_t l_infinite_mode[] = {169,171,173,175};
+static const uint16_t l_vowel[] = {177,179,181,183,185};
+static const uint16_t l_speaker[] = {187,195,203,210,217,225,233,241,249,257,262,267,272,277,283,291};
+static const uint16_t l_mic[] = {169,171,173};
+static const uint16_t l_slow_fast[] = {299,304};
+static const uint16_t l_inverse_synchro[] = {309,317};
+static const uint16_t l_legato_slash[] = {325,332};
+static const uint16_t l_output_mode[] = {338,346};
 
 static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t **labels,uint8_t *count)
 {
