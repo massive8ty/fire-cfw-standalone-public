@@ -175,8 +175,8 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,5,value,sizeof value) && strcmp(value,"0.5")==0);
         assert(sonicell_mfx_param_format(&info,80,value,sizeof value) && strcmp(value,"8.0")==0);
         assert(sonicell_mfx_param_info(1, 8, &info));
-        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2000 Hz")==0);
-        assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8000 Hz")==0);
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2 kHz")==0);
+        assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8 kHz")==0);
         {
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(1,9,&info));
