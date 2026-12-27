@@ -515,6 +515,36 @@ int main(void)
         assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,7,&info));
     }
 
+    /* Exercise the complete SysEx parameter round-trip used by the live MFX cache.
+       The DT1 parser returns wire units; the UI cache must store semantic values. */
+    {
+        uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+        unsigned section = 99u, parameter = 99u;
+        int32_t wire = 0, semantic = 0, encoded = 0;
+        sonicell_mfx_param_info_t info;
+        size_t length;
+
+        /* Isolator: semantic -60 dB is wire value 0. */
+        assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 3, 0, &info));
+        assert(sonicell_mfx_param_encode_wire(&info, -60, &encoded) && encoded == 0);
+        length = sonicell_effect_param_build(message, sizeof message, 0x10,
+                                             SONICELL_SECTION_MFX1, 0, encoded);
+        assert(length == sizeof message);
+        assert(sonicell_effect_param_response_parse(message, length, &section, &parameter, &wire));
+        assert(section == SONICELL_SECTION_MFX1 && parameter == 0 && wire == 0);
+        assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -60);
+
+        /* Super Filter slope is a negative enum, not a min-offset continuous value. */
+        assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 5, 1, &info));
+        assert(sonicell_mfx_param_encode_wire(&info, -24, &encoded) && encoded == -24);
+        length = sonicell_effect_param_build(message, sizeof message, 0x10,
+                                             SONICELL_SECTION_MFX1, 1, encoded);
+        assert(length == sizeof message);
+        assert(sonicell_effect_param_response_parse(message, length, &section, &parameter, &wire));
+        assert(section == SONICELL_SECTION_MFX1 && parameter == 1 && wire == -24);
+        assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -24);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
