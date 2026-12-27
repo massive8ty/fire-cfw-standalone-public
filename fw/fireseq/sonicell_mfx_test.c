@@ -246,7 +246,7 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"3-STACK")==0);
         assert(sonicell_mfx_param_info(37,2,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_info(38,7,&info) && info.minimum==0 && info.maximum==127);
-        assert(!sonicell_mfx_param_info(39,0,&info));
+        assert(!sonicell_mfx_param_info(43,0,&info));
     }
 
 
