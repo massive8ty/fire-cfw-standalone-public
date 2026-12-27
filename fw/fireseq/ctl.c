@@ -24,7 +24,6 @@ ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n)
     case 0x13: if (n == 4 && p[1] < 8 && p[2] < 128 && p[3] < 128) { h.cmd = HC_UREAD; h.arg = p[1]; h.len = (unsigned)(p[2] << 7 | p[3]); } break;
     case 0x14: if (n == 1) h.cmd = HC_ULIST; break;
     case 0x15: if (n == 2 && p[1] < 8) { h.cmd = HC_UCLEAR; h.arg = p[1]; } break;
-    case 0x20: if (n >= 2) { h.cmd = HC_INPUT; h.arg = p[1]; h.data = p + 2; h.len = n - 2; } break;   /* v0.31r remote input: remote.c checks the rest */
     case 0x09:
         if (n == 6) {
             uint32_t a = 0;

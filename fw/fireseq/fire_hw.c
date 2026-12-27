@@ -25,27 +25,25 @@ static void ev_push(uint8_t e)
     if (n != evq_r) { evq[evq_w] = e; evq_w = n; }
 }
 
-rin_t rin;                                          /* v0.31r the host's remote input (remote.h); main loop only */
-
 int fire_event(void)
 {
-    if (evq_r == evq_w) return rin_event(&rin);     /* real events first, then the host's */
+    if (evq_r == evq_w) return -1;
     int e = evq[evq_r];
     evq_r = (uint8_t)((evq_r + 1) & 63);
     return e;
 }
 
-bool fire_held(int idx) { return (in_stable[idx >> 3] >> (idx & 7) & 1) || rin_held(&rin, idx); }
+bool fire_held(int idx) { return (in_stable[idx >> 3] >> (idx & 7) & 1) != 0; }
 
 int fire_encoder_take(void)
 {
     __disable_irq();
     int v = enc_acc; enc_acc = 0;
     __enable_irq();
-    return v + rin_turn_take(&rin, RIN_SELECT);
+    return v;
 }
 
-int fire_encoder_pending(void) { return enc_acc + rin_turn_pending(&rin, RIN_SELECT); }   /* (one aligned word: no lock needed to read it) */
+int fire_encoder_pending(void) { return enc_acc; }   /* one aligned word: no lock needed to read it */   /* (one aligned word: no lock needed to read it) */
 
 void leds_clear(void) { memset((void *)led_level, 0, sizeof led_level); memset((void *)led_fine, 0, sizeof led_fine); }
 
@@ -292,13 +290,13 @@ void fire_knobs_poll(void)
     vdd_stat.n++;
 }
 
-int fire_knob_pending(int k) { return knob_out[k] + rin_turn_pending(&rin, k); }
+int fire_knob_pending(int k) { return knob_out[k]; }
 
 int fire_knob_take(int k)
 {
     int v = knob_out[k];
     knob_out[k] = 0;
-    return v + rin_turn_take(&rin, k);
+    return v;
 }
 
 /* ---------- init ---------- */

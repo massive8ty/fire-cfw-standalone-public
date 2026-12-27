@@ -67,8 +67,6 @@ jobs:
           /tmp/fireseq-uni-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/crash_test.c fw/fireseq/crash.c -lm -o /tmp/fireseq-crash-test
           /tmp/fireseq-crash-test
-          gcc -O1 -Wall -Wextra -Ifw/fireseq -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error fw/fireseq/remote_test.c fw/fireseq/remote.c -lm -o /tmp/fireseq-remote-test
-          /tmp/fireseq-remote-test
           gcc -O1 -Wall -Wextra -Ifw/fireseq fw/fireseq/ledpat_test.c -lm -o /tmp/fireseq-ledpat-test
           /tmp/fireseq-ledpat-test
           gcc -O2 -Wall -Wextra -Ifw/fireseq fw/fireseq/store2_test.c fw/fireseq/store2.c fw/fireseq/store.c -lm -o /tmp/fireseq-store2-test

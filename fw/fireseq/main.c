@@ -3743,7 +3743,6 @@ static void row_clear_rt(int p, int rt)
 static void __attribute__((noinline)) handle_events(uint32_t now)
 {
     static bool knob_key;                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
-    rin_tick(&rin, ms_ticks);                       /* v0.31r: the host's remote input went quiet: its held inputs are released (events below) */
     check_hold();
     pads_up_due();
     /* v0.29c: a knob turned while a row button is held counts as "turned" BEFORE the events below, which can include that
@@ -4714,14 +4713,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     case HC_UCHUNK: uni_host_chunk((uint32_t)h.arg, h.data, h.len); break;
     case HC_UCOMMIT: uni_host_commit((uint32_t)h.arg); break;
     case HC_UCLEAR: uni_host_clear(h.arg); break;
-    case HC_INPUT: {                                /* 20: remote input (v0.31r, remote.h): answered 20 <sub> <result> <armed> */
-        int res = rin_cmd(&rin, h.arg, h.data, h.len, ms_ticks);
-        if (tud_midi_mounted()) {
-            uint8_t msg[10] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x20, (uint8_t)(h.arg & 0x7F), (uint8_t)res, rin.armed, 0xF7};
-            tud_midi_stream_write(0, msg, sizeof msg);
-        }
-        break;
-    }
     case HC_UREAD:                                  /* 13: a page as the Fire plays it now (its edits not saved yet included) */
         if (tud_midi_mounted()) {
             uint32_t bl, off = h.len;

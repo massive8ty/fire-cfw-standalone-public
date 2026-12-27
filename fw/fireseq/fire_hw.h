@@ -6,7 +6,6 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "fire_map.h"
-#include "remote.h"
 #include "ledpat.h"
 
 #define LED_LEVELS 8                /* led_set: brightness 0 (off) .. 7 (full) */
@@ -26,10 +25,7 @@ _Static_assert(LED_COUNT == 232, "TIM4 builds a frame 8 LEDs per chain byte: LED
 
 void fire_hw_init(void);            /* chain, timer interrupt, encoder pins, ADC for the knobs */
 
-/* Input events: (index | 0x80 if pressed). Returns -1 when empty. Each of these also carries the host's REMOTE
-   input (remote.h, v0.31r): real events first, then injected ones; held = really held OR held by the host; the
-   takes add the host's detents. Main loop only (rin is not interrupt-safe and needs no lock there). */
-extern rin_t rin;
+/* Physical input events: (index | 0x80 if pressed). Returns -1 when empty. Main loop only. */
 int fire_event(void);
 bool fire_held(int idx);
 
