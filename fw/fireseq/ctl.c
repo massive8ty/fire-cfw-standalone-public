@@ -12,18 +12,6 @@ ctl_host_t ctl_host_parse(const uint8_t *p, unsigned n)
     case 0x08: if (n == 1) h.cmd = HC_STACK; break;
     case 0x0D: if (n == 2 && p[1] < 32) { h.cmd = HC_QUEUE; h.arg = p[1]; } break;
     case 0x0E: if (n == 2 && p[1] < 2) { h.cmd = HC_BARS; h.arg = p[1]; } break;
-    case 0x10: if (n == 4 && p[1] < 8 && p[2] < 128 && p[3] < 128) { h.cmd = HC_UBEGIN; h.arg = p[1]; h.len = (unsigned)(p[2] << 7 | p[3]); } break;
-    case 0x11:
-        if (n >= 4 && n <= 3 + 24 && p[1] < 128 && p[2] < 128) {
-            int ok = 1;
-            for (unsigned i = 3; i < n; i++) if (p[i] > 127) ok = 0;
-            if (ok) { h.cmd = HC_UCHUNK; h.arg = p[1] << 7 | p[2]; h.data = p + 3; h.len = n - 3; }
-        }
-        break;
-    case 0x12: if (n == 3 && p[1] < 128 && p[2] < 128) { h.cmd = HC_UCOMMIT; h.arg = p[1] << 7 | p[2]; } break;
-    case 0x13: if (n == 4 && p[1] < 8 && p[2] < 128 && p[3] < 128) { h.cmd = HC_UREAD; h.arg = p[1]; h.len = (unsigned)(p[2] << 7 | p[3]); } break;
-    case 0x14: if (n == 1) h.cmd = HC_ULIST; break;
-    case 0x15: if (n == 2 && p[1] < 8) { h.cmd = HC_UCLEAR; h.arg = p[1]; } break;
     case 0x09:
         if (n == 6) {
             uint32_t a = 0;
