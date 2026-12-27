@@ -1945,40 +1945,6 @@ static void paint_mute(void)
     led_set(LED_ROWSIDE_G[3], tm == MT_BEAT || tm == MT_PATTERN ? 7 : 0);
     led_set(LED_ROWSIDE_R[3], tm == MT_BAR || tm == MT_PATTERN ? 7 : 0);
 }
-static const uint8_t MR_GREY[3] = {3, 3, 3};       /* UNIVERSAL's grey (was the MPC remote's, removed in v0.40) */
-
-/* UNIVERSAL: each assigned pad dim in its colour (its base assignment's), bright while held or while a latch / toggle is
-   on (SHIFT held: the SHIFT layer's state); the pad being edited blinks white; unassigned pads dark. */
-static void paint_uni(void)
-{
-    int pg = G.uni_page, want = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-    bool blink = (ms_ticks / 200) & 1;
-    for (int pad = 0; pad < 64; pad++) {
-        int r = pad / 16, c = pad % 16, R = 0, Gn = 0, B = 0, ly = want;
-        uni_pad_t p;
-        if (uni_pad_get(pg, pad, &ly, &p)) {
-            const uint8_t *be = uni_entry(pg, uni_pad_key(pad, UL_BASE));
-            int col = be ? uni_pad_of(be).col : UNI_COL_GREY;
-            const uint8_t *rgb = col < 16 ? FAD_RGB[col] : MR_GREY;
-            bool on = live[pad].on || (uni_held >> pad & 1) || (p.type == UT_LATCH && uni_latch_on(uni_lat, uni_pad_key(pad, ly)))
-                      || (p.type == UT_TOGGLE && (uni_tog[pg][ly] >> pad & 1));
-            int k = on ? 7 : 2;
-            R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-        }
-        if (uni_ed == 1 && uni_ed_idx == pad && blink) R = Gn = B = 7;
-        led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
-    }
-    for (int r = 0; r < VIEW_ROWS; r++) {           /* v0.49 the mute buttons: set up = dim, on = bright, being edited = blinks */
-        int vp = UNI_BTN_VPAD + r, ly = want, k = 0;
-        uni_pad_t p;
-        if (uni_pad_get(pg, vp, &ly, &p))
-            k = ubr[r].on || (ubtn_held >> r & 1) || (p.type == UT_LATCH && uni_latch_on(uni_lat, uni_pad_key(vp, ly)))
-                || (p.type == UT_TOGGLE && (ubtn_tog[pg][ly] >> r & 1)) ? 7 : 1;
-        if (uni_ed == 1 && uni_ed_idx == vp) k = blink ? 7 : 0;
-        led_set(LED_ROW_G[r], k); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
 /* Beat / bar mark colours retained for the shared STEP status indicators. */
 #define MARK_N 7
 static const uint8_t MARK_RGB[MARK_N][3] = {{0, 0, 1}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
@@ -2035,7 +2001,6 @@ static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
     if (picker_on()) paint_picker();
-    else if (mode == MODE_UNI) paint_uni();
     else if (mode == MODE_MUTE) paint_mute();
     else if (mode == MODE_DRUM) paint_drum();
     else {
@@ -2105,11 +2070,8 @@ static void __attribute__((noinline)) paint(void)
     if (held_t >= 0 && held_row < 0) {             /* a step held: which page its knobs are on (CHANNEL = 1, MIXER = 2) */
         led_set(LED_CHANNEL, knob_page == 0 ? 5 : 0); led_set(LED_MIXER, knob_page == 1 ? 5 : 0);
         led_set(LED_USER1, 0); led_set(LED_USER2, 0);
-    } else if (mode == MODE_UNI && uni_ed == 1) {  /* editing a pad: which knob page (CHANNEL = 1, MIXER = 2) */
-        led_set(LED_CHANNEL, uni_ed_kpage == 0 ? 5 : 0); led_set(LED_MIXER, uni_ed_kpage == 1 ? 5 : 0);
-        led_set(LED_USER1, 0); led_set(LED_USER2, 0);
-    } else {                                        /* otherwise: the free-knob bank, 1-4 (UNIVERSAL: its own) */
-        int kb = (mode == MODE_DRUM ? sonicell_effect_param_banks[sonicell_section_get(sonicell_selected_section)] : (mode == MODE_UNI ? G.uni_bank : *kc_bank(kctx()))) & 3;
+    } else {
+        int kb = (mode == MODE_DRUM ? sonicell_effect_param_banks[sonicell_section_get(sonicell_selected_section)] : *kc_bank(kctx())) & 3;
         led_set(LED_CHANNEL, kb == 0 ? 5 : 0); led_set(LED_MIXER, kb == 1 ? 5 : 0);
         led_set(LED_USER1, kb == 2 ? 5 : 0); led_set(LED_USER2, kb == 3 ? 5 : 0);
     }
@@ -2126,11 +2088,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
         led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
-        led_set(LED_PERFORM_Y, mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);
-        if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
-            led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
-            led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
-        } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+        if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else if (mode == MODE_DRUM) {
@@ -2798,25 +2756,6 @@ static void __attribute__((noinline)) render(void)
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
-else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or what is being edited */
-        cat(ctx, uni_ed ? "Edit" : "Univ");
-        if (uni_ed == 1) {
-            if (uni_ed_idx >= UNI_BTN_VPAD) { o = cat(stat, "mute btn "); o = cat_int(o, uni_ed_idx - UNI_BTN_VPAD + 1); }   /* v0.49 */
-            else { o = cat(stat, "pad "); o = cat_int(o, uni_ed_idx / 16 + 1); o = cat(o, "-"); o = cat_int(o, uni_ed_idx % 16 + 1); }
-            if (uni_ed_layer) cat(o, " SHIFT");
-        } else if (uni_ed == 2) {
-            if (uni_ed_idx == UNI_SEL_SLOT) cat(stat, "SELECT");   /* v0.49 */
-            else { o = cat(stat, "knob "); *o++ = (char)('1' + (uni_ed_idx >> 2)); *o++ = (char)('A' + (uni_ed_idx & 3)); *o = 0; }
-        } else if (!status_line[0]) {
-            o = cat(stat, "P"); o = cat_int(o, G.uni_page + 1); o = cat(o, "/8 ");
-            if (fire_held(UNI_LAYER_BTN)) o = cat(o, "SHIFT ");
-            uint32_t ln; const uint8_t *r = uni_base(G.uni_page, &ln);
-            int n = UNI_NAME;
-            while (r && n > 0 && r[n] == ' ') n--;  /* (name bytes 1-8, trailing spaces off) */
-            for (int i = 1; r && i <= n; i++) *o++ = (char)r[i];
-            *o = 0;
-        }
-    }
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
         if (fire_held(IN_ALT)) {
@@ -2971,40 +2910,6 @@ else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or w
                 L[3] = "STACK tracks layer";
             }
             scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
-        }
-    } else if (mode == MODE_UNI && uni_ed) {        /* v0.31: editing a pad / a knob on the Fire */
-        char L[4][20];
-        if (uni_ed == 1) {
-            const uint8_t *e = uni_entry(G.uni_page, uni_pad_key(uni_ed_idx, uni_ed_layer));
-            uni_pad_lines(e ? uni_pad_of(e) : uni_pad_blank(), uni_ed_kpage, uni_ed_layer, L);
-        } else {
-            const uint8_t *e = uni_entry(G.uni_page, uni_knob_key(uni_ed_idx));
-            uni_knob_lines(e ? uni_knob_of(e) : uni_knob_blank(), L);
-        }
-        const char *const lp[4] = {L[0], L[1], L[2], L[3]};
-        scr_lines(lp);
-    } else if (mode == MODE_UNI) {                  /* v0.31: the knob bank's 4 knobs */
-        char lab[4][20];
-        const char *lp[4];
-        int val[4], used[4], any = 0;
-        for (int k = 0; k < 4; k++) {
-            int slot = (G.uni_bank & 3) * 4 + k;
-            uni_knob_t kn;
-            used[k] = uni_knob_get(G.uni_page, slot, &kn);
-            if (!used[k]) kn = uni_knob_blank();
-            uni_knob_row(kn, slot, lab[k]);
-            val[k] = uni_kv[G.uni_page][slot];
-            lp[k] = lab[k];
-            any |= used[k];
-        }
-        uint32_t ln;
-        if (!any && !uni_base(G.uni_page, &ln) && !uni_has_slots(G.uni_page, UNI_ALL)) {
-            static const char *const EMPTY[4] = {"(empty page)", "set up on the ORC", "or ALT + tap a pad", "GRID < > = page"};
-            scr_lines(EMPTY);
-        } else {
-            int mark = -1;
-            if (uni_last_knob >= 0 && uni_last_knob >> 2 == (G.uni_bank & 3)) mark = uni_last_knob & 3;
-            scr_uni_knobs(lp, val, used, mark);
         }
      } else if (step_held) {                         /* step settings (the header names the step and the page) */
         step_t sv; steps_read(CURPAT, held_t, held_s, &sv);
