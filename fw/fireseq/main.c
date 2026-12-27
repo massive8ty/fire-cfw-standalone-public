@@ -1245,13 +1245,22 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_param_request_one(section, p);
 }
 
-/* Read every catalogued parameter after an effect change, not just the visible
-   four. This makes the cache authoritative before the user pages through banks. */
+/* Request the complete 16-slot parameter block in one Roland RQ1.
+   SonicCell stores each parameter as four consecutive 4-bit data bytes. */
 static void sonicell_effect_param_request_all(unsigned section)
 {
-    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
-    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
-        sonicell_effect_param_request_one(section, p);
+    uint8_t address[4], message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    const uint8_t size[4] = {0u, 0u, 0u, 64u};
+    unsigned sum = 0u;
+    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section] ||
+        !sonicell_effect_param_address(section, 0u, address)) return;
+    message[0] = 0xf0u; message[1] = 0x41u; message[2] = 0x10u;
+    message[3] = 0x00u; message[4] = 0x00u; message[5] = 0x25u; message[6] = 0x11u;
+    for (unsigned i = 0; i < 4u; ++i) { message[7u + i] = address[i]; sum += address[i]; }
+    for (unsigned i = 0; i < 4u; ++i) { message[11u + i] = size[i]; sum += size[i]; }
+    message[15] = (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu);
+    message[16] = 0xf7u;
+    midi_sendn(message, (int)sizeof message);
 }
 
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
@@ -1271,7 +1280,52 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
 {
     unsigned section, parameter;
     int32_t value;
-    if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value)) return false;
+    if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
+        message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
+        return false;
+
+    /* Bulk read: 16 parameters x four 4-bit bytes = 64 data bytes.
+       DT1 layout is header(7), address(4), data(64), checksum, F7. */
+    if (length == 77u) {
+        bool matched = false;
+        for (unsigned s = 0; s < SONICELL_SECTION_COUNT; ++s) {
+            uint8_t address[4];
+            if (!sonicell_effect_param_address(s, 0u, address) ||
+                memcmp(message + 7u, address, sizeof address) != 0) continue;
+            if (!sonicell_effect_type_valid[s]) return false;
+            matched = true;
+            unsigned sum = 0u;
+            for (unsigned i = 0; i < 4u; ++i) sum += address[i];
+            for (unsigned i = 0; i < 64u; ++i) {
+                if (message[11u + i] > 0x0fu) return false;
+                sum += message[11u + i];
+            }
+            if (message[75] != (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu)) return false;
+            for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+                unsigned o = 11u + p * 4u;
+                int32_t wire = ((int32_t)message[o] << 12) |
+                               ((int32_t)message[o + 1u] << 8) |
+                               ((int32_t)message[o + 2u] << 4) |
+                               (int32_t)message[o + 3u];
+                wire -= 32768;
+                sonicell_mfx_param_info_t info;
+                int32_t semantic;
+                if (!sonicell_effect_param_info(s,
+                        sonicell_effect_type_get(sonicell_effect_types, s), p, &info) ||
+                    !sonicell_mfx_param_decode_wire(&info, wire, &semantic) ||
+                    semantic < INT16_MIN || semantic > INT16_MAX) continue;
+                sonicell_effect_params[s][p] = (int16_t)semantic;
+                sonicell_effect_param_valid[s][p] = true;
+                sonicell_effect_param_requested[s][p] = false;
+                sonicell_effect_param_sent[s][p] = false;
+            }
+            return true;
+        }
+        return matched;
+    }
+
+    if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value))
+        return false;
     if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
         !sonicell_effect_type_valid[section]) return false;
     sonicell_mfx_param_info_t info;
@@ -4153,7 +4207,7 @@ static void crash_load(crash_info_t *ci)
     ci->sp = RTC->BKP15R; ci->stack_min = RTC->BKP16R;
 }
 
-static uint8_t sx[40];
+static uint8_t sx[96];
 static unsigned sx_len;
 static bool sx_on;
 
