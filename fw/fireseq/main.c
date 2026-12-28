@@ -1337,10 +1337,11 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
-    /* Read only the four controls in the currently selected knob bank.
-       Each KNOB SELECT press explicitly refreshes the next bank with four
-       paced individual RQ1 requests instead of relying on a 16-slot bulk dump. */
-    sonicell_effect_param_request_bank(section);
+    /* A newly selected effect must populate every knob bank, not only the
+       currently visible four parameters. Queue all 16 valid parameters;
+       the paced pump reads them one at a time to avoid flooding USB-MIDI. */
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
     return true;
 }
 
@@ -2223,7 +2224,7 @@ static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it hande
 #define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
 static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
     "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About", "Projects", "Project", "USER slots"};   /* <= 10 characters: room before "BRW=back" */
+    "About", "Projects", "Project", ""};   /* <= 10 characters: room before "BRW=back" */
 static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
 
 static int menu_count(void)                         /* items on the open page */
@@ -2240,9 +2241,7 @@ static const mitem_t *menu_it(int i)                /* the i-th item of the open
     static char user_slot_label[9];
     if (menu_grp == 20 && i >= 0 && i < 8) {
         unsigned slot = (unsigned)user_performance_page * SONICELL_USER_PERFORMANCE_PAGE_SIZE + (unsigned)i;
-        user_slot_label[0] = 'U'; user_slot_label[1] = 'S'; user_slot_label[2] = 'E'; user_slot_label[3] = 'R'; user_slot_label[4] = ' ';
-        user_slot_label[5] = (char)('0' + (slot + 1u) / 10u);
-        user_slot_label[6] = (char)('0' + (slot + 1u) % 10u); user_slot_label[7] = 0;
+        user_slot_label[0] = 0; /* Keep the row label empty; the Performance name is the only visible text. */
         user_slot_item.name = user_slot_label; user_slot_item.grp = 20; user_slot_item.kind = MK_USER_SLOT;
         user_slot_item.n = (uint8_t)slot; user_slot_item.v = 0; user_slot_item.names = 0;
         return &user_slot_item;
