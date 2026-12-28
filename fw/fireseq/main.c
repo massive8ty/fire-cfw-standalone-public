@@ -964,11 +964,12 @@ static const uint8_t sonicell_mfx_param_map[699] = {
 static uint16_t sonicell_mfx_label_offset(uint8_t id)
 {
     if(!id)return 0u;
-    unsigned bit=(unsigned)(id-1u)*12u,byte=bit>>3,shift=bit&7u;
+    unsigned bit=(unsigned)id*12u,byte=bit>>3,shift=bit&7u;
     uint32_t word=(uint32_t)sonicell_mfx_label_offsets_packed[byte]|
                   ((uint16_t)sonicell_mfx_label_offsets_packed[byte+1u]<<8);
     if(shift>4u)word|=(uint32_t)sonicell_mfx_label_offsets_packed[byte+2u]<<16;
-    return (uint16_t)((word>>shift)&0x0fffu);
+    uint16_t offset=(uint16_t)((word>>shift)&0x0fffu);
+    return offset ? (uint16_t)(offset-1u) : 0u;
 }
 static uint16_t sonicell_mfx_param_offset(uint8_t type)
 {
