@@ -134,6 +134,13 @@ int main(void)
         char value[24];
         assert(sonicell_mfx_param_info(1, 2, &info)); /* EQ Mid1 Freq */
         assert(info.minimum == 200 && info.maximum == 8000);
+        {
+            int32_t semantic=99, wire=99;
+            assert(sonicell_mfx_param_decode_wire(&info,0,&semantic) && semantic==0);
+            assert(sonicell_mfx_param_format(&info,0,value,sizeof value));
+            assert(strcmp(value,"BYPASS")==0);
+            assert(sonicell_mfx_param_encode_wire(&info,0,&wire) && wire==0);
+        }
         assert(sonicell_mfx_param_percent(&info, 200) == 0);
         assert(sonicell_mfx_param_percent(&info, 8000) == 100);
         assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
