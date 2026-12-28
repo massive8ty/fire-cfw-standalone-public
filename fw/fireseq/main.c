@@ -2790,7 +2790,7 @@ static void sonicell_mfx_label_compact(const char *source, char out[13])
     char expanded[48]; size_t n=0;
     if (!source) source="";
     while (*source && n+1u<sizeof expanded) expanded[n++]=*source++;
-    expanded[n]='\\0';
+    expanded[n]='\0';
     for (unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a) {
         char *at=strstr(expanded,abbreviations[a].from);
         if (at) {
@@ -2804,7 +2804,7 @@ static void sonicell_mfx_label_compact(const char *source, char out[13])
         }
     }
     size_t i=0; while(i<12u && expanded[i]) { out[i]=expanded[i]; ++i; }
-    out[i]='\\0';
+    out[i]='\0';
 }
 
 static void __attribute__((noinline)) render(void)
