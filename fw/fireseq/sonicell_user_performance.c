@@ -2,6 +2,31 @@
 
 #include <string.h>
 
+bool sonicell_user_performance_slot_position(unsigned slot, unsigned *page, unsigned *row)
+{
+    if (slot >= SONICELL_USER_PERFORMANCE_COUNT || !page || !row) return false;
+    *page = slot / SONICELL_USER_PERFORMANCE_PAGE_SIZE;
+    *row = slot % SONICELL_USER_PERFORMANCE_PAGE_SIZE;
+    return true;
+}
+
+bool sonicell_user_performance_cursor_move(unsigned *page, unsigned *row, int direction)
+{
+    if (!page || !row || *page >= SONICELL_USER_PERFORMANCE_PAGE_COUNT ||
+        *row >= SONICELL_USER_PERFORMANCE_PAGE_SIZE || !direction) return false;
+    unsigned slot = *page * SONICELL_USER_PERFORMANCE_PAGE_SIZE + *row;
+    if (direction > 0) {
+        if (slot + 1u >= SONICELL_USER_PERFORMANCE_COUNT) return false;
+        ++slot;
+    } else {
+        if (slot == 0u) return false;
+        --slot;
+    }
+    *page = slot / SONICELL_USER_PERFORMANCE_PAGE_SIZE;
+    *row = slot % SONICELL_USER_PERFORMANCE_PAGE_SIZE;
+    return true;
+}
+
 bool sonicell_user_performance_select_build(uint8_t *out, size_t capacity,
                                              unsigned midi_channel, unsigned slot)
 {
