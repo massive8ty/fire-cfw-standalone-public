@@ -2,6 +2,18 @@
 
 #include <string.h>
 
+bool sonicell_user_performance_select_build(uint8_t *out, size_t capacity,
+                                             unsigned midi_channel, unsigned slot)
+{
+    if (!out || capacity < SONICELL_USER_PERFORMANCE_SELECT_MAX ||
+        midi_channel < 1u || midi_channel > 16u || slot >= SONICELL_USER_PERFORMANCE_COUNT) return false;
+    uint8_t status = (uint8_t)(0xb0u | (midi_channel - 1u));
+    out[0] = status; out[1] = 0u; out[2] = SONICELL_USER_PERFORMANCE_MSB;
+    out[3] = status; out[4] = 32u; out[5] = 0u;
+    out[6] = (uint8_t)(0xc0u | (midi_channel - 1u)); out[7] = (uint8_t)slot;
+    return true;
+}
+
 bool sonicell_user_performance_address(unsigned slot, uint8_t address[4])
 {
     if (!address || slot >= SONICELL_USER_PERFORMANCE_COUNT) return false;
