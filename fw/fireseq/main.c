@@ -830,7 +830,7 @@ static void sonicell_mfx_output_request_all(unsigned section);
 /* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
    each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
 static const char sonicell_mfx_param_pool[] =
-    "\0\0Low Freq\0Low Gain\0Mid1 Freq\0Mid1 Gain\0Mid1 Q\0Mid2 Freq\0Mid2 Gain\0Mid2 Q\0High Freq\0High Gain\0Level\0Band1 (250Hz)\0Band2 (500Hz)\0Band3 (1000Hz)\0Band4 (1250Hz)\0Band5 (2000Hz)\0Band6 (3150Hz)\0Band7 (4000Hz)\0Band8 (8000Hz)\0Q\0Boost/Cut Low\0Boost/Cut Mid\0Boost/Cut High\0Anti Phase Low SW\0Anti Phase Low Level\0Anti Phase Mid SW\0Anti Phase Mid Level\0Low Boost SW\0Low Boost Level\0Boost Frequency\0Boost Gain\0Boost Width\0Filter Type\0Filter Slope\0Cutoff Freq\0Resonance\0F Gain\0Modulation SW\0Modulation Wave\0Rate\0Depth\0Attack\0Manual\0Peak\0Sensitivity\0Polarity\0Phase\0Drive SW\0Drive\0Vowel 1\0Vowel 2\0Input Sync\0Input Threshold\0Speaker\0Mic Set\0Mic Level\0Direct Level\0Mix\0Mode\0X Feedback\0Low Gain\0High Gain\0Step Rate\0Pan\0Speed\0Frequency\0Balance\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0Wf Slow Speed\0Wf Fast Speed\0Wf Acceleration\0Wf Level\0Tw Slow Speed\0Tw Fast Speed\0Tw Acceleration\0Tw Level\0Separation\0Brake\0Wf Up\0Wf Down\0Tw Up\0Tw Down\0Spread\0Pre Delay\0Feedback\0Pre Deviation\0Depth Deviation\0Pan Deviation\0Chorus Rate\0Chorus Depth\0Tremolo Rate\0Tremolo Separation\0Tremolo Phase\0Output Mode\0Split Frequency\0Low Pre Delay\0Low Rate\0Low Depth\0Low Phase\0Low Feedback\0High Pre Delay\0High Rate\0High Depth\0High Phase\0High Feedback\0Low Step\0High Step\0Amp Type\0Tone\0Amp SW\0Preamp SW\0Preamp Type\0Preamp Volume\0Preamp Master\0Preamp Gain\0Preamp Bass\0Preamp Mid\0Preamp Treble\0Presence\0Brightness\0Speaker SW\0Speaker Type\0Mic Set\0Mic Level\0Direct Level\0Threshold\0Post Gain\0Release\0Ratio\0Hold\0Delay L\0Delay R\0Phase L\0Phase R\0Feedback Mode\0HF Damp\0Delay Time\0Reverb Send\0Delay1 Feedback\0Delay1 HF Damp\0Delay2\0Delay2 Feedback\0Delay2 HF Damp\0Rate Mode\0Delay L Mode\0Delay R Mode\0Delay1 Mode\0Delay1 Time\0Delay1 Note\0Delay2 Mode\0Delay2 Time\0Delay2 Note\0Delay L ms\0Delay L Note\0Delay R ms\0Delay R Note\0Rate Note\0\0Delay C\0Delay3 Time\0Delay4 Time\0Delay1 Level\0Delay2 Level\0Delay3 Level\0Delay4 Level\0Delay1 Pan\0Delay2 Pan\0Delay3 Pan\0Delay4 Pan\0Reverb Time\0Reverb Feedback\0Reverb HF Damp\0Reverb Pan\0Reverb Level\0Delay HF Damp\0Shuffle\0Acceleration\0Pan A\0Pan B\0Level A\0Level B\0W/P Type\0W/P LPF\0W/P Level\0Disc Type\0Disc LPF\0Disc Level\0Hum Type\0Hum LPF\0Hum Level\0Pre Filter\0Lo-Fi Type\0Post Filter\0Post Cutoff\0Radio Detune\0Radio Noise\0Repeat Rate\0Intensity\0Bass\0Treble\0Head S Pan\0Head M Pan\0Head L Pan\0Tape Distortion\0Wow Rate\0Wow Depth\0Echo Level\0Voice Quality\0Coarse\0Fine\0Signal Distortion\0Frequency Range\0Scratch Noise Level\0Dust Noise Level\0Hiss Noise Level\0Total Noise Level\0Wow\0Flutter\0Random\0Total Wow/Flutter\0Type\0Gate Time\0P1 Coarse\0P1 Fine\0P1 Delay\0P1 Feedback\0P1 Pan\0P1 Level\0P2 Coarse\0P2 Fine\0P2 Delay\0P2 Feedback\0P2 Pan\0P2 Level\0";
+    "\0\0Low Freq\0Low Gain\0Mid1 Freq\0Mid1 Gain\0Mid1 Q\0Mid2 Freq\0Mid2 Gain\0Mid2 Q\0High Freq\0High Gain\0Level\0Band1 (250Hz)\0Band2 (500Hz)\0Band3 (1000Hz)\0Band4 (1250Hz)\0Band5 (2000Hz)\0Band6 (3150Hz)\0Band7 (4000Hz)\0Band8 (8000Hz)\0Q\0Boost/Cut Low\0Boost/Cut Mid\0Boost/Cut High\0Anti Phase Low SW\0Anti Phase Low Level\0Anti Phase Mid SW\0Anti Phase Mid Level\0Low Boost SW\0Low Boost Level\0Boost Frequency\0Boost Gain\0Boost Width\0Filter Type\0Filter Slope\0Cutoff Freq\0Resonance\0F Gain\0Modulation SW\0Modulation Wave\0Rate\0Depth\0Attack\0Manual\0Peak\0Sensitivity\0Polarity\0Phase\0Drive SW\0Drive\0Vowel 1\0Vowel 2\0Input Sync\0Input Threshold\0Speaker\0Mic Set\0Mic Level\0Direct Level\0Mix\0Mode\0X Feedback\0Low Gain\0High Gain\0Step Rate\0Pan\0Speed\0Frequency\0Balance\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0Wf Slow Speed\0Wf Fast Speed\0Wf Acceleration\0Wf Level\0Tw Slow Speed\0Tw Fast Speed\0Tw Acceleration\0Tw Level\0Separation\0Brake\0Wf Up\0Wf Down\0Tw Up\0Tw Down\0Spread\0Pre Delay\0Feedback\0Pre Deviation\0Depth Deviation\0Pan Deviation\0Chorus Rate\0Chorus Depth\0Tremolo Rate\0Tremolo Separation\0Tremolo Phase\0Output Mode\0Split Frequency\0Low Pre Delay\0Low Rate\0Low Depth\0Low Phase\0Low Feedback\0High Pre Delay\0High Rate\0High Depth\0High Phase\0High Feedback\0Low Step\0High Step\0Amp Type\0Tone\0Amp SW\0Preamp SW\0Preamp Type\0Preamp Volume\0Preamp Master\0Preamp Gain\0Preamp Bass\0Preamp Mid\0Preamp Treble\0Presence\0Brightness\0Speaker SW\0Speaker Type\0Mic Set\0Mic Level\0Direct Level\0Threshold\0Post Gain\0Release\0Ratio\0Hold\0Delay Left\0Delay Right\0Phase Left\0Phase Right\0Feedback Mode\0HF Damp\0Delay Time\0Reverb Send\0Delay1 Feedback\0Delay1 HF Damp\0Delay2\0Delay2 Feedback\0Delay2 HF Damp\0Rate Mode\0Delay Left Mode\0Delay Right Mode\0Delay1 Mode\0Delay1 Time\0Delay1 Note\0Delay2 Mode\0Delay2 Time\0Delay2 Note\0Delay Left ms\0Delay Left Note\0Delay Right ms\0Delay Right Note\0Rate Note\0\0Delay Center\0Delay3 Time\0Delay4 Time\0Delay1 Level\0Delay2 Level\0Delay3 Level\0Delay4 Level\0Delay1 Pan\0Delay2 Pan\0Delay3 Pan\0Delay4 Pan\0Reverb Time\0Reverb Feedback\0Reverb HF Damp\0Reverb Pan\0Reverb Level\0Delay HF Damp\0Shuffle Rate\0Acceleration\0Pan A\0Pan B\0Level A\0Level B\0W/P Noise Type\0W/P Noise LPF\0W/P Noise Level\0Disc Noise Type\0Disc Noise LPF\0Disc Noise Level\0Hum Noise Type\0Hum Noise LPF\0Hum Noise Level\0Pre Fil Type\0LoFi Type\0Post Fil Type\0Post Fil Cutoff\0Radio Detune\0Radio Noise Level\0Repeat Rate\0Intensity\0Bass\0Treble\0Head S Pan\0Head M Pan\0Head L Pan\0Tape Distortion\0Wow/Flutter Rate\0Wow/Flutter Depth\0Echo Level\0Voice Quality\0Coarse\0Fine\0Signal Distortion\0Frequency Range\0Scratch Noise Level\0Dust Noise Level\0Hiss Noise Level\0Total Noise Level\0Wow\0Flutter\0Random\0Total Wow/Flutter\0Type\0Gate Time\0Pitch 1: Coarse\0Pitch 1: Fine\0Pitch 1: Delay\0Pitch 1: Feedback\0Pitch 1: Pan\0Pitch 1: Level\0Pitch 2: Coarse\0Pitch 2: Fine\0Pitch 2: Delay\0Pitch 2: Feedback\0Pitch 2: Pan\0Pitch 2: Level\0";
 static const uint8_t sonicell_mfx_label_offsets_packed[375] = {
     1, 32, 0, 11, 64, 1, 30, 128, 2, 47, 144, 3, 67, 160, 4, 84,
     224, 5, 100, 32, 7, 128, 240, 8, 158, 208, 10, 188, 176, 12, 218, 192,
@@ -845,17 +845,17 @@ static const uint8_t sonicell_mfx_label_offsets_packed[375] = {
     116, 69, 106, 132, 71, 132, 68, 73, 162, 180, 74, 181, 244, 75, 204, 180,
     77, 229, 4, 79, 251, 148, 80, 18, 197, 81, 37, 165, 82, 49, 181, 83,
     71, 85, 85, 99, 245, 86, 123, 101, 88, 148, 213, 89, 168, 53, 91, 192,
-    133, 92, 210, 245, 93, 233, 53, 95, 251, 21, 96, 6, 230, 96, 22, 230,
-    97, 38, 70, 99, 60, 118, 100, 83, 54, 102, 114, 150, 103, 137, 134, 105,
-    162, 246, 106, 188, 134, 108, 212, 6, 110, 236, 134, 111, 4, 247, 112, 28,
-    119, 114, 52, 231, 115, 63, 119, 116, 83, 247, 117, 108, 151, 119, 134, 55,
-    121, 158, 151, 122, 180, 247, 123, 203, 183, 125, 234, 87, 127, 2, 8, 129,
-    24, 88, 130, 43, 24, 131, 57, 24, 132, 74, 40, 133, 92, 104, 134, 111,
-    168, 135, 131, 184, 136, 149, 8, 138, 171, 120, 139, 195, 8, 141, 220, 136,
-    142, 242, 120, 143, 254, 152, 144, 20, 249, 145, 47, 137, 147, 66, 217, 148,
-    91, 41, 150, 103, 153, 151, 137, 217, 153, 174, 249, 155, 209, 89, 157, 221,
-    73, 158, 246, 185, 159, 5, 250, 160, 23, 10, 162, 44, 58, 163, 60, 106,
-    164, 78, 122, 165, 99, 170, 166,
+    133, 92, 210, 245, 93, 233, 53, 95, 251, 21, 96, 6, 22, 97, 29, 134,
+    98, 52, 38, 100, 74, 86, 101, 97, 22, 103, 128, 118, 104, 151, 102, 106,
+    176, 6, 108, 209, 214, 109, 233, 86, 111, 1, 215, 112, 25, 119, 114, 55,
+    103, 116, 87, 23, 118, 98, 247, 118, 123, 119, 120, 148, 23, 122, 174, 183,
+    123, 198, 23, 125, 220, 119, 126, 243, 55, 128, 18, 216, 129, 42, 136, 131,
+    69, 40, 133, 88, 232, 133, 102, 232, 134, 125, 184, 136, 155, 184, 138, 186,
+    184, 140, 218, 136, 142, 248, 88, 144, 15, 217, 145, 45, 169, 147, 76, 137,
+    149, 98, 121, 150, 110, 153, 151, 132, 249, 152, 159, 9, 155, 194, 217, 156,
+    219, 41, 158, 231, 153, 159, 9, 218, 161, 46, 250, 163, 81, 90, 165, 93,
+    74, 166, 118, 186, 167, 133, 90, 169, 163, 42, 171, 196, 26, 173, 224, 10,
+    175, 254, 218, 176, 31, 203, 178,
 };
 /* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
    This removes the unused zero-filled tail of the former 66 x 16 matrix. */
@@ -1247,14 +1247,31 @@ static void sonicell_effect_param_request_one(unsigned section, unsigned paramet
     sonicell_effect_param_requested[section][parameter] = true;
 }
 
+static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
+{
+    for (unsigned section = 0; section < 3u; ++section) {
+        for (unsigned parameter = 0; parameter < SONICELL_MFX_OUTPUT_COUNT; ++parameter) {
+            if (!sonicell_mfx_output_requested[section][parameter] ||
+                sonicell_mfx_output_sent[section][parameter]) continue;
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_mfx_output_request_build(message, sizeof message, 0x10u, section, parameter);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_mfx_output_sent[section][parameter] = true;
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            } else {
+                sonicell_effect_param_next_send_ms = now_ms + 25u;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 static void sonicell_effect_param_request_pump(uint32_t now_ms)
 {
     if (!tud_midi_mounted() || (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
-    for(unsigned section=0;section<3u;section++)for(unsigned parameter=0;parameter<SONICELL_MFX_OUTPUT_COUNT;parameter++){
-        if(!sonicell_mfx_output_requested[section][parameter]||sonicell_mfx_output_sent[section][parameter])continue;
-        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];size_t n=sonicell_mfx_output_request_build(message,sizeof message,0x10u,section,parameter);
-        if(n){midi_sendn(message,(int)n);sonicell_mfx_output_sent[section][parameter]=true;sonicell_effect_param_next_send_ms=now_ms+8u;}return;
-    }
+    bool output_page_active = mode == MODE_DRUM && sonicell_mfx_output_page;
+    if (output_page_active && sonicell_mfx_output_request_pump(now_ms)) return;
     for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
         for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
             if (!sonicell_effect_param_requested[section][parameter]) continue;
@@ -1274,6 +1291,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
             return;
         }
     }
+    if (!output_page_active) (void)sonicell_mfx_output_request_pump(now_ms);
 }
 
 static void sonicell_mfx_output_request_all(unsigned section)
@@ -2731,7 +2749,7 @@ static void draw_patch_view(void)
             ok = patch_favourite_at(ix - 1, &c, &ci, &v);
             if (ok) {
                 const char *name = patch_name_find(v.msb, v.lsb, v.pc);
-                if (name) { o = cat(lines_buf[row], "#"); o = cat_int(o, ci); o = cat(o, " "); o = cat(o, name); cat(o, "*"); }
+                if (name) { o = cat(lines_buf[row], "#"); o = cat_int(o, ix); o = cat(o, " "); o = cat(o, name); cat(o, "*"); }
                 else { o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*"); }
             }
         } else {
