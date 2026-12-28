@@ -187,7 +187,8 @@ enum {
     DISC_PREAMP_TYPE, DISC_PREAMP_GAIN, DISC_RATIO, DISC_GATE_MODE,
     DISC_PHASE, DISC_FEEDBACK_MODE, DISC_NUM_NOTE, DISC_NOTE_VALUE,
     DISC_TAPE_MODE, DISC_WP_TYPE, DISC_DISC_NOISE, DISC_HUM_FREQ, DISC_DISC_TYPE,
-    DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE, DISC_AUTO_WAH_FILTER
+    DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE, DISC_AUTO_WAH_FILTER,
+    DISC_MLT_STAGE_PHASER_MODE
 };
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
 static const int8_t d_eq_low_freq[]={1,2};
@@ -208,6 +209,7 @@ static const int8_t d_low_boost_width[]={0,1,2};
 
 static const int8_t d_simple_filter[]={0,1,2};
 static const int8_t d_auto_wah_filter[]={0,1};
+static const int8_t d_mlt_stage_phaser_mode[]={0,1,2,3,4,5};
 
 static const int8_t d_polarity[]={0,1};
 
@@ -385,22 +387,16 @@ static const char mfx_label_pool[] =
     "REVERSE\0"
     "SWEEP1\0"
     "SWEEP2\0"
+    "4-STAGE\0"
+    "8-STAGE\0"
+    "12-STAGE\0"
+    "16-STAGE\0"
+    "20-STAGE\0"
+    "24-STAGE\0"
 ;
-static const uint8_t mfx_discrete_label_starts[37] = {0,2,7,10,14,17,19,24,27,30,32,35,39,44,60,63,65,67,69,71,75,88,91,95,97,99,101,103,125,132,134,138,140,143,149,153,155};
-static const uint8_t mfx_discrete_label_offsets_packed[194] = {
-0, 28, 224, 128, 4, 22, 104, 224, 129, 8, 40, 184, 64, 3, 14, 60,
-0, 97, 68, 19, 84, 108, 241, 133, 24, 102, 168, 225, 198, 28, 120, 244,
-17, 200, 22, 52, 240, 128, 200, 34, 144, 96, 2, 74, 42, 171, 180, 242,
-74, 44, 179, 212, 114, 75, 46, 187, 12, 179, 140, 52, 217, 132, 147, 78,
-60, 249, 4, 100, 208, 66, 16, 85, 180, 209, 72, 169, 172, 210, 202, 74,
-48, 213, 212, 83, 81, 76, 73, 165, 85, 88, 103, 109, 52, 146, 52, 112,
-237, 117, 216, 99, 151, 129, 166, 90, 109, 192, 21, 7, 221, 118, 224, 145,
-183, 30, 124, 246, 233, 231, 31, 129, 9, 98, 184, 16, 134, 31, 58, 56,
-97, 137, 43, 194, 104, 227, 142, 65, 30, 201, 164, 148, 87, 110, 9, 102,
-153, 105, 186, 57, 231, 157, 124, 6, 90, 168, 162, 143, 78, 90, 233, 165,
-153, 118, 26, 106, 169, 171, 198, 106, 107, 174, 188, 254, 58, 108, 178, 182,
-230, 202, 235, 179, 213, 110, 43, 110, 186, 239, 98, 88, 111, 191, 4, 211,
-128, 3, 
+static const uint8_t mfx_discrete_label_starts[38] = {0,2,7,10,14,17,19,24,27,30,32,35,39,44,60,63,65,67,69,71,75,88,91,95,97,99,101,103,125,132,134,138,140,143,149,153,155,161};
+static const uint8_t mfx_discrete_label_offsets_packed[202] = {
+    0, 28, 224, 128, 4, 22, 104, 224, 129, 8, 40, 184, 64, 3, 14, 60, 0, 97, 68, 19, 84, 108, 241, 133, 24, 102, 168, 225, 198, 28, 120, 244, 17, 200, 22, 52, 240, 128, 200, 34, 144, 96, 2, 74, 42, 171, 180, 242, 74, 44, 179, 212, 114, 75, 46, 187, 12, 179, 140, 52, 217, 132, 147, 78, 60, 249, 4, 100, 208, 66, 16, 85, 180, 209, 72, 169, 172, 210, 202, 74, 48, 213, 212, 83, 81, 76, 73, 165, 85, 88, 103, 109, 52, 146, 52, 112, 237, 117, 216, 99, 151, 129, 166, 90, 109, 192, 21, 7, 221, 118, 224, 145, 183, 30, 124, 246, 233, 231, 31, 129, 9, 98, 184, 16, 134, 31, 58, 56, 97, 137, 43, 194, 104, 227, 142, 65, 30, 201, 164, 148, 87, 110, 9, 102, 153, 105, 186, 57, 231, 157, 124, 6, 90, 168, 162, 143, 78, 90, 233, 165, 153, 118, 26, 106, 169, 171, 198, 106, 107, 174, 188, 254, 58, 108, 178, 182, 230, 202, 235, 179, 213, 110, 43, 110, 186, 239, 98, 88, 111, 191, 4, 211, 128, 195, 194, 19, 111, 76, 114, 203, 54, 3
 };
 static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
 {
@@ -451,7 +447,8 @@ static const mfx_discrete_entry_t mfx_discrete_entries[] = {
     MFX_ENTRY(d_disc_type),
     MFX_ENTRY(d_reverb_type),
     MFX_ENTRY(d_gated_reverb_type),
-    MFX_ENTRY(d_auto_wah_filter)
+    MFX_ENTRY(d_auto_wah_filter),
+    MFX_ENTRY(d_mlt_stage_phaser_mode)
 };
 #undef MFX_ENTRY
 static bool mfx_discrete_list(uint8_t id,const int8_t **values,uint8_t *count)
@@ -498,7 +495,7 @@ MFX_ENUM(DISC_PHASER_MODE),
 MFX_ENUM(DISC_INVERSE_SYNCHRO),
 MFX_INFO(-98,98,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PERCENT),
 MFX_INFO(10,2000,1,100,2,SONICELL_MFX_FMT_DECIMAL,SONICELL_MFX_UNIT_HZ),
-MFX_INFO(1,4,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
+MFX_ENUM(DISC_MLT_STAGE_PHASER_MODE),
 MFX_ENUM(DISC_INFINITE_MODE),
 MFX_INFO(-100,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
 MFX_INFO(0,100,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_BALANCE),

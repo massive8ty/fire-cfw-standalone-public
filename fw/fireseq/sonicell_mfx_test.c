@@ -155,6 +155,17 @@ int main(void)
         assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
         assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
 
+        /* MLT STAGE PHASER has six discrete modes, not a 1..4 numeric range. */
+        assert(sonicell_mfx_param_info(13,0,&info));
+        assert(info.discrete_id != 0u);
+        for(int32_t mode=0;mode<=5;mode++)assert(sonicell_mfx_param_value_valid(&info,mode));
+        assert(!sonicell_mfx_param_value_valid(&info,6));
+        assert(sonicell_mfx_param_format(&info,0,value,sizeof value) && strcmp(value,"4-STAGE")==0);
+        assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"16-STAGE")==0);
+        assert(sonicell_mfx_param_format(&info,5,value,sizeof value) && strcmp(value,"24-STAGE")==0);
+        assert(sonicell_mfx_param_adjust(&info,2,1)==3);
+        assert(sonicell_mfx_param_adjust(&info,5,1)==5);
+
         assert(sonicell_mfx_param_info(5, 7, &info)); /* Super Filter Rate */
         assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
         assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
