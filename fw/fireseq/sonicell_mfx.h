@@ -10,6 +10,7 @@
 #define SONICELL_MFX_TYPE_MAX 65u
 #define SONICELL_CHORUS_TYPE_MAX 3u
 #define SONICELL_EFFECT_PARAM_COUNT 16u
+#define SONICELL_MFX_OUTPUT_COUNT 3u
 #define SONICELL_EFFECT_PARAM_BANKS 4u
 #define SONICELL_EFFECT_PARAM_MIN (-20000)
 #define SONICELL_EFFECT_PARAM_MAX 20000
@@ -39,6 +40,10 @@ bool sonicell_effect_param_address(unsigned section, unsigned parameter, uint8_t
 size_t sonicell_effect_param_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter, int32_t value);
 size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter);
 bool sonicell_effect_param_response_parse(const uint8_t *message, size_t length, unsigned *section, unsigned *parameter, int32_t *value);
+bool sonicell_mfx_output_address(unsigned section, unsigned parameter, uint8_t address[4]);
+size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter, uint8_t value);
+size_t sonicell_mfx_output_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter);
+bool sonicell_mfx_output_response_parse(const uint8_t *message, size_t length, unsigned *section, unsigned *parameter, uint8_t *value);
 
 
 typedef enum {
