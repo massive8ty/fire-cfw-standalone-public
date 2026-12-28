@@ -28,7 +28,7 @@ int main(void)
     uint8_t response[SONICELL_USER_PERFORMANCE_RESPONSE_MAX] = {
         0xf0u,0x41u,0x10u,0u,0u,0x25u,0x12u,
         0x20u,31u,0u,0u,
-        'M','I','N','I','M','A','L',' ',' ',' ',' ',
+        'M','I','N','I','M','A','L',' ',' ',' ',' ',' ',
         0u,0xf7u
     };
     checksum(response);
