@@ -397,77 +397,80 @@ static const char mfx_label_pool[] =
     "SWEEP1\0"
     "SWEEP2\0"
 ;
-static const uint16_t l_eq_low_freq[] = {0,7};
-static const uint16_t l_q[] = {14,18,22,26,30};
-static const uint16_t l_eq_high_freq[] = {34,40,46};
-static const uint16_t l_filter_type[] = {52,56,60,64};
-static const uint16_t l_filter_slope[] = {70,77,84};
-static const uint16_t l_on_off[] = {91,95};
-static const uint16_t l_wave[] = {98,102,106,110,115};
-static const uint16_t l_low_boost_width[] = {120,125,129};
-static const uint16_t l_simple_filter[] = {91,52,60};
-static const uint16_t l_auto_wah_filter[] = {52,56};
-static const uint16_t l_polarity[] = {136,139};
-static const uint16_t l_phaser_mode[] = {144,152,160};
-static const uint16_t l_infinite_mode[] = {169,171,173,175};
-static const uint16_t l_vowel[] = {177,179,181,183,185};
-static const uint16_t l_speaker[] = {187,195,203,210,217,225,233,241,249,257,262,267,272,277,283,291};
-static const uint16_t l_mic[] = {169,171,173};
-static const uint16_t l_slow_fast[] = {299,304};
-static const uint16_t l_inverse_synchro[] = {309,317};
-static const uint16_t l_legato_slash[] = {325,332};
-static const uint16_t l_output_mode[] = {338,346};
-static const uint16_t l_amp_type[] = {353,359,283,291};
-static const uint16_t l_preamp_type[] = {210,368,379,391,399,407,416,426,437,448,453,464,475};
-static const uint16_t l_preamp_gain[] = {480,484,491};
-static const uint16_t l_ratio[] = {496,502,506,510};
-static const uint16_t l_gate_mode[] = {516,521};
-static const uint16_t l_phase[] = {536,267};
-static const uint16_t l_feedback_mode[] = {536,543};
-static const uint16_t l_num_note[] = {526,531};
-static const uint16_t l_tape_mode[] = {659,661,663,665,669,673,677};
-static const uint16_t l_wp_type[] = {683,689};
-static const uint16_t l_disc_noise[] = {694,697,700,703};
-static const uint16_t l_hum_freq[] = {707,713};
-static const uint16_t l_disc_type[] = {694,697,700};
-static const uint16_t l_reverb_type[] = {719,725,731,738,745,751};
-static const uint16_t l_gated_reverb_type[] = {536,757,765,772};
-static const uint16_t l_note_value[] = {549,555,560,566,571,577,583,588,594,599,603,608,613,617,622,627,631,636,641,645,650,655};
-
-typedef struct {
-    const int8_t *values;
-    const uint16_t *labels;
-    uint8_t count;
-} mfx_discrete_entry_t;
-#define MFX_ENTRY(v,l) {v,l,(uint8_t)(sizeof(v)/sizeof((v)[0]))}
+static const uint8_t mfx_discrete_label_starts[37] = {0,2,7,10,14,17,19,24,27,30,32,35,39,44,60,63,65,67,69,71,75,88,91,95,97,99,101,103,125,132,134,138,140,143,149,153,155};
+static const uint8_t mfx_discrete_label_offsets_packed[194] = {
+0, 28, 224, 128, 4, 22, 104, 224, 129, 8, 40, 184, 64, 3, 14, 60,
+0, 97, 68, 19, 84, 108, 241, 133, 24, 102, 168, 225, 198, 28, 120, 244,
+17, 200, 22, 52, 240, 128, 200, 34, 144, 96, 2, 74, 42, 171, 180, 242,
+74, 44, 179, 212, 114, 75, 46, 187, 12, 179, 140, 52, 217, 132, 147, 78,
+60, 249, 4, 100, 208, 66, 16, 85, 180, 209, 72, 169, 172, 210, 202, 74,
+48, 213, 212, 83, 81, 76, 73, 165, 85, 88, 103, 109, 52, 146, 52, 112,
+237, 117, 216, 99, 151, 129, 166, 90, 109, 192, 21, 7, 221, 118, 224, 145,
+183, 30, 124, 246, 233, 231, 31, 129, 9, 98, 184, 16, 134, 31, 58, 56,
+97, 137, 43, 194, 104, 227, 142, 65, 30, 201, 164, 148, 87, 110, 9, 102,
+153, 105, 186, 57, 231, 157, 124, 6, 90, 168, 162, 143, 78, 90, 233, 165,
+153, 118, 26, 106, 169, 171, 198, 106, 107, 174, 188, 254, 58, 108, 178, 182,
+230, 202, 235, 179, 213, 110, 43, 110, 186, 239, 98, 88, 111, 191, 4, 211,
+128, 3, 
+};
+static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
+{
+    if(!id||id>=sizeof mfx_discrete_label_starts/sizeof mfx_discrete_label_starts[0] ||
+       index>=mfx_discrete_label_starts[id+1u]-mfx_discrete_label_starts[id])return 0u;
+    unsigned n=(unsigned)mfx_discrete_label_starts[id]+index,bit=n*10u,byte=bit>>3,shift=bit&7u;
+    uint32_t word=mfx_discrete_label_offsets_packed[byte];
+    if(byte+1u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+1u]<<8;
+    if(byte+2u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+2u]<<16;
+    return (uint16_t)((word>>shift)&0x03ffu);
+}
+typedef struct { const int8_t *values; uint8_t count; } mfx_discrete_entry_t;
+#define MFX_ENTRY(v) {v,(uint8_t)(sizeof(v)/sizeof((v)[0]))}
 static const mfx_discrete_entry_t mfx_discrete_entries[] = {
-    {0,0,0},
-    MFX_ENTRY(d_eq_low_freq,l_eq_low_freq), MFX_ENTRY(d_q,l_q),
-    MFX_ENTRY(d_eq_high_freq,l_eq_high_freq), MFX_ENTRY(d_filter_type,l_filter_type),
-    MFX_ENTRY(d_filter_slope,l_filter_slope), MFX_ENTRY(d_on_off,l_on_off),
-    MFX_ENTRY(d_wave,l_wave), MFX_ENTRY(d_low_boost_width,l_low_boost_width),
-    MFX_ENTRY(d_simple_filter,l_simple_filter), MFX_ENTRY(d_polarity,l_polarity),
-    MFX_ENTRY(d_phaser_mode,l_phaser_mode), MFX_ENTRY(d_infinite_mode,l_infinite_mode),
-    MFX_ENTRY(d_vowel,l_vowel), MFX_ENTRY(d_speaker,l_speaker), MFX_ENTRY(d_mic,l_mic),
-    MFX_ENTRY(d_slow_fast,l_slow_fast), MFX_ENTRY(d_inverse_synchro,l_inverse_synchro),
-    MFX_ENTRY(d_legato_slash,l_legato_slash), MFX_ENTRY(d_output_mode,l_output_mode),
-    MFX_ENTRY(d_amp_type,l_amp_type), MFX_ENTRY(d_preamp_type,l_preamp_type),
-    MFX_ENTRY(d_preamp_gain,l_preamp_gain), MFX_ENTRY(d_ratio,l_ratio),
-    MFX_ENTRY(d_gate_mode,l_gate_mode), MFX_ENTRY(d_phase,l_phase),
-    MFX_ENTRY(d_feedback_mode,l_feedback_mode), MFX_ENTRY(d_num_note,l_num_note),
-    MFX_ENTRY(d_note_value,l_note_value), MFX_ENTRY(d_tape_mode,l_tape_mode),
-    MFX_ENTRY(d_wp_type,l_wp_type), MFX_ENTRY(d_disc_noise,l_disc_noise),
-    MFX_ENTRY(d_hum_freq,l_hum_freq), MFX_ENTRY(d_disc_type,l_disc_type),
-    MFX_ENTRY(d_reverb_type,l_reverb_type), MFX_ENTRY(d_gated_reverb_type,l_gated_reverb_type),
-    MFX_ENTRY(d_auto_wah_filter,l_auto_wah_filter)
+    {0,0},
+    MFX_ENTRY(d_eq_low_freq),
+    MFX_ENTRY(d_q),
+    MFX_ENTRY(d_eq_high_freq),
+    MFX_ENTRY(d_filter_type),
+    MFX_ENTRY(d_filter_slope),
+    MFX_ENTRY(d_on_off),
+    MFX_ENTRY(d_wave),
+    MFX_ENTRY(d_low_boost_width),
+    MFX_ENTRY(d_simple_filter),
+    MFX_ENTRY(d_polarity),
+    MFX_ENTRY(d_phaser_mode),
+    MFX_ENTRY(d_infinite_mode),
+    MFX_ENTRY(d_vowel),
+    MFX_ENTRY(d_speaker),
+    MFX_ENTRY(d_mic),
+    MFX_ENTRY(d_slow_fast),
+    MFX_ENTRY(d_inverse_synchro),
+    MFX_ENTRY(d_legato_slash),
+    MFX_ENTRY(d_output_mode),
+    MFX_ENTRY(d_amp_type),
+    MFX_ENTRY(d_preamp_type),
+    MFX_ENTRY(d_preamp_gain),
+    MFX_ENTRY(d_ratio),
+    MFX_ENTRY(d_gate_mode),
+    MFX_ENTRY(d_phase),
+    MFX_ENTRY(d_feedback_mode),
+    MFX_ENTRY(d_num_note),
+    MFX_ENTRY(d_note_value),
+    MFX_ENTRY(d_tape_mode),
+    MFX_ENTRY(d_wp_type),
+    MFX_ENTRY(d_disc_noise),
+    MFX_ENTRY(d_hum_freq),
+    MFX_ENTRY(d_disc_type),
+    MFX_ENTRY(d_reverb_type),
+    MFX_ENTRY(d_gated_reverb_type),
+    MFX_ENTRY(d_auto_wah_filter)
 };
 #undef MFX_ENTRY
-static bool mfx_discrete_list(uint8_t id,const int8_t **values,const uint16_t **labels,uint8_t *count)
+static bool mfx_discrete_list(uint8_t id,const int8_t **values,uint8_t *count)
 {
-    if(!values||!labels||!count||!id||id>=sizeof mfx_discrete_entries/sizeof mfx_discrete_entries[0])return false;
+    if(!values||!count||!id||id>=sizeof mfx_discrete_entries/sizeof mfx_discrete_entries[0])return false;
     const mfx_discrete_entry_t *entry=&mfx_discrete_entries[id];
-    if(!entry->values||!entry->labels||!entry->count)return false;
-    *values=entry->values;*labels=entry->labels;*count=entry->count;
+    if(!entry->values||!entry->count)return false;
+    *values=entry->values;*count=entry->count;
     return true;
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
@@ -692,7 +695,7 @@ bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_
 
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int8_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;uint8_t count;
     if(!info)return false;
     /* SonicCell frequency controls may use zero as BYPASS even when their
        documented audible range starts above zero. Otherwise validate against
@@ -706,7 +709,7 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
         return raw >= info->minimum && raw <= info->maximum;
     }
     if(info->discrete_id){
-        if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count))return false;
+        if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
         for(unsigned i=0;i<count;i++)if(raw==values[i])return true;
         return false;
     }
@@ -736,8 +739,8 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
     if(!info||!out||!capacity)return false;
     out[0]='\0';
     if(info->discrete_id){
-        if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count)){mfx_append(out,capacity,used,"?");return true;}
-        for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,&mfx_label_pool[labels[i]]);return true;}
+        if(!mfx_discrete_list(info->discrete_id,&values,&count)){mfx_append(out,capacity,used,"?");return true;}
+        for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,&mfx_label_pool[mfx_discrete_label_offset(info->discrete_id,i)]);return true;}
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
@@ -792,7 +795,7 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
         if (next > 8000) next = 8000;
         return (int32_t)next;
     }
-    if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
+    if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&count)){
         unsigned index=0;for(unsigned i=0;i<count;i++)if(raw==values[i]){index=i;break;}
         int next=(int)index+delta;if(next<0)next=0;if(next>=(int)count)next=(int)count-1;return values[next];
     }
