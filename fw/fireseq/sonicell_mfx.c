@@ -43,13 +43,9 @@ size_t sonicell_effect_type_request_build(uint8_t *out, size_t capacity, uint8_t
         {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
         {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
     };
-    uint8_t size[4]={0,0,0,1}; unsigned sum=0;
-    if(!out || capacity<SONICELL_EFFECT_PARAM_REQUEST_MAX || device_id>0x7f || section>=SONICELL_SECTION_COUNT)return 0u;
-    out[0]=0xf0;out[1]=0x41;out[2]=device_id;out[3]=0;out[4]=0;out[5]=0x25;out[6]=0x11;
-    for(unsigned i=0;i<4u;i++){out[7+i]=addresses[section][i];sum+=addresses[section][i];}
-    for(unsigned i=0;i<4u;i++){out[11+i]=size[i];sum+=size[i];}
-    out[15]=(uint8_t)((128u-(sum&0x7f))&0x7f);out[16]=0xf7;
-    return SONICELL_EFFECT_PARAM_REQUEST_MAX;
+    static const uint8_t size[4]={0,0,0,1};
+    if(section>=SONICELL_SECTION_COUNT)return 0u;
+    return sonicell_rq1_build(out,capacity,device_id,addresses[section],size);
 }
 
 bool sonicell_effect_type_response_parse(const uint8_t *message,size_t length,unsigned *section,uint8_t *type)
@@ -109,15 +105,10 @@ size_t sonicell_effect_param_build(uint8_t *out, size_t capacity, uint8_t device
 
 size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter)
 {
-    uint8_t address[4], size[4]={0,0,0,4};
-    unsigned sum=0;
-    if(!out || capacity<SONICELL_EFFECT_PARAM_REQUEST_MAX || device_id>0x7f ||
-       !sonicell_effect_param_address(section,parameter,address)) return 0u;
-    out[0]=0xf0; out[1]=0x41; out[2]=device_id; out[3]=0; out[4]=0; out[5]=0x25; out[6]=0x11;
-    for(unsigned i=0;i<4u;i++){out[7+i]=address[i];sum+=address[i];}
-    for(unsigned i=0;i<4u;i++){out[11+i]=size[i];sum+=size[i];}
-    out[15]=(uint8_t)((128u-(sum&0x7f))&0x7f); out[16]=0xf7;
-    return SONICELL_EFFECT_PARAM_REQUEST_MAX;
+    uint8_t address[4];
+    static const uint8_t size[4]={0,0,0,4};
+    if(!sonicell_effect_param_address(section,parameter,address))return 0u;
+    return sonicell_rq1_build(out,capacity,device_id,address,size);
 }
 
 bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,unsigned *section,unsigned *parameter,int32_t *value)
@@ -149,12 +140,10 @@ size_t sonicell_mfx_output_build(uint8_t *out,size_t capacity,uint8_t device_id,
 }
 size_t sonicell_mfx_output_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section,unsigned parameter)
 {
- uint8_t address[4],size[4]={0,0,0,1};unsigned sum=0;
- if(!out||capacity<SONICELL_EFFECT_PARAM_REQUEST_MAX||device_id>0x7fu||!sonicell_mfx_output_address(section,parameter,address))return 0u;
- out[0]=0xf0;out[1]=0x41;out[2]=device_id;out[3]=0;out[4]=0;out[5]=0x25;out[6]=0x11;
- for(unsigned i=0;i<4u;i++){out[7+i]=address[i];sum+=address[i];}
- for(unsigned i=0;i<4u;i++){out[11+i]=size[i];sum+=size[i];}
- out[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);out[16]=0xf7;return SONICELL_EFFECT_PARAM_REQUEST_MAX;
+    uint8_t address[4];
+    static const uint8_t size[4]={0,0,0,1};
+    if(!sonicell_mfx_output_address(section,parameter,address))return 0u;
+    return sonicell_rq1_build(out,capacity,device_id,address,size);
 }
 bool sonicell_mfx_output_response_parse(const uint8_t *message,size_t length,unsigned *section,unsigned *parameter,uint8_t *value)
 {
