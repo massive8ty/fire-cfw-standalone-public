@@ -70,25 +70,16 @@ bool sonicell_performance_write_destination(unsigned slot, unsigned index,
     return true;
 }
 
-static size_t request_build(uint8_t *out, size_t capacity, uint8_t device_id,
+static static size_t request_build(uint8_t *out, size_t capacity, uint8_t device_id,
                             const uint8_t address[4], uint16_t size)
 {
-    unsigned sum = 0u;
-    if (!out || !address || capacity < 17u || device_id > 0x7fu || !size) return 0u;
-    out[0] = 0xf0u; out[1] = 0x41u; out[2] = device_id;
-    out[3] = 0u; out[4] = 0u; out[5] = 0x25u; out[6] = 0x11u;
-    for (unsigned i = 0; i < 4u; ++i) {
-        if (address[i] > 0x7fu) return 0u;
-        out[7u + i] = address[i]; sum += address[i];
-    }
-    out[11] = (uint8_t)((size >> 21) & 0x7fu);
-    out[12] = (uint8_t)((size >> 14) & 0x7fu);
-    out[13] = (uint8_t)((size >> 7) & 0x7fu);
-    out[14] = (uint8_t)(size & 0x7fu);
-    sum += out[11] + out[12] + out[13] + out[14];
-    out[15] = (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu);
-    out[16] = 0xf7u;
-    return 17u;
+    uint8_t size_bytes[4] = {
+        (uint8_t)((size >> 21) & 0x7fu),
+        (uint8_t)((size >> 14) & 0x7fu),
+        (uint8_t)((size >> 7) & 0x7fu),
+        (uint8_t)(size & 0x7fu)
+    };
+    return sonicell_rq1_build(out, capacity, device_id, address, size_bytes);
 }
 
 size_t sonicell_performance_write_request_build(uint8_t *out, size_t capacity,
