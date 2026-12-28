@@ -86,7 +86,7 @@ bool sonicell_effect_param_address(unsigned section, unsigned parameter, uint8_t
     static const uint8_t bases[SONICELL_SECTION_COUNT][3] = {
         {0x10,0x00,0x02}, {0x10,0x00,0x08}, {0x10,0x00,0x0a}, {0x10,0x00,0x04}
     };
-    if (!address || section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT) return false;
+    if (!address || section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_ADDRESS_COUNT) return false;
     unsigned offset = (section == SONICELL_SECTION_CHORUS ? 0x04u : 0x11u) + parameter * 4u;
     address[0]=bases[section][0]; address[1]=bases[section][1]; address[2]=bases[section][2]; address[3]=(uint8_t)offset;
     return true;
@@ -115,7 +115,7 @@ bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,u
 {
     if(!message || !section || !parameter || !value || length!=17u ||
        message[0]!=0xf0 || message[1]!=0x41 || message[5]!=0x25 || message[6]!=0x12 || message[16]!=0xf7) return false;
-    for(unsigned s=0;s<SONICELL_SECTION_COUNT;s++) for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
+    for(unsigned s=0;s<SONICELL_SECTION_COUNT;s++) for(unsigned p=0;p<SONICELL_EFFECT_PARAM_ADDRESS_COUNT;p++) {
         uint8_t address[4]; unsigned sum=0;
         if(!sonicell_effect_param_address(s,p,address) || memcmp(message+7,address,4u)!=0) continue;
         for(unsigned i=0;i<4u;i++){if(message[11+i]>0x0f)return false;sum+=address[i]+message[11+i];}

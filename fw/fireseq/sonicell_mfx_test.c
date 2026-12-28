@@ -105,6 +105,14 @@ int main(void)
                 assert(ps==section && pi==15u && value==v);
             }
         }
+        /* Roland MIDI implementation defines MFX Parameter 1 through 26. */
+        for (unsigned p=0;p<SONICELL_EFFECT_PARAM_ADDRESS_COUNT;p++) {
+            assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,p,addr));
+            assert(addr[0]==0x10 && addr[1]==0x00 && addr[2]==0x02);
+            assert(addr[3]==(uint8_t)(0x11u+p*4u));
+        }
+        assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,25,addr));
+        assert(!sonicell_effect_param_address(SONICELL_SECTION_MFX1,26,addr));
         assert(!sonicell_effect_param_address(4,0,(uint8_t[4]){0}));
         assert(sonicell_effect_param_build(msg,sizeof msg,0x10,0,0,20001)==0u);
         assert(sonicell_effect_param_build(msg,sizeof msg,0x10,16,0,0)==0u);
