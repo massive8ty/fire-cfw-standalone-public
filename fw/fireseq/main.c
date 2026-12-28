@@ -2091,8 +2091,8 @@ static const mitem_t MENU[] = {
     {"Crashes",  17, MK_ABOUT, ABOUT_TOTAL, 0, {0}},   {"Uptime",   17, MK_ABOUT, ABOUT_UPTIME, 0, {0}},
     {"Misreads", 17, MK_ABOUT, ABOUT_MISREADS, 0, {0}},
     /* page 18: project tools */
-    {"Current Project Name", 18, MK_SUB, 19, 0, {0}},
-    {"Load Projects", 18, MK_SUB, 20, 0, {0}},
+    {"Name Setup", 18, MK_SUB, 19, 0, {0}},
+    {"Load Slots", 18, MK_SUB, 20, 0, {0}},
     /* page 19: editable name; physical knobs 1-3 set YY/MM/DD, knob 4 cycles the word */
     {"Name", 19, MK_PROJECT_NAME, 0, 0, {0}},
     /* page 20: populated with live User Performance names in the next pipeline job */
@@ -2156,7 +2156,7 @@ static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it hande
 #define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
 static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
     "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About", "Projects", "Project Name", "Load Projects"};   /* <= 10 characters: room before "BRW=back" */
+    "About", "Projects", "Project", "Load Slots"};   /* <= 10 characters: room before "BRW=back" */
 static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
 
 static int menu_count(void)                         /* items on the open page */
