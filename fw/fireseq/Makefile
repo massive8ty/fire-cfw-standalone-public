@@ -21,7 +21,7 @@ CFLAGS  := $(CPU) -Os -fno-tree-sra -flto -g -Wall -Wextra -Werror=implicit-func
 LDFLAGS := $(CPU) -Os -fno-tree-sra -flto -flto-partition=one -T fire_app.ld -Wl,--gc-sections -Wl,-Map=fireseq.map \
            --specs=nano.specs --specs=nosys.specs
 
-SRC := main.c projects_name.c roland_sysex.c sonicell_mfx.c sonicell_parts.c sonicell_patch_name.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c compact.c mute.c \
+SRC := main.c projects_name.c projects_name_sysex.c roland_sysex.c sonicell_mfx.c sonicell_parts.c sonicell_patch_name.c usb_descriptors.c token.c fire_hw.c oled.c draw.c store2.c store_hw.c steps.c play.c screens.c crash.c ctl.c compact.c mute.c \
        $(ST)/Source/Templates/system_stm32f4xx.c \
        $(TUSB)/tusb.c $(TUSB)/common/tusb_fifo.c \
        $(TUSB)/device/usbd.c \
