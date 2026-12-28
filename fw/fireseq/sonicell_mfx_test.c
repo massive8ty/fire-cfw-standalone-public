@@ -219,12 +219,12 @@ int main(void)
         {
             sonicell_mfx_param_info_t pan={-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN,0};
             int32_t semantic=0,wire=0;
-            assert(sonicell_mfx_param_decode_wire(&pan,-64,&semantic) && semantic==-64);
-            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==0);
-            assert(sonicell_mfx_param_decode_wire(&pan,63,&semantic) && semantic==63);
-            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==-64);
-            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==0);
-            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==63);
+            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==-64);
+            assert(sonicell_mfx_param_decode_wire(&pan,64,&semantic) && semantic==0);
+            assert(sonicell_mfx_param_decode_wire(&pan,127,&semantic) && semantic==63);
+            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==0);
+            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==64);
+            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==127);
         }
         /* Negative enum values (e.g. Super Filter slope) remain native values. */
         {
