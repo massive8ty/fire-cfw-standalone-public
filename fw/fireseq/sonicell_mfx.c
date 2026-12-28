@@ -642,20 +642,29 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
     return true;
 }
 
-/* The DT1 codec already translates Roland's 4-nibble 0x8000-biased
-   representation to/from a signed value. MFX metadata min/max are semantic
-   limits, not a second wire offset: applying minimum here corrupts negative
-   values (notably bipolar controls) and causes the SonicCell to clamp them. */
+/* DT1 first removes Roland's 0x8000 transport bias. Continuous MFX
+   parameters whose documented minimum is negative then use a second,
+   parameter-range offset on the wire: wire zero represents the documented
+   minimum (e.g. SPECTRUM -15 dB), not semantic zero. Discrete enum values
+   are already native indexes/values and must never receive this offset. */
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
-    if(!info||!value||!sonicell_mfx_param_value_valid(info,wire_value))return false;
-    *value=wire_value;
+    int32_t semantic;
+    if(!info||!value)return false;
+    semantic=wire_value;
+    if(!info->discrete_id && info->minimum<0) semantic+=info->minimum;
+    if(!sonicell_mfx_param_value_valid(info,semantic))return false;
+    *value=semantic;
     return true;
 }
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
+    int32_t encoded;
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
-    *wire_value=value;
+    encoded=value;
+    if(!info->discrete_id && info->minimum<0) encoded-=info->minimum;
+    if(encoded<SONICELL_EFFECT_PARAM_MIN||encoded>SONICELL_EFFECT_PARAM_MAX)return false;
+    *wire_value=encoded;
     return true;
 }
 
