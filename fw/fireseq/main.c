@@ -2800,7 +2800,7 @@ static void draw_patch_view(void)
         } else {
             c = selected_cat; ci = ix; ok = patch_lookup(c, ci, &v);
             if (ok) {
-                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc, patch_rhythm_active);
                 if (name) {
                     o = cat(lines_buf[row], "#"); o = cat_int(o, ci); o = cat(o, " "); o = cat(o, name);
                     if (patch_favourite(c, ci)) cat(o, "*");
