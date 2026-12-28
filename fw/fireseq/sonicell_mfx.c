@@ -434,50 +434,41 @@ static const uint16_t l_reverb_type[] = {719,725,731,738,745,751};
 static const uint16_t l_gated_reverb_type[] = {536,757,765,772};
 static const uint16_t l_note_value[] = {549,555,560,566,571,577,583,588,594,599,603,608,613,617,622,627,631,636,641,645,650,655};
 
+typedef struct {
+    const int8_t *values;
+    const uint16_t *labels;
+    uint8_t count;
+} mfx_discrete_entry_t;
+#define MFX_ENTRY(v,l) {v,l,(uint8_t)(sizeof(v)/sizeof((v)[0]))}
+static const mfx_discrete_entry_t mfx_discrete_entries[] = {
+    {0,0,0},
+    MFX_ENTRY(d_eq_low_freq,l_eq_low_freq), MFX_ENTRY(d_q,l_q),
+    MFX_ENTRY(d_eq_high_freq,l_eq_high_freq), MFX_ENTRY(d_filter_type,l_filter_type),
+    MFX_ENTRY(d_filter_slope,l_filter_slope), MFX_ENTRY(d_on_off,l_on_off),
+    MFX_ENTRY(d_wave,l_wave), MFX_ENTRY(d_low_boost_width,l_low_boost_width),
+    MFX_ENTRY(d_simple_filter,l_simple_filter), MFX_ENTRY(d_polarity,l_polarity),
+    MFX_ENTRY(d_phaser_mode,l_phaser_mode), MFX_ENTRY(d_infinite_mode,l_infinite_mode),
+    MFX_ENTRY(d_vowel,l_vowel), MFX_ENTRY(d_speaker,l_speaker), MFX_ENTRY(d_mic,l_mic),
+    MFX_ENTRY(d_slow_fast,l_slow_fast), MFX_ENTRY(d_inverse_synchro,l_inverse_synchro),
+    MFX_ENTRY(d_legato_slash,l_legato_slash), MFX_ENTRY(d_output_mode,l_output_mode),
+    MFX_ENTRY(d_amp_type,l_amp_type), MFX_ENTRY(d_preamp_type,l_preamp_type),
+    MFX_ENTRY(d_preamp_gain,l_preamp_gain), MFX_ENTRY(d_ratio,l_ratio),
+    MFX_ENTRY(d_gate_mode,l_gate_mode), MFX_ENTRY(d_phase,l_phase),
+    MFX_ENTRY(d_feedback_mode,l_feedback_mode), MFX_ENTRY(d_num_note,l_num_note),
+    MFX_ENTRY(d_note_value,l_note_value), MFX_ENTRY(d_tape_mode,l_tape_mode),
+    MFX_ENTRY(d_wp_type,l_wp_type), MFX_ENTRY(d_disc_noise,l_disc_noise),
+    MFX_ENTRY(d_hum_freq,l_hum_freq), MFX_ENTRY(d_disc_type,l_disc_type),
+    MFX_ENTRY(d_reverb_type,l_reverb_type), MFX_ENTRY(d_gated_reverb_type,l_gated_reverb_type),
+    MFX_ENTRY(d_auto_wah_filter,l_auto_wah_filter)
+};
+#undef MFX_ENTRY
 static bool mfx_discrete_list(uint8_t id,const int8_t **values,const uint16_t **labels,uint8_t *count)
 {
-#define MFX_LIST(n,v,l) case n:*values=v;*labels=l;*count=(uint8_t)(sizeof(v)/sizeof((v)[0]));return true
-    if(!values||!labels||!count)return false;
-    switch(id){
-    MFX_LIST(DISC_EQ_LOW_FREQ,d_eq_low_freq,l_eq_low_freq);
-    MFX_LIST(DISC_EQ_Q,d_q,l_q);
-    MFX_LIST(DISC_EQ_HIGH_FREQ,d_eq_high_freq,l_eq_high_freq);
-    MFX_LIST(DISC_FILTER_TYPE,d_filter_type,l_filter_type);
-    MFX_LIST(DISC_FILTER_SLOPE,d_filter_slope,l_filter_slope);
-    MFX_LIST(DISC_ON_OFF,d_on_off,l_on_off);
-    MFX_LIST(DISC_WAVE,d_wave,l_wave);
-    MFX_LIST(DISC_LOW_BOOST_WIDTH,d_low_boost_width,l_low_boost_width);
-    MFX_LIST(DISC_SIMPLE_FILTER,d_simple_filter,l_simple_filter);
-    MFX_LIST(DISC_AUTO_WAH_FILTER,d_auto_wah_filter,l_auto_wah_filter);
-    MFX_LIST(DISC_POLARITY,d_polarity,l_polarity);
-    MFX_LIST(DISC_PHASER_MODE,d_phaser_mode,l_phaser_mode);
-    MFX_LIST(DISC_INFINITE_MODE,d_infinite_mode,l_infinite_mode);
-    MFX_LIST(DISC_VOWEL,d_vowel,l_vowel);
-    MFX_LIST(DISC_SPEAKER,d_speaker,l_speaker);
-    MFX_LIST(DISC_MIC,d_mic,l_mic);
-    MFX_LIST(DISC_SLOW_FAST,d_slow_fast,l_slow_fast);
-    MFX_LIST(DISC_INVERSE_SYNCHRO,d_inverse_synchro,l_inverse_synchro);
-    MFX_LIST(DISC_LEGATO_SLASH,d_legato_slash,l_legato_slash);
-    MFX_LIST(DISC_OUTPUT_MODE,d_output_mode,l_output_mode);
-    MFX_LIST(DISC_AMP_TYPE,d_amp_type,l_amp_type);
-    MFX_LIST(DISC_PREAMP_TYPE,d_preamp_type,l_preamp_type);
-    MFX_LIST(DISC_PREAMP_GAIN,d_preamp_gain,l_preamp_gain);
-    MFX_LIST(DISC_RATIO,d_ratio,l_ratio);
-    MFX_LIST(DISC_GATE_MODE,d_gate_mode,l_gate_mode);
-    MFX_LIST(DISC_PHASE,d_phase,l_phase);
-    MFX_LIST(DISC_FEEDBACK_MODE,d_feedback_mode,l_feedback_mode);
-    MFX_LIST(DISC_NUM_NOTE,d_num_note,l_num_note);
-    MFX_LIST(DISC_NOTE_VALUE,d_note_value,l_note_value);
-    MFX_LIST(DISC_TAPE_MODE,d_tape_mode,l_tape_mode);
-    MFX_LIST(DISC_WP_TYPE,d_wp_type,l_wp_type);
-    MFX_LIST(DISC_DISC_NOISE,d_disc_noise,l_disc_noise);
-    MFX_LIST(DISC_HUM_FREQ,d_hum_freq,l_hum_freq);
-    MFX_LIST(DISC_DISC_TYPE,d_disc_type,l_disc_type);
-    MFX_LIST(DISC_REVERB_TYPE,d_reverb_type,l_reverb_type);
-    MFX_LIST(DISC_GATED_REVERB_TYPE,d_gated_reverb_type,l_gated_reverb_type);
-    default:return false;
-    }
-#undef MFX_LIST
+    if(!values||!labels||!count||!id||id>=sizeof mfx_discrete_entries/sizeof mfx_discrete_entries[0])return false;
+    const mfx_discrete_entry_t *entry=&mfx_discrete_entries[id];
+    if(!entry->values||!entry->labels||!entry->count)return false;
+    *values=entry->values;*labels=entry->labels;*count=entry->count;
+    return true;
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
 #define MFX_ENUM(id) {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,(uint8_t)(id)}
