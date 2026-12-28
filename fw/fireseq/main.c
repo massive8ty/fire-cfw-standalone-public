@@ -817,6 +817,7 @@ static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint32_t sonicell_effect_param_retry_ms[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static uint8_t sonicell_effect_param_attempts[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint32_t sonicell_effect_param_next_send_ms;
 static bool sonicell_mfx_output_page;
 static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
@@ -1266,6 +1267,7 @@ static void sonicell_effect_param_invalidate(unsigned section)
         sonicell_effect_param_requested[section][p] = false;
         sonicell_effect_param_sent[section][p] = false;
         sonicell_effect_param_retry_ms[section][p] = 0u;
+        sonicell_effect_param_attempts[section][p] = 0u;
     }
     if(section<3u)for(unsigned p=0;p<SONICELL_MFX_OUTPUT_COUNT;p++){sonicell_mfx_output_valid[section][p]=false;sonicell_mfx_output_requested[section][p]=false;sonicell_mfx_output_sent[section][p]=false;}
 }
@@ -1328,12 +1330,26 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     }
     unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
     for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
-        if (!sonicell_effect_param_requested[active_section][parameter] ||
-            sonicell_effect_param_sent[active_section][parameter]) continue;
+        if (!sonicell_effect_param_requested[active_section][parameter]) continue;
+        if (sonicell_effect_param_sent[active_section][parameter]) {
+            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
+                continue;
+            /* Three transmissions total: initial request plus two retries.
+               Leave exhausted parameters eligible for an explicit bank refresh. */
+            if (sonicell_effect_param_attempts[active_section][parameter] >= 3u) {
+                sonicell_effect_param_requested[active_section][parameter] = false;
+                sonicell_effect_param_sent[active_section][parameter] = false;
+                sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
+                continue;
+            }
+            sonicell_effect_param_sent[active_section][parameter] = false;
+        }
         uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
         size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, active_section, parameter);
         if (n && midi_sendn(message, (int)n)) {
             sonicell_effect_param_sent[active_section][parameter] = true;
+            sonicell_effect_param_attempts[active_section][parameter]++;
+            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
             sonicell_effect_param_next_send_ms = now_ms + 8u;
         } else {
             sonicell_effect_param_next_send_ms = now_ms + 25u;
@@ -1366,6 +1382,7 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_param_requested[section][p] = false;
         sonicell_effect_param_sent[section][p] = false;
         sonicell_effect_param_retry_ms[section][p] = 0u;
+        sonicell_effect_param_attempts[section][p] = 0u;
         sonicell_effect_param_request_one(section, p);
     }
 }
@@ -1430,6 +1447,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
                 sonicell_effect_param_requested[s][p] = false;
                 sonicell_effect_param_sent[s][p] = false;
                 sonicell_effect_param_retry_ms[s][p] = 0u;
+                sonicell_effect_param_attempts[s][p] = 0u;
             }
             return true;
         }
@@ -1451,6 +1469,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     sonicell_effect_param_requested[section][parameter] = false;
     sonicell_effect_param_sent[section][parameter] = false;
     sonicell_effect_param_retry_ms[section][parameter] = 0u;
+    sonicell_effect_param_attempts[section][parameter] = 0u;
     return true;
 }
 
