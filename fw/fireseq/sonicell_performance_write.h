@@ -34,4 +34,44 @@ size_t sonicell_performance_write_remap_dt1(
     uint8_t *out, size_t capacity, const uint8_t *incoming, size_t incoming_length,
     uint8_t device_id, unsigned slot, unsigned index);
 
+
+/* One-block-at-a-time transfer engine. */
+typedef enum {
+    SONICELL_PW_IDLE = 0,
+    SONICELL_PW_SEND_SOURCE,
+    SONICELL_PW_WAIT_SOURCE,
+    SONICELL_PW_SEND_DESTINATION,
+    SONICELL_PW_SEND_VERIFY,
+    SONICELL_PW_WAIT_VERIFY,
+    SONICELL_PW_DONE,
+    SONICELL_PW_FAILED
+} sonicell_performance_write_phase_t;
+
+typedef struct {
+    sonicell_performance_write_phase_t phase;
+    uint8_t slot;
+    uint8_t block_index;
+    uint8_t retries;
+    uint8_t device_id;
+    uint16_t data_length;
+    uint32_t deadline_ms;
+    uint8_t data[SONICELL_PERFORMANCE_WRITE_MAX_DATA];
+} sonicell_performance_write_transfer_t;
+
+bool sonicell_performance_write_transfer_begin(
+    sonicell_performance_write_transfer_t *transfer,
+    uint8_t device_id, unsigned slot);
+void sonicell_performance_write_transfer_cancel(
+    sonicell_performance_write_transfer_t *transfer);
+size_t sonicell_performance_write_transfer_poll(
+    sonicell_performance_write_transfer_t *transfer, uint32_t now_ms,
+    uint8_t *out, size_t capacity);
+void sonicell_performance_write_transfer_mark_sent(
+    sonicell_performance_write_transfer_t *transfer, uint32_t now_ms);
+bool sonicell_performance_write_transfer_receive(
+    sonicell_performance_write_transfer_t *transfer,
+    const uint8_t *message, size_t length);
+unsigned sonicell_performance_write_transfer_completed(
+    const sonicell_performance_write_transfer_t *transfer);
+
 #endif
