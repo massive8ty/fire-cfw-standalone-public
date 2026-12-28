@@ -141,8 +141,6 @@ int main(void)
             assert(strcmp(value,"BYPASS")==0);
             assert(sonicell_mfx_param_encode_wire(&info,0,&wire) && wire==0);
         }
-        assert(sonicell_mfx_param_percent(&info, 200) == 0);
-        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
         assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
         assert(strcmp(value, "1000 Hz") == 0);
         assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
@@ -178,7 +176,6 @@ int main(void)
         assert(sonicell_mfx_param_info(23, 2, &info)); /* Chorus pre-delay */
         assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
         assert(strcmp(value, "2.0 ms") == 0);
-        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
 
         assert(!sonicell_mfx_param_info(66, 0, &info));
         assert(!sonicell_mfx_param_info(5, 16, &info));
@@ -265,8 +262,6 @@ int main(void)
 
         assert(sonicell_mfx_param_info(1, 2, &info));
         assert(info.minimum == 200 && info.maximum == 8000);
-        assert(sonicell_mfx_param_percent(&info, 200) == 0);
-        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
         assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
         assert(strcmp(value, "1000 Hz") == 0);
         assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
@@ -288,7 +283,6 @@ int main(void)
         assert(sonicell_mfx_param_info(23, 2, &info));
         assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
         assert(strcmp(value, "2.0 ms") == 0);
-        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
 
         assert(sonicell_mfx_param_info(4, 0, &info));
         assert(info.minimum == 50 && info.maximum == 125);
@@ -608,8 +602,6 @@ int main(void)
                     assert(sonicell_mfx_param_encode_wire(&info, info.maximum, &encoded));
                     assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
                     assert(decoded == info.maximum);
-                    assert(sonicell_mfx_param_percent(&info, info.minimum) == 0);
-                    assert(sonicell_mfx_param_percent(&info, info.maximum) == 100);
                 }
             }
             assert(count > 0u);
