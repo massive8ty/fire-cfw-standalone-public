@@ -3075,7 +3075,7 @@ static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
         changed = true;
     }
     /* External controller changes are authoritative: update state, never echo the CC back. */
-    if (changed && mode == MODE_MUTE && (cc == 7 || cc == 2)) {
+    if (changed && mode == MODE_MUTE && (cc == 7 || cc == 10)) {
         pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
         dirty = true;
     }
