@@ -2358,16 +2358,17 @@ static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_USER_SLOT) {
-        /* SonicCell USER Performance bank: MSB 85, LSB 0; PC data is zero-based.
-           Performance selection is global, so use the established channel-1 convention. */
-        uint8_t program = m->n;
+        /* SonicCell Performance selection is global: use channel 1 and the USER bank. */
+        uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
         if (!tud_midi_mounted()) {
             menu_toast_set("MIDI not ready");
             return;
         }
-        midi_send3(0xB0, 0, 85);
-        midi_send3(0xB0, 32, 0);
-        midi_send2(0xC0, program);
+        if (!sonicell_user_performance_select_build(select, sizeof select, 1u, m->n)) {
+            menu_toast_set("bad USER slot");
+            return;
+        }
+        midi_sendn(select, (int)sizeof select);
         char msg[20]; char *o = cat(msg, "USER "); cat_int(o, (int)m->n + 1);
         menu_toast_set(msg);
         return;
