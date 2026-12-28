@@ -1,4 +1,5 @@
 #include "sonicell_patch_name.h"
+#include "roland_sysex.h"
 
 #include <string.h>
 
@@ -17,16 +18,8 @@ size_t sonicell_patch_name_request_build(uint8_t *out, size_t capacity,
 {
     uint8_t address[4];
     const uint8_t size[4] = {0u, 0u, 0u, SONICELL_PATCH_NAME_LENGTH};
-    unsigned sum = 0u;
-    if (!out || capacity < SONICELL_PATCH_NAME_REQUEST_MAX ||
-        device_id > 0x7fu || !sonicell_patch_name_address(part, address)) return 0u;
-    out[0] = 0xf0u; out[1] = 0x41u; out[2] = device_id;
-    out[3] = 0u; out[4] = 0u; out[5] = 0x25u; out[6] = 0x11u;
-    for (unsigned i = 0; i < 4u; ++i) { out[7u + i] = address[i]; sum += address[i]; }
-    for (unsigned i = 0; i < 4u; ++i) { out[11u + i] = size[i]; sum += size[i]; }
-    out[15] = (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu);
-    out[16] = 0xf7u;
-    return SONICELL_PATCH_NAME_REQUEST_MAX;
+    if (!sonicell_patch_name_address(part, address)) return 0u;
+    return sonicell_rq1_build(out, capacity, device_id, address, size);
 }
 
 bool sonicell_patch_name_response_parse(const uint8_t *message, size_t length,
