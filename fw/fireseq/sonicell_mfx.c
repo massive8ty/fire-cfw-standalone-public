@@ -703,8 +703,11 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
 {
     const int16_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return false;
-    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000)
-        return raw==0 || (raw>=200 && raw<=8000);
+    /* SonicCell frequency controls may use zero as BYPASS even when their
+       documented audible range starts above zero. Otherwise validate against
+       each effect's actual metadata instead of imposing a global 200 Hz floor. */
+    if(info->unit==SONICELL_MFX_UNIT_HZ)
+        return raw==0 || (raw>=info->minimum && raw<=info->maximum);
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count))return false;
         for(unsigned i=0;i<count;i++)if(raw==values[i])return true;
@@ -741,7 +744,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
-    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000 && raw==0){
+    if(info->unit==SONICELL_MFX_UNIT_HZ && raw==0){
         (void)mfx_append(out,capacity,used,"BYPASS");return true;
     }
     if(info->unit==SONICELL_MFX_UNIT_BALANCE){
