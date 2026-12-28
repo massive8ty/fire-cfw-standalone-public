@@ -801,6 +801,7 @@ static uint32_t menu_toast_ms;
 static sonicell_performance_write_transfer_t performance_write_transfer;
 static bool performance_write_active;
 static bool performance_write_armed;
+static uint8_t performance_write_armed_slot;
 static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 
 /* live play */
@@ -2345,6 +2346,7 @@ static void menu_value(const mitem_t *m, char *o)
 
 static void menu_turn(int d)
 {
+    if (performance_write_armed) { performance_write_armed = false; menu_toast_set("WRITE cancelled"); }
     if (!menu_edit) {
         if (menu_grp == 20) {
             unsigned page = user_performance_page, row = (unsigned)menu_sel;
@@ -2421,6 +2423,7 @@ static void menu_push(void)                         /* SELECT pushed */
     if (m->kind == MK_USER_SLOT) {
         if (performance_write_armed) {
             performance_write_armed = false;
+            if (m->n != performance_write_armed_slot) { menu_toast_set("Slot changed; arm again"); return; }
             if (!tud_midi_mounted()) { menu_toast_set("MIDI not ready"); return; }
             if (performance_write_active) { menu_toast_set("WRITE busy"); return; }
             if (!sonicell_performance_write_transfer_begin(&performance_write_transfer, 0x10u, m->n)) {
@@ -2475,11 +2478,18 @@ static void menu_back(void)                         /* BROWSER: finish an edit, 
 static bool overlay_event(int idx, int pad)
 {
     if (menu_on) {
-        if (idx == IN_BROWSER) { performance_write_armed = false; menu_back(); }
+        if (idx == IN_BROWSER) {
+            performance_write_armed = false;
+            if (performance_write_active) {
+                sonicell_performance_write_transfer_cancel(&performance_write_transfer);
+                performance_write_active = false;
+                menu_toast_set("WRITE cancelled");
+            } else menu_back();
+        }
         else if (idx == IN_SELECT) {
             if (menu_grp == 20 && fire_held(IN_SHIFT)) {
                 if (performance_write_active) menu_toast_set("WRITE busy");
-                else { performance_write_armed = true; menu_toast_set("SELECT=overwrite"); }
+                else { performance_write_armed = true; performance_write_armed_slot = menu_it(menu_sel)->n; menu_toast_set("SELECT=overwrite"); }
             } else menu_push();
         }
         else if (idx == IN_PLAY || idx == IN_STOP || idx == IN_SHIFT || idx == IN_ALT) return false;   /* transport + modifiers still work */
@@ -2514,7 +2524,11 @@ static void __attribute__((noinline)) draw_menu(void)
     }
     char page_note[14];
     const char *note = (menu_toast_ms && ms_ticks - menu_toast_ms < 2000) ? menu_toast : menu_edit ? "SEL=set" : "BRW=back";
-    if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
+    if (performance_write_active) {
+        char *o = cat(page_note, "WRITE ");
+        o = cat_int(o, (int)sonicell_performance_write_transfer_completed(&performance_write_transfer) + 1);
+        cat(o, "/39"); note = page_note;
+    } else if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
         char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/"); cat_int(o, SONICELL_USER_PERFORMANCE_PAGE_COUNT); note = page_note;
     }
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
@@ -5003,6 +5017,11 @@ int main(void)
         crash_stage(ST_USB);
         tud_task();
         midi_task(now);
+        if (performance_write_active && !tud_midi_mounted()) {
+            sonicell_performance_write_transfer_cancel(&performance_write_transfer);
+            performance_write_active = false;
+            menu_toast_set("WRITE disconnected");
+        }
         if (performance_write_active) {
             size_t write_n = sonicell_performance_write_transfer_poll(
                 &performance_write_transfer, ms_ticks, performance_write_sysex,
