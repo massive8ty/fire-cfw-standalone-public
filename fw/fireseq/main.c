@@ -1290,7 +1290,14 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
+    /* Prefer the compact 16-parameter bulk read, but also queue paced
+       single-parameter RQ1 requests as a compatibility fallback. Some
+       SonicCell firmware/transport paths do not return the bulk DT1 block.
+       A valid bulk reply clears these queued requests as it populates the
+       cache; otherwise the individual replies populate it normally. */
     sonicell_effect_param_request_all(section);
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
     return true;
 }
 
