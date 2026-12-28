@@ -36,3 +36,21 @@ size_t sonicell_dt1_build(uint8_t *out, size_t capacity, uint8_t device_id,
     out[12u + data_length] = 0xf7u;
     return total;
 }
+
+
+size_t sonicell_rq1_build(uint8_t *out, size_t capacity, uint8_t device_id,
+                          const uint8_t address[4], const uint8_t size[4])
+{
+    unsigned sum = 0;
+    if (!out || !address || !size || capacity < 17u || device_id > 0x7fu) return 0u;
+    for (unsigned i = 0; i < 4u; ++i) {
+        if (address[i] > 0x7fu || size[i] > 0x7fu) return 0u;
+        sum += address[i] + size[i];
+    }
+    out[0]=0xf0u; out[1]=0x41u; out[2]=device_id;
+    out[3]=0x00u; out[4]=0x00u; out[5]=0x25u; out[6]=0x11u;
+    for (unsigned i=0;i<4u;++i) { out[7u+i]=address[i]; out[11u+i]=size[i]; }
+    out[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+    out[16]=0xf7u;
+    return 17u;
+}
