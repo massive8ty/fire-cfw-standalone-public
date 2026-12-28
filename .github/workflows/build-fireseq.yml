@@ -77,9 +77,9 @@ jobs:
           /tmp/sonicell-mfx-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_parts_test.c fw/fireseq/sonicell_parts.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-parts-test
           /tmp/sonicell-parts-test
-          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_patch_name_test.c fw/fireseq/sonicell_patch_name.c -o /tmp/sonicell-patch-name-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_patch_name_test.c fw/fireseq/sonicell_patch_name.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-patch-name-test
           /tmp/sonicell-patch-name-test
-          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_user_performance_test.c fw/fireseq/sonicell_user_performance.c -o /tmp/sonicell-user-performance-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_user_performance_test.c fw/fireseq/sonicell_user_performance.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-user-performance-test
           /tmp/sonicell-user-performance-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_performance_write_test.c fw/fireseq/sonicell_performance_write.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-performance-write-test
           /tmp/sonicell-performance-write-test
