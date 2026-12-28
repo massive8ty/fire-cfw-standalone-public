@@ -2386,6 +2386,12 @@ static void menu_back(void)                         /* BROWSER: finish an edit, 
     if (menu_edit) { if (menu_it(menu_sel)->kind == MK_PROJECT_NAME) project_name_apply_temporary(); menu_edit = false; }
     else if (menu_grp) {
         int from = menu_grp;
+        /* Leaving the USER slot page cancels its background scan. Do not keep
+           issuing 32 SysEx name requests after the browser has been closed. */
+        if (from == 20) {
+            user_performance_scan_active = false;
+            user_performance_scan_waiting = false;
+        }
         menu_grp = MENU_PARENT[from < MENU_PAGES ? from : 0]; menu_sel = 0;
         for (int i = 0; i < menu_count(); i++) { const mitem_t *m = menu_it(i); if (m->kind == MK_SUB && m->n == from) menu_sel = i; }
     } else menu_on = false;
