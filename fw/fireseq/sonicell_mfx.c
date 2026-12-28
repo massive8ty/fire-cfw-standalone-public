@@ -416,7 +416,7 @@ static const uint8_t mfx_discrete_label_offsets_packed[194] = {
 static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
 {
     if(!id||id>=sizeof mfx_discrete_label_starts/sizeof mfx_discrete_label_starts[0] ||
-       index>=mfx_discrete_label_starts[id]-mfx_discrete_label_starts[id-1u])return 0u;
+       index>=(unsigned)mfx_discrete_label_starts[id]-(unsigned)mfx_discrete_label_starts[id-1u])return 0u;
     unsigned n=(unsigned)mfx_discrete_label_starts[id-1u]+index,bit=n*10u,byte=bit>>3,shift=bit&7u;
     uint32_t word=mfx_discrete_label_offsets_packed[byte];
     if(byte+1u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+1u]<<8;
@@ -734,7 +734,7 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 }
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
-    const int8_t *values;const uint16_t *labels;uint8_t count;size_t used=0;
+    const int8_t *values;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
     out[0]='\0';
@@ -786,7 +786,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
 {
-    const int8_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;uint8_t count;
     if(!info)return raw;
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
         if(raw==0){if(delta<=0)return 0;int64_t first=200+(int64_t)(delta-1)*(info->step>0?info->step:1);return first>8000?8000:(int32_t)first;}
