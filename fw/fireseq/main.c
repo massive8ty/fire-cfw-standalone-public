@@ -1196,10 +1196,10 @@ static void midi_send1(uint8_t a)
     tud_midi_packet_write(pkt);
 }
 
-static void midi_sendn(const uint8_t *data, int length)
+static bool midi_sendn(const uint8_t *data, int length)
 {
-    if (!data || length <= 0 || !tud_midi_mounted()) return;
-    (void)tud_midi_stream_write(0, data, (uint32_t)length);
+    if (!data || length <= 0 || !tud_midi_mounted()) return false;
+    return tud_midi_stream_write(0, data, (uint32_t)length) == (uint32_t)length;
 }
 
 static void sonicell_effect_param_invalidate(unsigned section)
@@ -2546,9 +2546,14 @@ static void patch_name_request_pump(uint32_t now_ms)
     size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
     patch_name_request_pending = false;
     if (n) {
-        midi_sendn(message, (int)n);
-        patch_name_response_pending = true;
-        patch_name_response_deadline = now_ms + 500u;
+        if (midi_sendn(message, (int)n)) {
+            patch_name_response_pending = true;
+            patch_name_response_deadline = now_ms + 500u;
+        } else {
+            /* Do not wait for a reply to a request that was not fully queued. */
+            patch_name_request_pending = true;
+            patch_name_request_due = now_ms + 25u;
+        }
     }
 }
 static void user_performance_scan_pump(uint32_t now_ms)
@@ -2570,9 +2575,13 @@ static void user_performance_scan_pump(uint32_t now_ms)
     uint8_t message[SONICELL_USER_PERFORMANCE_REQUEST_MAX];
     size_t n = sonicell_user_performance_request_build(message, sizeof message, 0x10u, user_performance_scan_slot);
     if (!n) { user_performance_scan_active = false; return; }
-    midi_sendn(message, (int)n);
-    user_performance_scan_waiting = true;
-    user_performance_scan_deadline = now_ms + 500u;
+    if (midi_sendn(message, (int)n)) {
+        user_performance_scan_waiting = true;
+        user_performance_scan_deadline = now_ms + 500u;
+    } else {
+        /* Retry after back-pressure; an unsent request must not become a false timeout. */
+        user_performance_scan_due = now_ms + 25u;
+    }
 }
 static bool user_performance_name_receive(const uint8_t *message, size_t length)
 {
