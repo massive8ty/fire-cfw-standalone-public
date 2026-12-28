@@ -61,6 +61,7 @@
 #include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
 #include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
 #include "projects_name.h"                              /* Projects browser naming model */
+#include "projects_name_sysex.h"
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -2296,19 +2297,44 @@ static void menu_turn(int d)
     else edited_global();
 }
 
+static void project_name_apply_temporary(void)
+{
+    char name[PROJECT_NAME_LENGTH + 1u];
+    uint8_t message[PROJECTS_NAME_SYSEX_MESSAGE_MAX];
+    if (!project_name_initialized) {
+        projects_name_defaults(&project_name_state);
+        project_name_initialized = true;
+    }
+    if (!projects_name_format(&project_name_state, name)) {
+        menu_toast_set("bad project name");
+        return;
+    }
+    size_t n = projects_name_sysex_build(message, sizeof message, 0x10u, name);
+    if (!n) {
+        menu_toast_set("name build error");
+        return;
+    }
+    if (!tud_midi_mounted()) {
+        menu_toast_set("MIDI not ready");
+        return;
+    }
+    midi_sendn(message, (int)n);
+    menu_toast_set("Temp name sent");
+}
+
 static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_ACT) m->act();
     else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; }
-    else if (m->kind == MK_PROJECT_NAME) { menu_edit = !menu_edit; }
+    else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
 }
 
 static void menu_back(void)                         /* BROWSER: finish an edit, else up a page, else close */
 {
-    if (menu_edit) menu_edit = false;
+    if (menu_edit) { if (menu_it(menu_sel)->kind == MK_PROJECT_NAME) project_name_apply_temporary(); menu_edit = false; }
     else if (menu_grp) {
         int from = menu_grp;
         menu_grp = MENU_PARENT[from < MENU_PAGES ? from : 0]; menu_sel = 0;
