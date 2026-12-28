@@ -1033,7 +1033,7 @@ static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 /* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
 static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
-static uint32_t user_performance_name_valid;
+static uint32_t user_performance_name_valid, user_performance_name_timeout;
 static uint8_t user_performance_scan_slot;
 static bool user_performance_scan_active, user_performance_scan_waiting;
 static uint32_t user_performance_scan_due, user_performance_scan_deadline;
@@ -2242,6 +2242,7 @@ static void menu_value(const mitem_t *m, char *o)
     case MK_USER_SLOT: {
         unsigned slot = (unsigned)m->n;
         if (user_performance_name_valid & ((uint32_t)1u << slot)) cat(o, user_performance_names[slot]);
+        else if (user_performance_name_timeout & ((uint32_t)1u << slot)) cat(o, "No reply");
         else cat(o, user_performance_scan_active ? "Reading..." : "-- empty --");
         break;
     }
@@ -2374,7 +2375,7 @@ static void menu_push(void)                         /* SELECT pushed */
         return;
     }
     if (m->kind == MK_ACT) m->act();
-    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_scan_slot = 0u; user_performance_page = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
+    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_name_timeout = 0u; user_performance_scan_slot = 0u; user_performance_page = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
     else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
@@ -2550,6 +2551,7 @@ static void user_performance_scan_pump(uint32_t now_ms)
     if (user_performance_scan_waiting) {
         if ((int32_t)(now_ms - user_performance_scan_deadline) < 0) return;
         user_performance_scan_waiting = false;
+        user_performance_name_timeout |= (uint32_t)1u << user_performance_scan_slot;
         user_performance_scan_slot++;
         user_performance_scan_due = now_ms + 25u;
     }
@@ -2574,6 +2576,7 @@ static bool user_performance_name_receive(const uint8_t *message, size_t length)
         !sonicell_user_performance_response_parse(message, length, &slot, name) ||
         slot != user_performance_scan_slot) return false;
     memcpy(user_performance_names[slot], name, sizeof name);
+    user_performance_name_timeout &= ~((uint32_t)1u << slot);
     user_performance_name_valid |= (uint32_t)1u << slot;
     user_performance_scan_waiting = false;
     user_performance_scan_slot++;
