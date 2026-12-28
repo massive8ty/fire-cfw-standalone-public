@@ -835,32 +835,74 @@ static void sonicell_mfx_output_request_all(unsigned section);
 /* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
    each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
 static const char sonicell_mfx_param_pool[] =
-    "\0\0Low Freq\0Low Gain\0Mid1 Freq\0Mid1 Gain\0Mid1 Q\0Mid2 Freq\0Mid2 Gain\0Mid2 Q\0High Freq\0High Gain\0Level\0Band1 (250Hz)\0Band2 (500Hz)\0Band3 (1000Hz)\0Band4 (1250Hz)\0Band5 (2000Hz)\0Band6 (3150Hz)\0Band7 (4000Hz)\0Band8 (8000Hz)\0Q\0Boost/Cut Low\0Boost/Cut Mid\0Boost/Cut High\0Anti Phase Low SW\0Anti Phase Low Level\0Anti Phase Mid SW\0Anti Phase Mid Level\0Low Boost SW\0Low Boost Level\0Boost Frequency\0Boost Gain\0Boost Width\0Filter Type\0Filter Slope\0Cutoff Freq\0Resonance\0F Gain\0Modulation SW\0Modulation Wave\0Rate\0Depth\0Attack\0Manual\0Peak\0Sensitivity\0Polarity\0Phase\0Drive SW\0Drive\0Vowel 1\0Vowel 2\0Input Sync\0Input Threshold\0Speaker\0Mic Set\0Mic Level\0Direct Level\0Mix\0Mode\0X Feedback\0Low Gain\0High Gain\0Step Rate\0Pan\0Speed\0Frequency\0Balance\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0Wf Slow Speed\0Wf Fast Speed\0Wf Acceleration\0Wf Level\0Tw Slow Speed\0Tw Fast Speed\0Tw Acceleration\0Tw Level\0Separation\0Brake\0Wf Up\0Wf Down\0Tw Up\0Tw Down\0Spread\0Pre Delay\0Feedback\0Pre Deviation\0Depth Deviation\0Pan Deviation\0Chorus Rate\0Chorus Depth\0Tremolo Rate\0Tremolo Separation\0Tremolo Phase\0Output Mode\0Split Frequency\0Low Pre Delay\0Low Rate\0Low Depth\0Low Phase\0Low Feedback\0High Pre Delay\0High Rate\0High Depth\0High Phase\0High Feedback\0Low Step\0High Step\0Amp Type\0Tone\0Amp SW\0Preamp SW\0Preamp Type\0Preamp Volume\0Preamp Master\0Preamp Gain\0Preamp Bass\0Preamp Mid\0Preamp Treble\0Presence\0Brightness\0Speaker SW\0Speaker Type\0Mic Set\0Mic Level\0Direct Level\0Threshold\0Post Gain\0Release\0Ratio\0Hold\0Delay Left\0Delay Right\0Phase Left\0Phase Right\0Feedback Mode\0HF Damp\0Delay Time\0Reverb Send\0Delay1 Feedback\0Delay1 HF Damp\0Delay2\0Delay2 Feedback\0Delay2 HF Damp\0Rate Mode\0Delay Left Mode\0Delay Right Mode\0Delay1 Mode\0Delay1 Time\0Delay1 Note\0Delay2 Mode\0Delay2 Time\0Delay2 Note\0Delay Left ms\0Delay Left Note\0Delay Right ms\0Delay Right Note\0Rate Note\0\0Delay Center\0Delay3 Time\0Delay4 Time\0Delay1 Level\0Delay2 Level\0Delay3 Level\0Delay4 Level\0Delay1 Pan\0Delay2 Pan\0Delay3 Pan\0Delay4 Pan\0Reverb Time\0Reverb Feedback\0Reverb HF Damp\0Reverb Pan\0Reverb Level\0Delay HF Damp\0Shuffle Rate\0Acceleration\0Pan A\0Pan B\0Level A\0Level B\0W/P Noise Type\0W/P Noise LPF\0W/P Noise Level\0Disc Noise Type\0Disc Noise LPF\0Disc Noise Level\0Hum Noise Type\0Hum Noise LPF\0Hum Noise Level\0Pre Fil Type\0LoFi Type\0Post Fil Type\0Post Fil Cutoff\0Radio Detune\0Radio Noise Level\0Repeat Rate\0Intensity\0Bass\0Treble\0Head S Pan\0Head M Pan\0Head L Pan\0Tape Distortion\0Wow/Flutter Rate\0Wow/Flutter Depth\0Echo Level\0Voice Quality\0Coarse\0Fine\0Signal Distortion\0Frequency Range\0Scratch Noise Level\0Dust Noise Level\0Hiss Noise Level\0Total Noise Level\0Wow\0Flutter\0Random\0Total Wow/Flutter\0Type\0Gate Time\0Pitch 1: Coarse\0Pitch 1: Fine\0Pitch 1: Delay\0Pitch 1: Feedback\0Pitch 1: Pan\0Pitch 1: Level\0Pitch 2: Coarse\0Pitch 2: Fine\0Pitch 2: Delay\0Pitch 2: Feedback\0Pitch 2: Pan\0Pitch 2: Level\0";
+    "\0" "Low Freq\0" "Low Gain\0" "Mid1 Freq\0" "Mid1 Gain\0" "Mid1 Q\0"
+    "Mid2 Freq\0" "Mid2 Gain\0" "Mid2 Q\0" "High Freq\0" "High Gain\0" "Level\0"
+    "Band1 (250Hz\0" "Band2 (500Hz\0" "Band3 (1000H\0" "Band4 (1250H\0" "Band5 (2000H\0" "Band6 (3150H\0"
+    "Band7 (4000H\0" "Band8 (8000H\0" "Q\0" "Boost/Cut Lo\0" "Boost/Cut Mi\0" "Boost/Cut Hi\0"
+    "Anti Phase L\0" "Anti Phase L\0" "Anti Phase M\0" "Anti Phase M\0" "Low Boost SW\0" "Low Boost Le\0"
+    "Boost Freq\0" "Boost Gain\0" "Boost Width\0" "Filter Type\0" "Filter Slope\0" "Cutoff Freq\0"
+    "Res\0" "F Gain\0" "Mod SW\0" "Mod Wave\0" "Rate\0" "Depth\0"
+    "Attack\0" "Manual\0" "Peak\0" "Sens\0" "Polarity\0" "Phase\0"
+    "Drive SW\0" "Drive\0" "Vowel 1\0" "Vowel 2\0" "Input Sync\0" "Input Thresh\0"
+    "Speaker\0" "Mic Set\0" "Mic Level\0" "Direct Level\0" "Mix\0" "Mode\0"
+    "X Fbk\0" "Low Gain\0" "High Gain\0" "Step Rate\0" "Pan\0" "Speed\0"
+    "Freq\0" "Bal\0" "STEP 01\0" "STEP 02\0" "STEP 03\0" "STEP 04\0"
+    "STEP 05\0" "STEP 06\0" "STEP 07\0" "STEP 08\0" "STEP 09\0" "STEP 10\0"
+    "STEP 11\0" "STEP 12\0" "STEP 13\0" "STEP 14\0" "STEP 15\0" "STEP 16\0"
+    "Wf Slow Spee\0" "Wf Fast Spee\0" "Wf Accel\0" "Wf Level\0" "Tw Slow Spee\0" "Tw Fast Spee\0"
+    "Tw Accel\0" "Tw Level\0" "Separation\0" "Brake\0" "Wf Up\0" "Wf Down\0"
+    "Tw Up\0" "Tw Down\0" "Spread\0" "Pre Delay\0" "Fbk\0" "Pre Deviatio\0"
+    "Depth Deviat\0" "Pan Deviatio\0" "Chorus Rate\0" "Chorus Depth\0" "Tremolo Rate\0" "Tremolo Sepa\0"
+    "Tremolo Phas\0" "Output Mode\0" "Split Freq\0" "Low Pre Dela\0" "Low Rate\0" "Low Depth\0"
+    "Low Phase\0" "Low Fbk\0" "High Pre Del\0" "High Rate\0" "High Depth\0" "High Phase\0"
+    "High Fbk\0" "Low Step\0" "High Step\0" "Amp Type\0" "Tone\0" "Amp SW\0"
+    "Preamp SW\0" "Preamp Type\0" "Preamp Volum\0" "Preamp Maste\0" "Preamp Gain\0" "Preamp Bass\0"
+    "Preamp Mid\0" "Preamp Trebl\0" "Presence\0" "Brightness\0" "Speaker SW\0" "Speaker Type\0"
+    "Mic Set\0" "Mic Level\0" "Direct Level\0" "Thresh\0" "Post Gain\0" "Release\0"
+    "Ratio\0" "Hold\0" "Delay Left\0" "Delay Right\0" "Phase Left\0" "Phase Right\0"
+    "Fbk Mode\0" "HF Damp\0" "Delay Time\0" "Reverb Send\0" "Delay1 Fbk\0" "Delay1 HF Da\0"
+    "Delay2\0" "Delay2 Fbk\0" "Delay2 HF Da\0" "Rate Mode\0" "Delay Left M\0" "Delay Right \0"
+    "Delay1 Mode\0" "Delay1 Time\0" "Delay1 Note\0" "Delay2 Mode\0" "Delay2 Time\0" "Delay2 Note\0"
+    "Delay Left m\0" "Delay Left N\0" "Delay Right \0" "Delay Right \0" "Rate Note\0" "\0"
+    "Delay Center\0" "Delay3 Time\0" "Delay4 Time\0" "Delay1 Level\0" "Delay2 Level\0" "Delay3 Level\0"
+    "Delay4 Level\0" "Delay1 Pan\0" "Delay2 Pan\0" "Delay3 Pan\0" "Delay4 Pan\0" "Reverb Time\0"
+    "Reverb Fbk\0" "Reverb HF Da\0" "Reverb Pan\0" "Reverb Level\0" "Delay HF Dam\0" "Shuffle Rate\0"
+    "Accel\0" "Pan A\0" "Pan B\0" "Level A\0" "Level B\0" "W/P Noise Ty\0"
+    "W/P Noise LP\0" "W/P Noise Le\0" "Disc Noise T\0" "Disc Noise L\0" "Disc Noise L\0" "Hum Noise Ty\0"
+    "Hum Noise LP\0" "Hum Noise Le\0" "Pre Fil Type\0" "LoFi Type\0" "Post Fil Typ\0" "Post Fil Cut\0"
+    "Radio Detune\0" "Radio Noise \0" "Repeat Rate\0" "Intensity\0" "Bass\0" "Treble\0"
+    "Head S Pan\0" "Head M Pan\0" "Head L Pan\0" "Tape Distort\0" "Wow/Flutter \0" "Wow/Flutter \0"
+    "Echo Level\0" "Voice Qualit\0" "Coarse\0" "Fine\0" "Signal Disto\0" "Freq Range\0"
+    "Scratch Nois\0" "Dust Noise L\0" "Hiss Noise L\0" "Total Noise \0" "Wow\0" "Flutter\0"
+    "Random\0" "Total Wow/Fl\0" "Type\0" "Gate Time\0" "Pitch 1: Coa\0" "Pitch 1: Fin\0"
+    "Pitch 1: Del\0" "Pitch 1: Fbk\0" "Pitch 1: Pan\0" "Pitch 1: Lev\0" "Pitch 2: Coa\0" "Pitch 2: Fin\0"
+    "Pitch 2: Del\0" "Pitch 2: Fbk\0" "Pitch 2: Pan\0" "Pitch 2: Lev\0"
+;
 static const uint8_t sonicell_mfx_label_offsets_packed[375] = {
     1, 32, 0, 11, 64, 1, 30, 128, 2, 47, 144, 3, 67, 160, 4, 84,
-    224, 5, 100, 32, 7, 128, 240, 8, 158, 208, 10, 188, 176, 12, 218, 192,
-    13, 234, 128, 15, 7, 145, 17, 46, 1, 20, 85, 33, 22, 114, 33, 24,
-    141, 145, 25, 165, 33, 27, 190, 129, 28, 207, 209, 29, 237, 33, 31, 248,
-    241, 31, 6, 178, 32, 23, 2, 34, 38, 242, 34, 53, 210, 35, 69, 2,
-    37, 96, 130, 38, 112, 162, 39, 135, 178, 40, 144, 178, 41, 164, 226, 42,
-    184, 194, 43, 194, 194, 44, 212, 194, 45, 228, 194, 46, 244, 194, 47, 4,
-    195, 48, 20, 195, 49, 36, 195, 50, 52, 195, 51, 68, 195, 52, 84, 35,
-    54, 112, 3, 56, 137, 115, 57, 165, 83, 59, 190, 147, 60, 207, 83, 61,
-    221, 51, 62, 235, 35, 63, 252, 83, 64, 19, 52, 66, 49, 212, 67, 74,
-    116, 69, 106, 132, 71, 132, 68, 73, 162, 180, 74, 181, 244, 75, 204, 180,
-    77, 229, 4, 79, 251, 148, 80, 18, 197, 81, 37, 165, 82, 49, 181, 83,
-    71, 85, 85, 99, 245, 86, 123, 101, 88, 148, 213, 89, 168, 53, 91, 192,
-    133, 92, 210, 245, 93, 233, 53, 95, 251, 21, 96, 6, 22, 97, 29, 134,
-    98, 52, 38, 100, 74, 86, 101, 97, 22, 103, 128, 118, 104, 151, 102, 106,
-    176, 6, 108, 209, 214, 109, 233, 86, 111, 1, 215, 112, 25, 119, 114, 55,
-    103, 116, 87, 23, 118, 98, 247, 118, 123, 119, 120, 148, 23, 122, 174, 183,
-    123, 198, 23, 125, 220, 119, 126, 243, 55, 128, 18, 216, 129, 42, 136, 131,
-    69, 40, 133, 88, 232, 133, 102, 232, 134, 125, 184, 136, 155, 184, 138, 186,
-    184, 140, 218, 136, 142, 248, 88, 144, 15, 217, 145, 45, 169, 147, 76, 137,
-    149, 98, 121, 150, 110, 153, 151, 132, 249, 152, 159, 9, 155, 194, 217, 156,
-    219, 41, 158, 231, 153, 159, 9, 218, 161, 46, 250, 163, 81, 90, 165, 93,
-    74, 166, 118, 186, 167, 133, 90, 169, 163, 42, 171, 196, 26, 173, 224, 10,
-    175, 254, 218, 176, 31, 203, 178,
+    224, 5, 100, 16, 7, 126, 176, 8, 152, 80, 10, 178, 240, 11, 204, 224,
+    12, 219, 128, 14, 245, 32, 16, 15, 193, 17, 41, 97, 19, 67, 225, 20,
+    89, 81, 22, 113, 225, 23, 138, 225, 24, 149, 193, 25, 165, 161, 26, 176,
+    113, 27, 190, 49, 28, 200, 17, 29, 215, 1, 30, 230, 225, 30, 246, 17,
+    32, 14, 98, 33, 30, 130, 34, 53, 146, 35, 62, 66, 36, 77, 114, 37,
+    97, 82, 38, 107, 2, 39, 116, 194, 39, 132, 194, 40, 148, 194, 41, 164,
+    194, 42, 180, 194, 43, 196, 194, 44, 212, 194, 45, 228, 194, 46, 244, 18,
+    48, 14, 115, 49, 32, 211, 50, 58, 51, 52, 76, 115, 53, 93, 51, 54,
+    107, 19, 55, 121, 3, 56, 138, 227, 56, 155, 131, 58, 181, 19, 60, 206,
+    179, 61, 232, 83, 63, 1, 196, 64, 25, 36, 66, 44, 100, 67, 62, 180,
+    68, 85, 4, 70, 107, 68, 71, 125, 116, 72, 144, 84, 73, 156, 100, 74,
+    178, 244, 75, 204, 132, 77, 228, 244, 78, 252, 84, 80, 16, 181, 81, 40,
+    5, 83, 58, 117, 84, 78, 133, 85, 96, 101, 86, 107, 101, 87, 130, 213,
+    88, 153, 37, 90, 170, 85, 91, 193, 197, 92, 217, 5, 94, 235, 133, 95,
+    2, 246, 96, 28, 134, 98, 52, 6, 100, 76, 134, 101, 100, 22, 103, 126,
+    182, 104, 152, 38, 106, 163, 6, 107, 188, 134, 108, 213, 38, 110, 239, 198,
+    111, 7, 39, 113, 29, 135, 114, 52, 247, 115, 76, 119, 117, 100, 23, 119,
+    126, 71, 120, 138, 7, 121, 152, 7, 122, 173, 167, 123, 199, 71, 125, 225,
+    231, 126, 251, 135, 128, 21, 40, 130, 44, 152, 131, 70, 56, 133, 96, 200,
+    134, 118, 184, 135, 130, 216, 136, 152, 56, 138, 176, 216, 139, 202, 88, 141,
+    226, 152, 142, 238, 184, 143, 6, 57, 145, 32, 217, 146, 58, 233, 147, 70,
+    217, 148, 90, 249, 149, 105, 105, 151, 131, 9, 153, 157, 169, 154, 183, 73,
+    156, 209, 233, 157, 235, 137, 159
 };
 /* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
    This removes the unused zero-filled tail of the former 66 x 16 matrix. */
