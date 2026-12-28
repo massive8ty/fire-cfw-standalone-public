@@ -677,7 +677,7 @@ int main(void)
                 for (unsigned k = 0; k < sizeof candidates / sizeof candidates[0]; ++k) {
                     if (!sonicell_mfx_param_value_valid(&info, candidates[k])) continue;
                     assert(sonicell_mfx_param_format(&info, candidates[k], label, sizeof label));
-                    assert(label[0] != '\\0');
+                    assert(label[0] != '\0');
                     assert(strcmp(label, "?") != 0);
                     has_label = true;
                 }
