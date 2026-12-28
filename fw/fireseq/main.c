@@ -812,7 +812,7 @@ static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint32_t sonicell_effect_param_next_send_ms;
-static void midi_sendn(const uint8_t *data, int length);
+static bool midi_sendn(const uint8_t *data, int length);
 static void sonicell_effect_param_request_bank(unsigned section);
 static void sonicell_effect_param_invalidate(unsigned section);
 static void sonicell_effect_type_request(unsigned section);
