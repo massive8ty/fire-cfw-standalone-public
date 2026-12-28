@@ -108,6 +108,7 @@ int main(void)
         (void)sonicell_performance_write_transfer_poll(&transfer, 4025u, packet, sizeof packet);
         assert(transfer.phase == SONICELL_PW_FAILED);
     }
-\n    puts("SonicCell Performance WRITE protocol tests passed");
+
+    puts("SonicCell Performance WRITE protocol tests passed");
     return 0;
 }
