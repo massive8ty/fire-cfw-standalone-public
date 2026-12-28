@@ -55,6 +55,7 @@ typedef struct {
     uint8_t device_id;
     uint16_t data_length;
     uint32_t deadline_ms;
+    uint32_t next_send_ms;
     uint8_t data[SONICELL_PERFORMANCE_WRITE_MAX_DATA];
 } sonicell_performance_write_transfer_t;
 
