@@ -70,7 +70,7 @@ bool sonicell_performance_write_destination(unsigned slot, unsigned index,
     return true;
 }
 
-static static size_t request_build(uint8_t *out, size_t capacity, uint8_t device_id,
+static size_t request_build(uint8_t *out, size_t capacity, uint8_t device_id,
                             const uint8_t address[4], uint16_t size)
 {
     uint8_t size_bytes[4] = {
