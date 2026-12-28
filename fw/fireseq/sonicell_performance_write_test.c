@@ -1,0 +1,71 @@
+#include "sonicell_performance_write.h"
+#include "roland_sysex.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    sonicell_performance_write_block_t block;
+    uint8_t request[17], address[4], incoming[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
+    uint8_t remapped[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
+    const uint16_t expected_sizes[6] = {0x38u,0x91u,0x54u,0x53u,0x91u,0x91u};
+    const uint8_t expected_offsets[6] = {0u,2u,4u,6u,8u,10u};
+    unsigned total = 0u;
+
+    for (unsigned i = 0; i < SONICELL_PERFORMANCE_WRITE_BLOCK_COUNT; ++i) {
+        assert(sonicell_performance_write_block(i, &block));
+        total += block.size;
+        if (i < 6u) {
+            assert(block.size == expected_sizes[i]);
+            assert(block.offset[2] == expected_offsets[i]);
+        } else if (i <= 21u) {
+            assert(block.size == 0x0cu);
+            assert(block.offset[2] == 0x10u + i - 6u);
+        } else if (i <= 37u) {
+            assert(block.size == 0x31u);
+            assert(block.offset[2] == 0x20u + i - 22u);
+        } else {
+            assert(block.size == 0x58u && block.offset[2] == 0x60u);
+        }
+    }
+    assert(total == SONICELL_PERFORMANCE_WRITE_TOTAL_BYTES);
+    assert(!sonicell_performance_write_block(39u, &block));
+
+    assert(sonicell_performance_write_request_build(request, sizeof request, 0x10u, 1u) == 17u);
+    assert(request[7] == 0x10u && request[8] == 0u && request[9] == 2u && request[10] == 0u);
+    assert(request[11] == 0u && request[12] == 0u && request[13] == 1u && request[14] == 17u);
+    assert(request[16] == 0xf7u);
+    assert(sonicell_performance_write_request_build(request, sizeof request - 1u, 0x10u, 1u) == 0u);
+    assert(sonicell_performance_write_request_build(request, sizeof request, 0x80u, 1u) == 0u);
+    assert(sonicell_performance_write_request_build(request, sizeof request, 0x10u, 39u) == 0u);
+
+    assert(sonicell_performance_write_destination(5u, 1u, address));
+    assert(address[0] == 0x20u && address[1] == 5u && address[2] == 2u && address[3] == 0u);
+    assert(sonicell_performance_write_destination(63u, 38u, address));
+    assert(address[0] == 0x20u && address[1] == 63u && address[2] == 0x60u && address[3] == 0u);
+    assert(!sonicell_performance_write_destination(64u, 0u, address));
+
+    /* Test a partial MFX1 response packet at offset 100 and its remapped address. */
+    {
+        uint8_t payload[17];
+        for (unsigned i = 0; i < sizeof payload; ++i) payload[i] = (uint8_t)(i + 1u);
+        const uint8_t partial_address[4] = {0x10u,0u,2u,100u};
+        size_t n = sonicell_dt1_build(incoming, sizeof incoming, 0x10u,
+                                      partial_address, payload, sizeof payload);
+        assert(n == sizeof payload + 13u);
+        n = sonicell_performance_write_remap_dt1(remapped, sizeof remapped,
+                                                  incoming, n, 0x10u, 5u, 1u);
+        assert(n == sizeof payload + 13u);
+        assert(remapped[7] == 0x20u && remapped[8] == 5u &&
+               remapped[9] == 2u && remapped[10] == 100u);
+        assert(memcmp(remapped + 11u, payload, sizeof payload) == 0);
+        incoming[10] = 101u; /* corrupt address without updating checksum */
+        assert(sonicell_performance_write_remap_dt1(remapped, sizeof remapped,
+                                                     incoming, sizeof payload + 13u,
+                                                     0x10u, 5u, 1u) == 0u);
+    }
+    puts("SonicCell Performance WRITE protocol tests passed");
+    return 0;
+}

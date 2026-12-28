@@ -81,6 +81,8 @@ jobs:
           /tmp/sonicell-patch-name-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_user_performance_test.c fw/fireseq/sonicell_user_performance.c -o /tmp/sonicell-user-performance-test
           /tmp/sonicell-user-performance-test
+          gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/sonicell_performance_write_test.c fw/fireseq/sonicell_performance_write.c fw/fireseq/roland_sysex.c -o /tmp/sonicell-performance-write-test
+          /tmp/sonicell-performance-write-test
           gcc -O2 -Wall -Wextra -Werror -Ifw/fireseq fw/fireseq/projects_name_test.c fw/fireseq/projects_name.c -o /tmp/projects-name-test
           /tmp/projects-name-test
           python3 -B fw/fireseq/integration_test.py
