@@ -198,9 +198,25 @@ int main(void)
         assert(sonicell_mfx_param_info(1, 0, &info));
         assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"200 Hz")==0);
         assert(sonicell_mfx_param_format(&info,2,value,sizeof value) && strcmp(value,"400 Hz")==0);
+        /* Manual specifies only five Q choices; intermediate half-steps are invalid. */
         assert(sonicell_mfx_param_info(1, 4, &info));
+        assert(info.discrete_id != 0u);
+        assert(sonicell_mfx_param_value_valid(&info,5));
+        assert(sonicell_mfx_param_value_valid(&info,10));
+        assert(sonicell_mfx_param_value_valid(&info,20));
+        assert(sonicell_mfx_param_value_valid(&info,40));
+        assert(sonicell_mfx_param_value_valid(&info,80));
+        assert(!sonicell_mfx_param_value_valid(&info,15));
+        assert(!sonicell_mfx_param_value_valid(&info,25));
+        assert(!sonicell_mfx_param_value_valid(&info,75));
         assert(sonicell_mfx_param_format(&info,5,value,sizeof value) && strcmp(value,"0.5")==0);
         assert(sonicell_mfx_param_format(&info,80,value,sizeof value) && strcmp(value,"8.0")==0);
+        assert(sonicell_mfx_param_adjust(&info,10,1)==20);
+        assert(sonicell_mfx_param_adjust(&info,20,-1)==10);
+        assert(sonicell_mfx_param_info(1, 7, &info));
+        assert(info.discrete_id != 0u && !sonicell_mfx_param_value_valid(&info,15));
+        assert(sonicell_mfx_param_info(2, 8, &info));
+        assert(info.discrete_id != 0u && !sonicell_mfx_param_value_valid(&info,15));
         assert(sonicell_mfx_param_info(1, 8, &info));
         assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2 kHz")==0);
         assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8 kHz")==0);
