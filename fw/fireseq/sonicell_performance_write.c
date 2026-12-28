@@ -192,6 +192,11 @@ size_t sonicell_performance_write_transfer_poll(
         t->phase = t->phase == SONICELL_PW_WAIT_SOURCE
             ? SONICELL_PW_SEND_SOURCE : SONICELL_PW_SEND_VERIFY;
     }
+    if ((t->phase == SONICELL_PW_SEND_SOURCE ||
+         t->phase == SONICELL_PW_SEND_DESTINATION ||
+         t->phase == SONICELL_PW_SEND_VERIFY) &&
+        (int32_t)(now_ms - t->next_send_ms) < 0)
+        return 0u;
     if (t->phase == SONICELL_PW_SEND_SOURCE)
         return sonicell_performance_write_request_build(
             out, capacity, t->device_id, t->block_index);
@@ -214,6 +219,7 @@ void sonicell_performance_write_transfer_mark_sent(
     sonicell_performance_write_transfer_t *t, uint32_t now_ms)
 {
     if (!t) return;
+    t->next_send_ms = now_ms + 20u;
     if (t->phase == SONICELL_PW_SEND_SOURCE) {
         t->phase = SONICELL_PW_WAIT_SOURCE;
         t->deadline_ms = now_ms + PW_RESPONSE_TIMEOUT_MS;
