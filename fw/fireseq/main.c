@@ -2179,7 +2179,7 @@ static const mitem_t *menu_it(int i)                /* the i-th item of the open
     static mitem_t user_slot_item;
     static char user_slot_label[9];
     if (menu_grp == 20 && i >= 0 && i < 8) {
-        unsigned slot = (unsigned)user_performance_page * 8u + (unsigned)i;
+        unsigned slot = (unsigned)user_performance_page * SONICELL_USER_PERFORMANCE_PAGE_SIZE + (unsigned)i;
         user_slot_label[0] = 'U'; user_slot_label[1] = 'S'; user_slot_label[2] = 'E'; user_slot_label[3] = 'R'; user_slot_label[4] = ' ';
         user_slot_label[5] = (char)('0' + (slot + 1u) / 10u);
         user_slot_label[6] = (char)('0' + (slot + 1u) % 10u); user_slot_label[7] = 0;
@@ -2287,11 +2287,11 @@ static void menu_turn(int d)
 {
     if (!menu_edit) {
         if (menu_grp == 20) {
-            int slot = (int)user_performance_page * 8 + menu_sel + (d > 0 ? 1 : -1);
-            if (slot < 0) slot = 0;
-            if (slot >= (int)SONICELL_USER_PERFORMANCE_COUNT) slot = SONICELL_USER_PERFORMANCE_COUNT - 1;
-            user_performance_page = (uint8_t)(slot / 8);
-            menu_sel = slot % 8;
+            unsigned page = user_performance_page, row = (unsigned)menu_sel;
+            if (sonicell_user_performance_cursor_move(&page, &row, d)) {
+                user_performance_page = (uint8_t)page;
+                menu_sel = (int)row;
+            }
             return;
         }
         menu_sel += d > 0 ? 1 : -1;
@@ -2430,7 +2430,7 @@ static void __attribute__((noinline)) draw_menu(void)
     char page_note[14];
     const char *note = (menu_toast_ms && ms_ticks - menu_toast_ms < 2000) ? menu_toast : menu_edit ? "SEL=set" : "BRW=back";
     if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
-        char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/4"); note = page_note;
+        char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/"); cat_int(o, SONICELL_USER_PERFORMANCE_PAGE_COUNT); note = page_note;
     }
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
 }
