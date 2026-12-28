@@ -9,6 +9,12 @@
 #define SONICELL_USER_PERFORMANCE_NAME_LENGTH 12u
 #define SONICELL_USER_PERFORMANCE_REQUEST_MAX 17u
 #define SONICELL_USER_PERFORMANCE_RESPONSE_MAX 25u
+#define SONICELL_USER_PERFORMANCE_SELECT_MAX 8u
+#define SONICELL_USER_PERFORMANCE_MSB 85u
+
+/* Build Bank Select MSB/LSB + Program Change for a 1-based MIDI channel and zero-based slot. */
+bool sonicell_user_performance_select_build(uint8_t *out, size_t capacity,
+                                             unsigned midi_channel, unsigned slot);
 
 /* User Performance Common name: 0x20, slot index, 0x00, 0x00; 12 ASCII bytes. */
 bool sonicell_user_performance_address(unsigned slot, uint8_t address[4]);
