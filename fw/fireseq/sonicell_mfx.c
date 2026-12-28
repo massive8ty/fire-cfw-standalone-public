@@ -136,6 +136,37 @@ bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,u
     return false;
 }
 
+bool sonicell_mfx_output_address(unsigned section,unsigned parameter,uint8_t address[4])
+{
+ static const uint8_t bases[3][3]={{0x10,0x00,0x02},{0x10,0x00,0x08},{0x10,0x00,0x0a}};
+ if(!address||section>=3u||parameter>=SONICELL_MFX_OUTPUT_COUNT)return false;
+ address[0]=bases[section][0];address[1]=bases[section][1];address[2]=bases[section][2];address[3]=(uint8_t)(1u+parameter);return true;
+}
+size_t sonicell_mfx_output_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section,unsigned parameter,uint8_t value)
+{
+ uint8_t address[4];if(value>127u||!sonicell_mfx_output_address(section,parameter,address))return 0u;
+ return sonicell_dt1_build(out,capacity,device_id,address,&value,1u);
+}
+size_t sonicell_mfx_output_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section,unsigned parameter)
+{
+ uint8_t address[4],size[4]={0,0,0,1};unsigned sum=0;
+ if(!out||capacity<SONICELL_EFFECT_PARAM_REQUEST_MAX||device_id>0x7fu||!sonicell_mfx_output_address(section,parameter,address))return 0u;
+ out[0]=0xf0;out[1]=0x41;out[2]=device_id;out[3]=0;out[4]=0;out[5]=0x25;out[6]=0x11;
+ for(unsigned i=0;i<4u;i++){out[7+i]=address[i];sum+=address[i];}
+ for(unsigned i=0;i<4u;i++){out[11+i]=size[i];sum+=size[i];}
+ out[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);out[16]=0xf7;return SONICELL_EFFECT_PARAM_REQUEST_MAX;
+}
+bool sonicell_mfx_output_response_parse(const uint8_t *message,size_t length,unsigned *section,unsigned *parameter,uint8_t *value)
+{
+ if(!message||!section||!parameter||!value||length!=14u||message[0]!=0xf0||message[1]!=0x41||message[5]!=0x25||message[6]!=0x12||message[13]!=0xf7||message[11]>127u)return false;
+ for(unsigned s=0;s<3u;s++)for(unsigned p=0;p<SONICELL_MFX_OUTPUT_COUNT;p++){
+  uint8_t address[4];if(!sonicell_mfx_output_address(s,p,address)||memcmp(message+7,address,4u)!=0)continue;
+  unsigned sum=address[0]+address[1]+address[2]+address[3]+message[11];
+  if(message[12]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
+  *section=s;*parameter=p;*value=message[11];return true;
+ }return false;
+}
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id)
 {
     static const uint8_t addresses[4][4] = {
