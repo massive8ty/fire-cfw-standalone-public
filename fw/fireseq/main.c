@@ -1043,7 +1043,7 @@ typedef struct { uint8_t msb, lsb, pc; char name[13]; bool rhythm, valid; } patc
 static patch_name_cache_t patch_name_cache[PATCH_NAME_CACHE_COUNT];
 static uint8_t patch_name_cache_next;
 static bool patch_name_request_pending, patch_name_response_pending, patch_name_request_rhythm;
-static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_retries;
+static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 /* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
 static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
@@ -2624,20 +2624,14 @@ static void patch_name_store(uint8_t msb, uint8_t lsb, uint8_t pc, bool rhythm, 
 static void patch_name_schedule(uint8_t part, const patch_value_t *v, bool rhythm)
 {
     patch_name_part = part; patch_name_msb = v->msb; patch_name_lsb = v->lsb; patch_name_pc = v->pc;
-    patch_name_request_rhythm = rhythm; patch_name_retries = 0;
+    patch_name_request_rhythm = rhythm;
     patch_name_request_pending = true; patch_name_response_pending = false;
     patch_name_request_due = ms_ticks + 60u;
 }
 static void patch_name_request_pump(uint32_t now_ms)
 {
-    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0) {
+    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
         patch_name_response_pending = false;
-        if (patch_name_retries < 2u) {
-            patch_name_retries++;
-            patch_name_request_pending = true;
-            patch_name_request_due = now_ms + 60u;
-        }
-    }
     if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
     uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
     size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
