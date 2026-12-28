@@ -62,6 +62,7 @@
 #include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
 #include "projects_name.h"                              /* Projects browser naming model */
 #include "projects_name_sysex.h"
+#include "sonicell_user_performance.h"
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -1030,6 +1031,12 @@ static uint8_t patch_name_cache_next;
 static bool patch_name_request_pending, patch_name_response_pending;
 static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
+/* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
+static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
+static uint32_t user_performance_name_valid;
+static uint8_t user_performance_scan_slot;
+static bool user_performance_scan_active, user_performance_scan_waiting;
+static uint32_t user_performance_scan_due, user_performance_scan_deadline;
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -2326,7 +2333,7 @@ static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_ACT) m->act();
-    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; }
+    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_scan_slot = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
     else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
@@ -2492,6 +2499,44 @@ static void patch_name_request_pump(uint32_t now_ms)
         patch_name_response_deadline = now_ms + 500u;
     }
 }
+static void user_performance_scan_pump(uint32_t now_ms)
+{
+    if (!user_performance_scan_active || !tud_midi_mounted()) return;
+    if (user_performance_scan_waiting) {
+        if ((int32_t)(now_ms - user_performance_scan_deadline) < 0) return;
+        user_performance_scan_waiting = false;
+        user_performance_scan_slot++;
+        user_performance_scan_due = now_ms + 25u;
+    }
+    if (user_performance_scan_slot >= SONICELL_USER_PERFORMANCE_COUNT) {
+        user_performance_scan_active = false;
+        dirty = true;
+        return;
+    }
+    if ((int32_t)(now_ms - user_performance_scan_due) < 0) return;
+    uint8_t message[SONICELL_USER_PERFORMANCE_REQUEST_MAX];
+    size_t n = sonicell_user_performance_request_build(message, sizeof message, 0x10u, user_performance_scan_slot);
+    if (!n) { user_performance_scan_active = false; return; }
+    midi_sendn(message, (int)n);
+    user_performance_scan_waiting = true;
+    user_performance_scan_deadline = now_ms + 500u;
+}
+static bool user_performance_name_receive(const uint8_t *message, size_t length)
+{
+    unsigned slot;
+    char name[SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
+    if (!user_performance_scan_active || !user_performance_scan_waiting ||
+        !sonicell_user_performance_response_parse(message, length, &slot, name) ||
+        slot != user_performance_scan_slot) return false;
+    memcpy(user_performance_names[slot], name, sizeof name);
+    user_performance_name_valid |= (uint32_t)1u << slot;
+    user_performance_scan_waiting = false;
+    user_performance_scan_slot++;
+    user_performance_scan_due = ms_ticks + 25u;
+    dirty = true;
+    return true;
+}
+
 static bool patch_name_receive(const uint8_t *message, size_t length)
 {
     unsigned part;
@@ -4489,7 +4534,8 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
             const uint8_t *hp; unsigned hn;
             if (sx_len == sizeof DFU && !memcmp(sx, DFU, sizeof DFU)) dfu_requested = true;
             else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u) {
-                if (!patch_name_receive(sx, sx_len) &&
+                if (!user_performance_name_receive(sx, sx_len) &&
+                    !patch_name_receive(sx, sx_len) &&
                     !sonicell_effect_type_receive(sx, sx_len))
                     sonicell_effect_param_receive(sx, sx_len);
             }
@@ -4775,6 +4821,7 @@ int main(void)
         midi_task(now);
         sonicell_effect_param_request_pump(ms_ticks);
         patch_name_request_pump(ms_ticks);
+        user_performance_scan_pump(ms_ticks);
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
@@ -4797,6 +4844,8 @@ int main(void)
             }
         } else {
             sonicell_sources_sent = false;
+            user_performance_scan_active = false;
+            user_performance_scan_waiting = false;
             for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
                 sonicell_effect_type_valid[section]=false;
                 sonicell_effect_type_requested[section]=false;
