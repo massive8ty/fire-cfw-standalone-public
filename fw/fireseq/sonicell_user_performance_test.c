@@ -14,6 +14,20 @@ static void checksum(uint8_t *message)
 
 int main(void)
 {
+    unsigned page = 0u, row = 0u;
+    assert(sonicell_user_performance_slot_position(0u, &page, &row) && page == 0u && row == 0u);
+    assert(sonicell_user_performance_slot_position(7u, &page, &row) && page == 0u && row == 7u);
+    assert(sonicell_user_performance_slot_position(8u, &page, &row) && page == 1u && row == 0u);
+    assert(sonicell_user_performance_slot_position(31u, &page, &row) && page == 3u && row == 7u);
+    assert(!sonicell_user_performance_slot_position(32u, &page, &row));
+    page = 0u; row = 7u;
+    assert(sonicell_user_performance_cursor_move(&page, &row, 1) && page == 1u && row == 0u);
+    assert(sonicell_user_performance_cursor_move(&page, &row, -1) && page == 0u && row == 7u);
+    page = 3u; row = 7u;
+    assert(!sonicell_user_performance_cursor_move(&page, &row, 1));
+    page = 0u; row = 0u;
+    assert(!sonicell_user_performance_cursor_move(&page, &row, -1));
+
     uint8_t address[4], request[SONICELL_USER_PERFORMANCE_REQUEST_MAX];
     uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
     assert(sonicell_user_performance_select_build(select, sizeof select, 1u, 0u));
