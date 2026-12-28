@@ -201,60 +201,60 @@ enum {
     DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE, DISC_AUTO_WAH_FILTER
 };
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
-static const int16_t d_eq_low_freq[]={1,2};
+static const int8_t d_eq_low_freq[]={1,2};
 
-static const int16_t d_q[]={5,10,20,40,80};
+static const int8_t d_q[]={5,10,20,40,80};
 
-static const int16_t d_eq_high_freq[]={1,2,3};
+static const int8_t d_eq_high_freq[]={1,2,3};
 
-static const int16_t d_filter_type[]={0,1,2,3};
+static const int8_t d_filter_type[]={0,1,2,3};
 
-static const int16_t d_filter_slope[]={-12,-24,-36};
+static const int8_t d_filter_slope[]={-12,-24,-36};
 
-static const int16_t d_on_off[]={0,1};
+static const int8_t d_on_off[]={0,1};
 
-static const int16_t d_wave[]={0,1,2,3,4};
+static const int8_t d_wave[]={0,1,2,3,4};
 
-static const int16_t d_low_boost_width[]={0,1,2};
+static const int8_t d_low_boost_width[]={0,1,2};
 
-static const int16_t d_simple_filter[]={0,1,2};
-static const int16_t d_auto_wah_filter[]={0,1};
+static const int8_t d_simple_filter[]={0,1,2};
+static const int8_t d_auto_wah_filter[]={0,1};
 
-static const int16_t d_polarity[]={0,1};
+static const int8_t d_polarity[]={0,1};
 
-static const int16_t d_phaser_mode[]={0,1,2};
+static const int8_t d_phaser_mode[]={0,1,2};
 
-static const int16_t d_infinite_mode[]={1,2,3,4};
+static const int8_t d_infinite_mode[]={1,2,3,4};
 
-static const int16_t d_vowel[]={0,1,2,3,4};
+static const int8_t d_vowel[]={0,1,2,3,4};
 
-static const int16_t d_speaker[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
+static const int8_t d_speaker[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
 
-static const int16_t d_mic[]={1,2,3};
+static const int8_t d_mic[]={1,2,3};
 
-static const int16_t d_slow_fast[]={0,1};
+static const int8_t d_slow_fast[]={0,1};
 
-static const int16_t d_inverse_synchro[]={0,1};
+static const int8_t d_inverse_synchro[]={0,1};
 
-static const int16_t d_legato_slash[]={0,1};
+static const int8_t d_legato_slash[]={0,1};
 
-static const int16_t d_output_mode[]={0,1};
-static const int16_t d_amp_type[]={0,1,2,3};
-static const int16_t d_preamp_type[]={0,1,2,3,4,5,6,7,8,9,10,11,12};
-static const int16_t d_preamp_gain[]={0,1,2};
-static const int16_t d_ratio[]={0,1,2,3};
-static const int16_t d_gate_mode[]={0,1};
-static const int16_t d_phase[]={0,1};
-static const int16_t d_feedback_mode[]={0,1};
-static const int16_t d_num_note[]={0,1};
-static const int16_t d_note_value[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21};
-static const int16_t d_tape_mode[]={0,1,2,3,4,5,6};
-static const int16_t d_wp_type[]={0,1};
-static const int16_t d_disc_noise[]={0,1,2,3};
-static const int16_t d_hum_freq[]={50,60};
-static const int16_t d_disc_type[]={0,1,2};
-static const int16_t d_reverb_type[]={0,1,2,3,4,5};
-static const int16_t d_gated_reverb_type[]={0,1,2,3};
+static const int8_t d_output_mode[]={0,1};
+static const int8_t d_amp_type[]={0,1,2,3};
+static const int8_t d_preamp_type[]={0,1,2,3,4,5,6,7,8,9,10,11,12};
+static const int8_t d_preamp_gain[]={0,1,2};
+static const int8_t d_ratio[]={0,1,2,3};
+static const int8_t d_gate_mode[]={0,1};
+static const int8_t d_phase[]={0,1};
+static const int8_t d_feedback_mode[]={0,1};
+static const int8_t d_num_note[]={0,1};
+static const int8_t d_note_value[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21};
+static const int8_t d_tape_mode[]={0,1,2,3,4,5,6};
+static const int8_t d_wp_type[]={0,1};
+static const int8_t d_disc_noise[]={0,1,2,3};
+static const int8_t d_hum_freq[]={50,60};
+static const int8_t d_disc_type[]={0,1,2};
+static const int8_t d_reverb_type[]={0,1,2,3,4,5};
+static const int8_t d_gated_reverb_type[]={0,1,2,3};
 
 
 static const char mfx_label_pool[] =
@@ -434,7 +434,7 @@ static const uint16_t l_reverb_type[] = {719,725,731,738,745,751};
 static const uint16_t l_gated_reverb_type[] = {536,757,765,772};
 static const uint16_t l_note_value[] = {549,555,560,566,571,577,583,588,594,599,603,608,613,617,622,627,631,636,641,645,650,655};
 
-static bool mfx_discrete_list(uint8_t id,const int16_t **values,const uint16_t **labels,uint8_t *count)
+static bool mfx_discrete_list(uint8_t id,const int8_t **values,const uint16_t **labels,uint8_t *count)
 {
 #define MFX_LIST(n,v,l) case n:*values=v;*labels=l;*count=(uint8_t)(sizeof(v)/sizeof((v)[0]));return true
     if(!values||!labels||!count)return false;
@@ -701,7 +701,7 @@ bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_
 
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int16_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return false;
     /* SonicCell frequency controls may use zero as BYPASS even when their
        documented audible range starts above zero. Otherwise validate against
@@ -740,7 +740,7 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 }
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
-    const int16_t *values;const uint16_t *labels;uint8_t count;size_t used=0;
+    const int8_t *values;const uint16_t *labels;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
     out[0]='\0';
@@ -792,7 +792,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
 {
-    const int16_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return raw;
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
         if(raw==0){if(delta<=0)return 0;int64_t first=200+(int64_t)(delta-1)*(info->step>0?info->step:1);return first>8000?8000:(int32_t)first;}
@@ -812,7 +812,7 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
 }
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int16_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;const uint16_t *labels;uint8_t count;
     if(!info)return 0;
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
         if (raw <= 0) return 0;
