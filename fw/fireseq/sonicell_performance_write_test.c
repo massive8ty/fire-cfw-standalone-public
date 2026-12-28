@@ -255,6 +255,51 @@ int main(void)
         assert(sonicell_performance_write_transfer_completed(&transfer) == 0u);
     }
 
+    /* Cancellation is terminal for the current transaction and permits a clean restart. */
+    {
+        sonicell_performance_write_transfer_t transfer;
+        uint8_t packet[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
+        uint8_t payload[0x38u] = {0};
+        const uint8_t source[4] = {0x10u,0u,0u,0u};
+
+        /* Cancel before the first request is sent. */
+        assert(sonicell_performance_write_transfer_begin(&transfer, 0x10u, 4u));
+        sonicell_performance_write_transfer_cancel(&transfer);
+        assert(transfer.phase == SONICELL_PW_IDLE);
+        assert(sonicell_performance_write_transfer_poll(&transfer, 0u, packet, sizeof packet) == 0u);
+        assert(!sonicell_performance_write_transfer_receive(&transfer, packet, 0u));
+
+        /* Cancel while waiting for source readback. Late replies must be ignored. */
+        assert(sonicell_performance_write_transfer_begin(&transfer, 0x10u, 4u));
+        assert(sonicell_performance_write_transfer_poll(&transfer, 10u, packet, sizeof packet) == 17u);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 10u);
+        sonicell_performance_write_transfer_cancel(&transfer);
+        size_t n = sonicell_dt1_build(packet, sizeof packet, 0x10u,
+                                      source, payload, sizeof payload);
+        assert(!sonicell_performance_write_transfer_receive(&transfer, packet, n));
+        assert(transfer.phase == SONICELL_PW_IDLE);
+
+        /* Cancel after source capture but before destination write. */
+        assert(sonicell_performance_write_transfer_begin(&transfer, 0x10u, 4u));
+        assert(sonicell_performance_write_transfer_poll(&transfer, 20u, packet, sizeof packet) == 17u);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 20u);
+        n = sonicell_dt1_build(packet, sizeof packet, 0x10u,
+                               source, payload, sizeof payload);
+        assert(sonicell_performance_write_transfer_receive(&transfer, packet, n));
+        assert(transfer.phase == SONICELL_PW_SEND_DESTINATION);
+        sonicell_performance_write_transfer_cancel(&transfer);
+        assert(sonicell_performance_write_transfer_poll(&transfer, 40u, packet, sizeof packet) == 0u);
+
+        /* A fresh begin after cancellation must reset slot, block and pacing state. */
+        assert(sonicell_performance_write_transfer_begin(&transfer, 0x10u, 12u));
+        assert(transfer.phase == SONICELL_PW_SEND_SOURCE);
+        assert(transfer.slot == 12u && transfer.block_index == 0u);
+        assert(transfer.data_length == 0u && transfer.next_send_ms == 0u);
+        assert(sonicell_performance_write_transfer_poll(&transfer, 50u, packet, sizeof packet) == 17u);
+        sonicell_performance_write_transfer_cancel(&transfer);
+        sonicell_performance_write_transfer_cancel(NULL);
+    }
+
     puts("SonicCell Performance WRITE protocol tests passed");
     return 0;
 }
