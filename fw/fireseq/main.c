@@ -4789,6 +4789,11 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
     }
     if (b == 0xFB) { ext_playing = true; dirty = true; return; }
     if (b == 0xFC) { stop(false); return; }
+    /* MIDI real-time bytes may legally interleave a SysEx transfer. Clock and
+       transport are handled above; ignore Active Sensing/Reset and undefined
+       real-time bytes instead of inserting them into the SysEx payload. This
+       keeps SonicCell DT1 readbacks parseable and avoids accidental echo paths. */
+    if (b >= 0xF8u) return;
     if (b == 0xF0) { sx_on = true; sx_len = 0; }
     if (sx_on) {
         if (sx_len < sizeof sx) sx[sx_len++] = b;
