@@ -401,12 +401,14 @@ static const uint8_t mfx_discrete_label_offsets_packed[202] = {
 static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
 {
     if(!id||id>=sizeof mfx_discrete_label_starts/sizeof mfx_discrete_label_starts[0] ||
-       index>=(unsigned)mfx_discrete_label_starts[id]-(unsigned)mfx_discrete_label_starts[id-1u])return 0u;
+       index>=(unsigned)mfx_discrete_label_starts[id]-(unsigned)mfx_discrete_label_starts[id-1u])return UINT16_MAX;
     unsigned n=(unsigned)mfx_discrete_label_starts[id-1u]+index,bit=n*10u,byte=bit>>3,shift=bit&7u;
+    if(byte>=sizeof mfx_discrete_label_offsets_packed)return UINT16_MAX;
     uint32_t word=mfx_discrete_label_offsets_packed[byte];
     if(byte+1u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+1u]<<8;
     if(byte+2u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+2u]<<16;
-    return (uint16_t)((word>>shift)&0x03ffu);
+    uint16_t offset=(uint16_t)((word>>shift)&0x03ffu);
+    return offset<sizeof mfx_label_pool?offset:UINT16_MAX;
 }
 typedef struct { const int8_t *values; uint8_t count; } mfx_discrete_entry_t;
 #define MFX_ENTRY(v) {v,(uint8_t)(sizeof(v)/sizeof((v)[0]))}
@@ -723,7 +725,13 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
     out[0]='\0';
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&count)){mfx_append(out,capacity,used,"?");return true;}
-        for(unsigned i=0;i<count;i++)if(raw==values[i]){mfx_append(out,capacity,used,&mfx_label_pool[mfx_discrete_label_offset(info->discrete_id,i)]);return true;}
+        for(unsigned i=0;i<count;i++)if(raw==values[i]){
+            uint16_t offset=mfx_discrete_label_offset(info->discrete_id,i);
+            if(offset==UINT16_MAX||!memchr(&mfx_label_pool[offset],'\\0',sizeof mfx_label_pool-offset)){
+                mfx_append(out,capacity,used,"?");return false;
+            }
+            mfx_append(out,capacity,used,&mfx_label_pool[offset]);return true;
+        }
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
