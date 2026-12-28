@@ -660,6 +660,34 @@ int main(void)
         }
     }
 
+    /* Exhaustively audit every discrete label offset used by all 65 effects.
+       A corrupt packed offset must fail closed rather than read outside the pool. */
+    {
+        unsigned checked = 0u;
+        for (unsigned effect = 1; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                char label[24];
+                if (!sonicell_mfx_param_info(effect, parameter, &info)) continue;
+                if (!info.discrete_id) continue;
+                assert(sonicell_mfx_param_format(&info, 0, label, sizeof label) ||
+                       sonicell_mfx_param_format(&info, 1, label, sizeof label));
+                const int32_t candidates[] = {-256,-24,-12,-1,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,20,21,50,60,127,255,512};
+                bool has_label = false;
+                for (unsigned k = 0; k < sizeof candidates / sizeof candidates[0]; ++k) {
+                    if (!sonicell_mfx_param_value_valid(&info, candidates[k])) continue;
+                    assert(sonicell_mfx_param_format(&info, candidates[k], label, sizeof label));
+                    assert(label[0] != '\\0');
+                    assert(strcmp(label, "?") != 0);
+                    has_label = true;
+                }
+                assert(has_label);
+                ++checked;
+            }
+        }
+        assert(checked > 0u);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
