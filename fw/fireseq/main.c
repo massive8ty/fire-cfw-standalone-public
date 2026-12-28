@@ -1037,6 +1037,7 @@ static uint32_t user_performance_name_valid;
 static uint8_t user_performance_scan_slot;
 static bool user_performance_scan_active, user_performance_scan_waiting;
 static uint32_t user_performance_scan_due, user_performance_scan_deadline;
+static uint8_t user_performance_page;
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -2011,7 +2012,7 @@ enum { MK_ENUM, MK_ACT, MK_SUB,
        MK_PADVEL,                                   /* v0.42 Playing: the live pads' velocity */
        MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE, MK_KBANKS, /* Knobs: section, bank, knob, function, channel, mode, active banks */
        MK_ROOM,                                         /* Memory (v0.26): read-only, n = 0 drum steps left, 1 note steps left, 2 % used */
-       MK_ROOT, MK_ABOUT };                             /* About (v0.35): read-only, n = ABOUT_* (crash.h crash_about_value) */
+       MK_ROOT, MK_ABOUT, MK_USER_SLOT };                             /* About (v0.35): read-only, n = ABOUT_* (crash.h crash_about_value) */
 /* grp = the menu page the item is on (0 = the top); a MK_SUB item opens page n. */
 /* MK_ENUM and MK_ACT never need both pointers. Keep each row at 16 bytes on the Fire. */
 typedef struct {
@@ -2103,9 +2104,7 @@ static const mitem_t MENU[] = {
     {"Load Slots", 18, MK_SUB, 20, 0, {0}},
     /* page 19: editable name; physical knobs 1-3 set YY/MM/DD, knob 4 cycles the word */
     {"Name", 19, MK_PROJECT_NAME, 0, 0, {0}},
-    /* page 20: populated with live User Performance names in the next pipeline job */
-    {"32 USER slots", 20, MK_INFO, 0, 0, {0}},
-    {"Names load next", 20, MK_INFO, 0, 0, {0}},
+    /* page 20: eight visible rows per page; SELECT scrolls through all 32 USER slots. */
 };
 /* Each shortcut page is a list of NUL-terminated rows. The compiler adds
    the final empty row. This saves a pointer and page number per line. */
@@ -2164,11 +2163,12 @@ static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it hande
 #define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
 static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
     "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About", "Projects", "Project", "Load Slots"};   /* <= 10 characters: room before "BRW=back" */
+    "About", "Projects", "Project", "USER slots"};   /* <= 10 characters: room before "BRW=back" */
 static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
 
 static int menu_count(void)                         /* items on the open page */
 {
+    if (menu_grp == 20) return 8;
     int n = 0;
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp) n++;
     for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1) n++;
@@ -2176,6 +2176,17 @@ static int menu_count(void)                         /* items on the open page */
 }
 static const mitem_t *menu_it(int i)                /* the i-th item of the open page */
 {
+    static mitem_t user_slot_item;
+    static char user_slot_label[9];
+    if (menu_grp == 20 && i >= 0 && i < 8) {
+        unsigned slot = (unsigned)user_performance_page * 8u + (unsigned)i;
+        user_slot_label[0] = 'U'; user_slot_label[1] = 'S'; user_slot_label[2] = 'E'; user_slot_label[3] = 'R'; user_slot_label[4] = ' ';
+        user_slot_label[5] = (char)('0' + (slot + 1u) / 10u);
+        user_slot_label[6] = (char)('0' + (slot + 1u) % 10u); user_slot_label[7] = 0;
+        user_slot_item.name = user_slot_label; user_slot_item.grp = 20; user_slot_item.kind = MK_USER_SLOT;
+        user_slot_item.n = (uint8_t)slot; user_slot_item.v = 0; user_slot_item.names = 0;
+        return &user_slot_item;
+    }
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp && i-- == 0) return &MENU[k];
     for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1)
         if (i-- == 0) { info_it.name = p; info_it.grp = menu_grp; return &info_it; }
@@ -2228,6 +2239,12 @@ static void menu_value(const mitem_t *m, char *o)
     *o = 0;
     switch (m->kind) {
     case MK_SUB: cat(o, ">"); break;
+    case MK_USER_SLOT: {
+        unsigned slot = (unsigned)m->n;
+        if (user_performance_name_valid & ((uint32_t)1u << slot)) cat(o, user_performance_names[slot]);
+        else cat(o, user_performance_scan_active ? "Reading..." : "-- empty --");
+        break;
+    }
     case MK_PROJECT_NAME: {
         char name[PROJECT_NAME_LENGTH + 1u];
         if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
@@ -2268,6 +2285,14 @@ static void menu_value(const mitem_t *m, char *o)
 static void menu_turn(int d)
 {
     if (!menu_edit) {
+        if (menu_grp == 20) {
+            int slot = (int)user_performance_page * 8 + menu_sel + (d > 0 ? 1 : -1);
+            if (slot < 0) slot = 0;
+            if (slot >= (int)SONICELL_USER_PERFORMANCE_COUNT) slot = SONICELL_USER_PERFORMANCE_COUNT - 1;
+            user_performance_page = (uint8_t)(slot / 8);
+            menu_sel = slot % 8;
+            return;
+        }
         menu_sel += d > 0 ? 1 : -1;
         if (menu_sel < 0) menu_sel = 0;
         if (menu_sel > menu_count() - 1) menu_sel = menu_count() - 1;
@@ -2332,8 +2357,13 @@ static void project_name_apply_temporary(void)
 static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
+    if (m->kind == MK_USER_SLOT) {
+        char msg[20]; char *o = cat(msg, "USER "); cat_int(o, (int)m->n + 1);
+        menu_toast_set(msg);
+        return;
+    }
     if (m->kind == MK_ACT) m->act();
-    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_scan_slot = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
+    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_scan_slot = 0u; user_performance_page = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
     else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
@@ -2385,7 +2415,11 @@ static void __attribute__((noinline)) draw_menu(void)
         menu_value(m, vals[i]);
         rows[i].name = m->name; rows[i].value = vals[i];
     }
+    char page_note[14];
     const char *note = (menu_toast_ms && ms_ticks - menu_toast_ms < 2000) ? menu_toast : menu_edit ? "SEL=set" : "BRW=back";
+    if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
+        char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/4"); note = page_note;
+    }
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
 }
 
