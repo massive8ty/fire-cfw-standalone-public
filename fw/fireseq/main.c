@@ -801,7 +801,6 @@ static uint32_t menu_toast_ms;
 static sonicell_performance_write_transfer_t performance_write_transfer;
 static bool performance_write_active;
 static bool performance_write_armed;
-static uint8_t performance_write_armed_slot;
 static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 
 /* live play */
@@ -2423,7 +2422,6 @@ static void menu_push(void)                         /* SELECT pushed */
     if (m->kind == MK_USER_SLOT) {
         if (performance_write_armed) {
             performance_write_armed = false;
-            if (m->n != performance_write_armed_slot) { menu_toast_set("Slot changed; arm again"); return; }
             if (!tud_midi_mounted()) { menu_toast_set("MIDI not ready"); return; }
             if (performance_write_active) { menu_toast_set("WRITE busy"); return; }
             if (!sonicell_performance_write_transfer_begin(&performance_write_transfer, 0x10u, m->n)) {
@@ -2489,7 +2487,7 @@ static bool overlay_event(int idx, int pad)
         else if (idx == IN_SELECT) {
             if (menu_grp == 20 && fire_held(IN_SHIFT)) {
                 if (performance_write_active) menu_toast_set("WRITE busy");
-                else { performance_write_armed = true; performance_write_armed_slot = menu_it(menu_sel)->n; menu_toast_set("SELECT=overwrite"); }
+                else { performance_write_armed = true; menu_toast_set("SELECT=overwrite"); }
             } else menu_push();
         }
         else if (idx == IN_PLAY || idx == IN_STOP || idx == IN_SHIFT || idx == IN_ALT) return false;   /* transport + modifiers still work */
