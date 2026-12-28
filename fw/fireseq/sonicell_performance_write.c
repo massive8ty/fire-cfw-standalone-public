@@ -144,3 +144,129 @@ size_t sonicell_performance_write_remap_dt1(
     address_from_value(address_value(destination) + relative, mapped_address);
     return sonicell_dt1_build(out, capacity, device_id, mapped_address, data, data_length);
 }
+
+
+#define PW_RESPONSE_TIMEOUT_MS 1000u
+#define PW_MAX_RETRIES 2u
+
+bool sonicell_performance_write_transfer_begin(
+    sonicell_performance_write_transfer_t *t, uint8_t device_id, unsigned slot)
+{
+    if (!t || device_id > 0x7fu || slot >= 64u) return false;
+    memset(t, 0, sizeof *t);
+    t->device_id = device_id;
+    t->slot = (uint8_t)slot;
+    t->phase = SONICELL_PW_SEND_SOURCE;
+    return true;
+}
+
+void sonicell_performance_write_transfer_cancel(sonicell_performance_write_transfer_t *t)
+{
+    if (t) t->phase = SONICELL_PW_IDLE;
+}
+
+unsigned sonicell_performance_write_transfer_completed(
+    const sonicell_performance_write_transfer_t *t)
+{
+    if (!t) return 0u;
+    return t->phase == SONICELL_PW_DONE
+        ? SONICELL_PERFORMANCE_WRITE_BLOCK_COUNT
+        : t->block_index;
+}
+
+size_t sonicell_performance_write_transfer_poll(
+    sonicell_performance_write_transfer_t *t, uint32_t now_ms,
+    uint8_t *out, size_t capacity)
+{
+    sonicell_performance_write_block_t block;
+    uint8_t address[4];
+    if (!t || !out) return 0u;
+    if ((t->phase == SONICELL_PW_WAIT_SOURCE ||
+         t->phase == SONICELL_PW_WAIT_VERIFY) &&
+        (int32_t)(now_ms - t->deadline_ms) >= 0) {
+        if (t->retries >= PW_MAX_RETRIES) {
+            t->phase = SONICELL_PW_FAILED;
+            return 0u;
+        }
+        ++t->retries;
+        t->phase = t->phase == SONICELL_PW_WAIT_SOURCE
+            ? SONICELL_PW_SEND_SOURCE : SONICELL_PW_SEND_VERIFY;
+    }
+    if (t->phase == SONICELL_PW_SEND_SOURCE)
+        return sonicell_performance_write_request_build(
+            out, capacity, t->device_id, t->block_index);
+    if (t->phase == SONICELL_PW_SEND_VERIFY) {
+        if (!sonicell_performance_write_block(t->block_index, &block) ||
+            !sonicell_performance_write_destination(t->slot, t->block_index, address))
+            return 0u;
+        return request_build(out, capacity, t->device_id, address, block.size);
+    }
+    if (t->phase == SONICELL_PW_SEND_DESTINATION) {
+        if (!sonicell_performance_write_destination(t->slot, t->block_index, address))
+            return 0u;
+        return sonicell_dt1_build(out, capacity, t->device_id, address,
+                                  t->data, t->data_length);
+    }
+    return 0u;
+}
+
+void sonicell_performance_write_transfer_mark_sent(
+    sonicell_performance_write_transfer_t *t, uint32_t now_ms)
+{
+    if (!t) return;
+    if (t->phase == SONICELL_PW_SEND_SOURCE) {
+        t->phase = SONICELL_PW_WAIT_SOURCE;
+        t->deadline_ms = now_ms + PW_RESPONSE_TIMEOUT_MS;
+    } else if (t->phase == SONICELL_PW_SEND_DESTINATION) {
+        t->phase = SONICELL_PW_SEND_VERIFY;
+        t->retries = 0u;
+    } else if (t->phase == SONICELL_PW_SEND_VERIFY) {
+        t->phase = SONICELL_PW_WAIT_VERIFY;
+        t->deadline_ms = now_ms + PW_RESPONSE_TIMEOUT_MS;
+    }
+}
+
+bool sonicell_performance_write_transfer_receive(
+    sonicell_performance_write_transfer_t *t,
+    const uint8_t *message, size_t length)
+{
+    sonicell_performance_write_block_t block;
+    uint8_t expected[4], received[4];
+    const uint8_t *data;
+    size_t data_length;
+    if (!t || !message ||
+        (t->phase != SONICELL_PW_WAIT_SOURCE &&
+         t->phase != SONICELL_PW_WAIT_VERIFY) ||
+        !sonicell_performance_write_block(t->block_index, &block) ||
+        !dt1_parse(message, length, t->device_id, received, &data, &data_length) ||
+        data_length != block.size)
+        return false;
+
+    bool verify = t->phase == SONICELL_PW_WAIT_VERIFY;
+    if (verify) {
+        if (!sonicell_performance_write_destination(t->slot, t->block_index, expected))
+            return false;
+    } else {
+        if (!block_source_address(t->block_index, expected, &block))
+            return false;
+    }
+    if (memcmp(received, expected, sizeof expected) != 0) return false;
+
+    if (!verify) {
+        memcpy(t->data, data, data_length);
+        t->data_length = (uint16_t)data_length;
+        t->phase = SONICELL_PW_SEND_DESTINATION;
+        t->retries = 0u;
+        return true;
+    }
+    if (memcmp(t->data, data, data_length) != 0) {
+        t->phase = SONICELL_PW_FAILED;
+        return false;
+    }
+    ++t->block_index;
+    t->retries = 0u;
+    t->data_length = 0u;
+    t->phase = t->block_index >= SONICELL_PERFORMANCE_WRITE_BLOCK_COUNT
+        ? SONICELL_PW_DONE : SONICELL_PW_SEND_SOURCE;
+    return true;
+}
