@@ -60,6 +60,7 @@
 #include "sonicell_mfx.h"
 #include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
 #include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
+#include "projects_name.h"                              /* Projects browser naming model */
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -1997,7 +1998,7 @@ static void clock_out_toggle(void)
 }
 
 enum { MK_ENUM, MK_ACT, MK_SUB,
-       MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
+       MK_PROJECT_NAME, MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
        MK_TEMPO, MK_SWING, MK_CLOCK,                /* Playing: the same values SHIFT + SELECT, knob 1, SHIFT + PLAY change */
        MK_PADVEL,                                   /* v0.42 Playing: the live pads' velocity */
        MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE, MK_KBANKS, /* Knobs: section, bank, knob, function, channel, mode, active banks */
@@ -2026,6 +2027,8 @@ static const char *const NM_QUANT[2] = {"on", "off"};   /* v0.49: rec_loose 0 = 
 static const char *const NM_MIDI_IN[17] = {"16","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
 static const char *const NM_PADHOLD[6] = {"off", "10 ms", "20 ms", "30 ms", "40 ms", "60 ms"};   /* = PAD_HOLD_MS */
 static uint8_t map_root;                            /* temporary, zero-based menu index for MIDI notes 1..127 */
+static projects_name_state_t project_name_state;
+static bool project_name_initialized;
 static void map_chromatic(void);
 static void map_major(void);
 static const mitem_t MENU[] = {
@@ -2041,6 +2044,7 @@ static const mitem_t MENU[] = {
     {"Memory",      0, MK_SUB,    16, 0, {0}},
     {"Shortcuts",   0, MK_SUB,    5, 0, {0}},
     {"About",       0, MK_SUB,    17, 0, {0}},     /* v0.35: version + the crash on record, for a tester's photo */
+    {"Projects",     0, MK_SUB,    18, 0, {0}},
     /* page 1: track note mapping */
     {"Root Note",   1, MK_ROOT,   127, &map_root, {0}},
     {"Map Chromatic", 1, MK_ACT,  0, 0, .act = map_chromatic},
@@ -2086,6 +2090,14 @@ static const mitem_t MENU[] = {
     {"PC",       17, MK_ABOUT, ABOUT_PC, 0, {0}},      {"LR",       17, MK_ABOUT, ABOUT_LR, 0, {0}},
     {"Crashes",  17, MK_ABOUT, ABOUT_TOTAL, 0, {0}},   {"Uptime",   17, MK_ABOUT, ABOUT_UPTIME, 0, {0}},
     {"Misreads", 17, MK_ABOUT, ABOUT_MISREADS, 0, {0}},
+    /* page 18: project tools */
+    {"Current Project Name", 18, MK_SUB, 19, 0, {0}},
+    {"Load Projects", 18, MK_SUB, 20, 0, {0}},
+    /* page 19: editable name; physical knobs 1-3 set YY/MM/DD, knob 4 cycles the word */
+    {"Name", 19, MK_PROJECT_NAME, 0, 0, {0}},
+    /* page 20: populated with live User Performance names in the next pipeline job */
+    {"32 USER slots", 20, MK_INFO, 0, 0, {0}},
+    {"Names load next", 20, MK_INFO, 0, 0, {0}},
 };
 /* Each shortcut page is a list of NUL-terminated rows. The compiler adds
    the final empty row. This saves a pointer and page number per line. */
@@ -2140,12 +2152,12 @@ static const char *const help_pages[] = {
 static const char *help_page(int g) { return g >= 6 && g <= 15 ? help_pages[g - 6] : ""; }
 static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it handed out last */
 #define MENU_ALL ((int)(sizeof MENU / sizeof MENU[0]))
-#define MENU_PAGES 18
+#define MENU_PAGES 21
 #define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
 static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
     "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About"};   /* <= 10 characters: room before "BRW=back" */
-static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0};   /* where BROWSER goes back to */
+    "About", "Projects", "Project Name", "Load Projects"};   /* <= 10 characters: room before "BRW=back" */
+static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
 
 static int menu_count(void)                         /* items on the open page */
 {
@@ -2208,6 +2220,12 @@ static void menu_value(const mitem_t *m, char *o)
     *o = 0;
     switch (m->kind) {
     case MK_SUB: cat(o, ">"); break;
+    case MK_PROJECT_NAME: {
+        char name[PROJECT_NAME_LENGTH + 1u];
+        if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+        if (projects_name_format(&project_name_state, name)) cat(o, name);
+        break;
+    }
     case MK_ROOT: cat(o, note_name(map_root + 1)); break;
     case MK_ENUM: cat(o, m->names[*m->v < m->n ? *m->v : 0]); break;
     case MK_TEMPO: o = cat_int(o, BPM); cat(o, " bpm"); break;
@@ -2248,6 +2266,12 @@ static void menu_turn(int d)
         return;
     }
     const mitem_t *m = menu_it(menu_sel);
+    if (m->kind == MK_PROJECT_NAME) {
+        if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+        projects_name_adjust_date(&project_name_state, 0u, d);
+        dirty = true;
+        return;
+    }
     int b = *kc_bank(menu_kc) & 3, big = fire_held(IN_SHIFT) ? 10 : 1;   /* SHIFT = steps of 10 (tempo, CC numbers) */
     switch (m->kind) {
     case MK_TEMPO: { int t = (int)BPM + (d > 0 ? big : -big); BPM = (uint16_t)(t < 40 ? 40 : t > 300 ? 300 : t); touched_global(); return; }
@@ -2277,6 +2301,7 @@ static void menu_push(void)                         /* SELECT pushed */
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_ACT) m->act();
     else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; }
+    else if (m->kind == MK_PROJECT_NAME) { menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
 }
@@ -4043,7 +4068,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     for (int k = 0; k < 4; k++) {
         int v = fire_knob_take(k);
         if (!v) continue;
-        if (menu_on) continue;                      /* the menu uses SELECT only */
+        if (menu_on) {
+            if (menu_grp == 19 && menu_edit) {
+                if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+                if (k < 3) projects_name_adjust_date(&project_name_state, (unsigned)k, v);
+                else projects_name_adjust_word(&project_name_state, v);
+                dirty = true;
+            }
+            continue;
+        }
         if (mode == MODE_DRUM) {
             unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
             unsigned bank=sonicell_effect_param_banks[section];
