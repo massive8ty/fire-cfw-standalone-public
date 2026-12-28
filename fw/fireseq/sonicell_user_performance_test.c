@@ -49,6 +49,9 @@ int main(void)
     response[23] ^= 1u;
     assert(!sonicell_user_performance_response_parse(response, sizeof response, &slot, name));
     response[23] ^= 1u;
+    response[2] = 0x11u;
+    assert(!sonicell_user_performance_response_parse(response, sizeof response, &slot, name));
+    response[2] = SONICELL_USER_PERFORMANCE_DEVICE_ID;
     response[8] = 32u;
     checksum(response);
     assert(!sonicell_user_performance_response_parse(response, sizeof response, &slot, name));
