@@ -15,6 +15,16 @@ static void checksum(uint8_t *message)
 int main(void)
 {
     uint8_t address[4], request[SONICELL_USER_PERFORMANCE_REQUEST_MAX];
+    uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
+    assert(sonicell_user_performance_select_build(select, sizeof select, 1u, 0u));
+    assert(select[0] == 0xb0u && select[1] == 0u && select[2] == 85u);
+    assert(select[3] == 0xb0u && select[4] == 32u && select[5] == 0u);
+    assert(select[6] == 0xc0u && select[7] == 0u);
+    assert(sonicell_user_performance_select_build(select, sizeof select, 16u, 31u));
+    assert(select[0] == 0xbfu && select[6] == 0xcfu && select[7] == 31u);
+    assert(!sonicell_user_performance_select_build(select, sizeof select, 0u, 0u));
+    assert(!sonicell_user_performance_select_build(select, sizeof select, 17u, 0u));
+    assert(!sonicell_user_performance_select_build(select, sizeof select, 1u, 32u));
     assert(sonicell_user_performance_address(0u, address));
     assert(address[0] == 0x20u && address[1] == 0u);
     assert(sonicell_user_performance_address(31u, address));
