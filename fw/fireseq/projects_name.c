@@ -3,9 +3,9 @@
 #include <stdio.h>
 
 static const char *const words[] = {
-    "DRIFT", "PULSE", "DUSK", "ECHO", "GROOVE", "MIST", "PHASE", "EMBER",
+    "DRIFT", "PULSE", "DUSK", "ECHO", "GROOV", "MIST", "PHASE", "EMBER",
     "FLUX", "VAPOR", "SHIFT", "NOIR", "BLOOM", "GLIDE", "TRACE", "NOVA",
-    "DREAM", "SABLE", "RHYTHM", "WAVE", "LOOP", "STONE", "LUNAR", "MOTION",
+    "DREAM", "SABLE", "RHYTH", "WAVE", "LOOP", "STONE", "LUNAR", "MOTIF",
     "HUSH", "SPARK", "FIELD", "CLOUD", "TONE", "AFTER", "SPACE", "FRAME"
 };
 #define WORD_COUNT ((unsigned)(sizeof words / sizeof words[0]))
