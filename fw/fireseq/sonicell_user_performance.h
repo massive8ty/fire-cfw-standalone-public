@@ -13,6 +13,14 @@
 #define SONICELL_USER_PERFORMANCE_SELECT_MAX 8u
 #define SONICELL_USER_PERFORMANCE_MSB 85u
 
+#define SONICELL_USER_PERFORMANCE_PAGE_SIZE 8u
+#define SONICELL_USER_PERFORMANCE_PAGE_COUNT (SONICELL_USER_PERFORMANCE_COUNT / SONICELL_USER_PERFORMANCE_PAGE_SIZE)
+
+/* Convert a zero-based slot to page and row, or return false for invalid inputs. */
+bool sonicell_user_performance_slot_position(unsigned slot, unsigned *page, unsigned *row);
+/* Clamp a page/row cursor after a signed one-slot movement. */
+bool sonicell_user_performance_cursor_move(unsigned *page, unsigned *row, int direction);
+
 /* Build Bank Select MSB/LSB + Program Change for a 1-based MIDI channel and zero-based slot. */
 bool sonicell_user_performance_select_build(uint8_t *out, size_t capacity,
                                              unsigned midi_channel, unsigned slot);
