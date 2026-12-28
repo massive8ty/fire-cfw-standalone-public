@@ -63,6 +63,7 @@
 #include "projects_name.h"                              /* Projects browser naming model */
 #include "projects_name_sysex.h"
 #include "sonicell_user_performance.h"
+#include "sonicell_performance_write.h"
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -797,6 +798,10 @@ static uint32_t pop_ms;
 static int menu_sel, menu_grp;                      /* the selected row, and which menu page is open (0 = the top) */
 static char menu_toast[22];
 static uint32_t menu_toast_ms;
+static sonicell_performance_write_transfer_t performance_write_transfer;
+static bool performance_write_active;
+static bool performance_write_armed;
+static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 
 /* live play */
 enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
@@ -2414,6 +2419,20 @@ static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_USER_SLOT) {
+        if (performance_write_armed) {
+            performance_write_armed = false;
+            if (!tud_midi_mounted()) { menu_toast_set("MIDI not ready"); return; }
+            if (performance_write_active) { menu_toast_set("WRITE busy"); return; }
+            if (!sonicell_performance_write_transfer_begin(&performance_write_transfer, 0x10u, m->n)) {
+                menu_toast_set("WRITE init error"); return;
+            }
+            performance_write_active = true;
+            user_performance_scan_active = false;
+            user_performance_scan_waiting = false;
+            patch_name_response_pending = false;
+            menu_toast_set("WRITE starting");
+            return;
+        }
         /* SonicCell Performance selection is global: use channel 1 and the USER bank. */
         uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
         if (!tud_midi_mounted()) {
@@ -2456,8 +2475,13 @@ static void menu_back(void)                         /* BROWSER: finish an edit, 
 static bool overlay_event(int idx, int pad)
 {
     if (menu_on) {
-        if (idx == IN_BROWSER) menu_back();
-        else if (idx == IN_SELECT) menu_push();
+        if (idx == IN_BROWSER) { performance_write_armed = false; menu_back(); }
+        else if (idx == IN_SELECT) {
+            if (menu_grp == 20 && fire_held(IN_SHIFT)) {
+                if (performance_write_active) menu_toast_set("WRITE busy");
+                else { performance_write_armed = true; menu_toast_set("SELECT=overwrite"); }
+            } else menu_push();
+        }
         else if (idx == IN_PLAY || idx == IN_STOP || idx == IN_SHIFT || idx == IN_ALT) return false;   /* transport + modifiers still work */
         dirty = true;
         return true;
@@ -4533,7 +4557,7 @@ static void crash_load(crash_info_t *ci)
     ci->sp = RTC->BKP15R; ci->stack_min = RTC->BKP16R;
 }
 
-static uint8_t sx[96];
+static uint8_t sx[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 static unsigned sx_len;
 static bool sx_on;
 
@@ -4690,7 +4714,10 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
             const uint8_t *hp; unsigned hn;
             if (sx_len == sizeof DFU && !memcmp(sx, DFU, sizeof DFU)) dfu_requested = true;
             else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u) {
-                if (!user_performance_name_receive(sx, sx_len) &&
+                if (performance_write_active &&
+                    sonicell_performance_write_transfer_receive(&performance_write_transfer, sx, sx_len)) {
+                    dirty = true;
+                } else if (!user_performance_name_receive(sx, sx_len) &&
                     !patch_name_receive(sx, sx_len) &&
                     !sonicell_effect_type_receive(sx, sx_len) &&
                     !sonicell_mfx_output_receive(sx, sx_len))
@@ -4976,9 +5003,24 @@ int main(void)
         crash_stage(ST_USB);
         tud_task();
         midi_task(now);
-        sonicell_effect_param_request_pump(ms_ticks);
-        patch_name_request_pump(ms_ticks);
-        user_performance_scan_pump(ms_ticks);
+        if (performance_write_active) {
+            size_t write_n = sonicell_performance_write_transfer_poll(
+                &performance_write_transfer, ms_ticks, performance_write_sysex,
+                sizeof performance_write_sysex);
+            if (write_n && midi_sendn(performance_write_sysex, (int)write_n))
+                sonicell_performance_write_transfer_mark_sent(&performance_write_transfer, ms_ticks);
+            if (performance_write_transfer.phase == SONICELL_PW_DONE) {
+                performance_write_active = false;
+                menu_toast_set("WRITE verified");
+            } else if (performance_write_transfer.phase == SONICELL_PW_FAILED) {
+                performance_write_active = false;
+                menu_toast_set("WRITE failed");
+            }
+        } else {
+            sonicell_effect_param_request_pump(ms_ticks);
+            patch_name_request_pump(ms_ticks);
+            user_performance_scan_pump(ms_ticks);
+        }
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
