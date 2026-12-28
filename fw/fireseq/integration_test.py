@@ -216,5 +216,26 @@ check("((gstep ? gstep - 1u : 0u) / PAGE) % (uint32_t)bars" in MAIN
 check("pat_live_cc_ms = ms_ticks;" in MAIN
       and "(uint32_t)(ms_ticks - pat_live_cc_ms) < 900u" in MAIN,
       "MUTE live CC feedback clears after a short inactivity timeout")
+# SonicCell Performance WRITE USB interruption and reconnect recovery.
+disconnect = re.search(
+    r"if \(performance_write_active && !tud_midi_mounted\(\)\)\s*\{"
+    r"\s*sonicell_performance_write_transfer_cancel\(&performance_write_transfer\);"
+    r"\s*performance_write_active = false;"
+    r"\s*menu_toast_set\(\"WRITE disconnected\"\);\s*\}",
+    MAIN,
+)
+check(disconnect is not None,
+      "USB-MIDI loss cancels the in-flight Performance WRITE before any further transfer polling")
+check("if (performance_write_active) {" in MAIN
+      and "if (write_n && midi_sendn(performance_write_sysex, (int)write_n))" in MAIN
+      and "sonicell_performance_write_transfer_mark_sent(&performance_write_transfer, ms_ticks);" in MAIN,
+      "WRITE transfer advances its send timer only after USB-MIDI accepts the packet")
+check("sonicell_sources_sent = false;" in MAIN
+      and "user_performance_scan_active = false;" in MAIN
+      and "user_performance_scan_waiting = false;" in MAIN
+      and "sonicell_effect_type_valid[section]=false;" in MAIN
+      and "sonicell_effect_param_invalidate(section);" in MAIN,
+      "USB-MIDI reconnect resets SonicCell ownership, scan and MFX readback state for a clean session")
+
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
