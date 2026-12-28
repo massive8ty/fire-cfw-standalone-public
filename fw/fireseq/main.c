@@ -1269,29 +1269,30 @@ static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
 
 static void sonicell_effect_param_request_pump(uint32_t now_ms)
 {
-    if (!tud_midi_mounted() || (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
-    bool output_page_active = mode == MODE_DRUM && sonicell_mfx_output_page;
-    if (output_page_active && sonicell_mfx_output_request_pump(now_ms)) return;
-    for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
-        for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
-            if (!sonicell_effect_param_requested[section][parameter]) continue;
-            if (sonicell_effect_param_sent[section][parameter]) {
-                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[section][parameter]) < 0) continue;
-                sonicell_effect_param_sent[section][parameter] = false;
-            }
-            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, parameter);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_param_sent[section][parameter] = true;
-                sonicell_effect_param_retry_ms[section][parameter] = now_ms + 350u;
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else {
-                sonicell_effect_param_next_send_ms = now_ms + 25u;
-            }
-            return;
-        }
+    /* Readback is demand-driven: never poll while FLAME is merely connected
+       or while the user is outside the SonicCell DRUM/MFX page. */
+    if (!tud_midi_mounted() || mode != MODE_DRUM ||
+        (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
+    bool output_page_active = sonicell_mfx_output_page &&
+        sonicell_section_get(sonicell_selected_section) < 3u;
+    if (output_page_active) {
+        (void)sonicell_mfx_output_request_pump(now_ms);
+        return;
     }
-    if (!output_page_active) (void)sonicell_mfx_output_request_pump(now_ms);
+    unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
+    for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+        if (!sonicell_effect_param_requested[active_section][parameter] ||
+            sonicell_effect_param_sent[active_section][parameter]) continue;
+        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, active_section, parameter);
+        if (n && midi_sendn(message, (int)n)) {
+            sonicell_effect_param_sent[active_section][parameter] = true;
+            sonicell_effect_param_next_send_ms = now_ms + 8u;
+        } else {
+            sonicell_effect_param_next_send_ms = now_ms + 25u;
+        }
+        return;
+    }
 }
 
 static void sonicell_mfx_output_request_all(unsigned section)
@@ -1306,7 +1307,11 @@ static bool sonicell_mfx_output_receive(const uint8_t *message,size_t length)
 }
 static void sonicell_effect_param_request_bank(unsigned section)
 {
-    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
+    if (section >= SONICELL_SECTION_COUNT) return;
+    if (!sonicell_effect_type_valid[section]) {
+        sonicell_effect_type_request(section);
+        return;
+    }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
     for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
         /* KNOB SELECT is an explicit refresh request for the four visible controls. */
@@ -1331,7 +1336,6 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
        Each KNOB SELECT press explicitly refreshes the next bank with four
        paced individual RQ1 requests instead of relying on a 16-slot bulk dump. */
     sonicell_effect_param_request_bank(section);
-    sonicell_mfx_output_request_all(section);
     return true;
 }
 
@@ -2775,6 +2779,34 @@ static void draw_patch_view(void)
     scr_lines_invert(lines, (uint8_t)(1u << (selected_row > 3 ? 3 : selected_row)));
 }
 
+static void sonicell_mfx_label_compact(const char *source, char out[13])
+{
+    static const struct { const char *from; const char *to; } abbreviations[] = {
+        {"Frequency","Freq"},{"Sensitivity","Sens"},{"Resonance","Res"},
+        {"Modulation","Mod"},{"Acceleration","Accel"},{"Feedback","Fbk"},
+        {"Balance","Bal"},{"Threshold","Thresh"},{"Parameter","Param"},
+        {"Velocity","Vel"},{"Position","Pos"}
+    };
+    char expanded[48]; size_t n=0;
+    if (!source) source="";
+    while (*source && n+1u<sizeof expanded) expanded[n++]=*source++;
+    expanded[n]='\\0';
+    for (unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a) {
+        char *at=strstr(expanded,abbreviations[a].from);
+        if (at) {
+            char temp[48]; size_t prefix=(size_t)(at-expanded);
+            size_t replacement=strlen(abbreviations[a].to);
+            size_t suffix=strlen(at+strlen(abbreviations[a].from));
+            memcpy(temp,expanded,prefix);
+            memcpy(temp+prefix,abbreviations[a].to,replacement);
+            memcpy(temp+prefix+replacement,at+strlen(abbreviations[a].from),suffix+1u);
+            memcpy(expanded,temp,sizeof expanded);
+        }
+    }
+    size_t i=0; while(i<12u && expanded[i]) { out[i]=expanded[i]; ++i; }
+    out[i]='\\0';
+}
+
 static void __attribute__((noinline)) render(void)
 {
     char buf[24], *o;
@@ -2808,7 +2840,9 @@ static void __attribute__((noinline)) render(void)
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
             if (!label[0] || !native) continue; /* only catalogued Roland parameters are editable */
-            draw_text(0, y, label, 1);
+            char compact_label[13];
+            sonicell_mfx_label_compact(label, compact_label);
+            draw_text(0, y, compact_label, 1);
             if (sonicell_effect_param_valid[section][parameter]) {
                 int raw = sonicell_effect_params[section][parameter];
                 (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
@@ -4001,7 +4035,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (down && sonicell_section_select(&sonicell_selected_section, (unsigned)row)) {
                 static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1", "MFX2", "MFX3", "Chorus"};
                 char *o = cat(status_line, "Focus: "); cat(o, section_names[sonicell_selected_section]);
-                sonicell_effect_param_request_bank(sonicell_selected_section);
+                if (!sonicell_effect_type_valid[sonicell_selected_section])
+                    sonicell_effect_type_request(sonicell_selected_section);
+                else sonicell_effect_param_request_bank(sonicell_selected_section);
                 dirty = true;
             }
             continue;
@@ -4951,11 +4987,8 @@ int main(void)
                 uint8_t sysex[SONICELL_SOURCE_MESSAGES_MAX];
                 size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
                 if (sysex_n) midi_sendn(sysex, (int)sysex_n);
-                /* Rebuild the live cache from the SonicCell after every USB reconnect.
-                   Parameter requests are only valid once the corresponding effect type
-                   has been read back, so request all four section types first. */
-                for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section)
-                    sonicell_effect_type_request(section);
+                /* Do not request effect types or parameters on USB connect.
+                   MFX readback begins only after the user selects an MFX section. */
                 /* Restore the saved 16-Part output matrix after the Performance effect sources. */
                 uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
                 size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
