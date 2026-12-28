@@ -205,6 +205,13 @@ int main(void)
         assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
         assert(strcmp(value, "2.0 ms") == 0);
 
+        /* Effect 51 SHUFFLE DELAY: Roland documents Balance and Level after High Gain. */
+        assert(sonicell_mfx_param_info(51,11,&info));
+        assert(info.minimum==-100 && info.maximum==100);
+        assert(info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_value_valid(&info,0));
+        assert(sonicell_mfx_param_info(51,12,&info));
+        assert(info.minimum==0 && info.maximum==127);
         assert(!sonicell_mfx_param_info(66, 0, &info));
         assert(!sonicell_mfx_param_info(5, 16, &info));
         assert(!sonicell_mfx_param_info(5, 0, NULL));
