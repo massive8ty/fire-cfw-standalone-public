@@ -706,8 +706,14 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
     /* SonicCell frequency controls may use zero as BYPASS even when their
        documented audible range starts above zero. Otherwise validate against
        each effect's actual metadata instead of imposing a global 200 Hz floor. */
-    if(info->unit==SONICELL_MFX_UNIT_HZ)
-        return raw==0 || (raw>=info->minimum && raw<=info->maximum);
+    if(info->unit==SONICELL_MFX_UNIT_HZ) {
+        if (raw == 0) return true; /* SonicCell BYPASS */
+        /* The 0..8000 Hz delay-frequency family has a 200 Hz minimum
+           for active values; other Hz parameters use their own metadata. */
+        if (info->minimum == 0 && info->maximum == 8000)
+            return raw >= 200 && raw <= 8000;
+        return raw >= info->minimum && raw <= info->maximum;
+    }
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&labels,&count))return false;
         for(unsigned i=0;i<count;i++)if(raw==values[i])return true;
