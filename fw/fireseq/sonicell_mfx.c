@@ -814,7 +814,7 @@ int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw
         if (raw > 8000) raw = 8000;
         return (int)(((int64_t)(raw-200)*100+3900)/7800);
     }
-    if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&labels,&count)){
+    if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&count)){
         for(unsigned i=0;i<count;i++)if(raw==values[i])return count<=1u?0:(int)((i*100u+(count-1u)/2u)/(count-1u));
         return 0;
     }
