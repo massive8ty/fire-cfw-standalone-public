@@ -89,7 +89,8 @@ int main(void)
         assert(memcmp(packet + 7u, destination_address, 4u) == 0);
         assert(memcmp(packet + 11u, payload, sizeof payload) == 0);
         sonicell_performance_write_transfer_mark_sent(&transfer, 20u);
-        n = sonicell_performance_write_transfer_poll(&transfer, 21u, packet, sizeof packet);
+        assert(sonicell_performance_write_transfer_poll(&transfer, 21u, packet, sizeof packet) == 0u);
+        n = sonicell_performance_write_transfer_poll(&transfer, 40u, packet, sizeof packet);
         assert(n == 17u && packet[6] == 0x11u);
         assert(memcmp(packet + 7u, destination_address, 4u) == 0);
         sonicell_performance_write_transfer_mark_sent(&transfer, 21u);
