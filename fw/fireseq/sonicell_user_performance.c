@@ -49,6 +49,7 @@ bool sonicell_user_performance_response_parse(
     if (!message || !slot || !name ||
         length != SONICELL_USER_PERFORMANCE_RESPONSE_MAX ||
         message[0] != 0xf0u || message[1] != 0x41u ||
+        message[2] != SONICELL_USER_PERFORMANCE_DEVICE_ID ||
         message[3] != 0u || message[4] != 0u || message[5] != 0x25u ||
         message[6] != 0x12u || message[7] != 0x20u ||
         message[8] >= SONICELL_USER_PERFORMANCE_COUNT ||
