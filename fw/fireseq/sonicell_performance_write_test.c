@@ -66,6 +66,48 @@ int main(void)
                                                      incoming, sizeof payload + 13u,
                                                      0x10u, 5u, 1u) == 0u);
     }
-    puts("SonicCell Performance WRITE protocol tests passed");
+
+    /* Exercise a complete source -> destination -> readback transaction. */
+    {
+        sonicell_performance_write_transfer_t transfer;
+        uint8_t packet[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
+        uint8_t payload[0x38u];
+        uint8_t source_address[4] = {0x10u,0u,0u,0u};
+        uint8_t destination_address[4] = {0x20u,5u,0u,0u};
+        for (unsigned i = 0; i < sizeof payload; ++i) payload[i] = (uint8_t)(i & 0x7fu);
+        assert(sonicell_performance_write_transfer_begin(&transfer, 0x10u, 5u));
+        assert(transfer.phase == SONICELL_PW_SEND_SOURCE);
+        size_t n = sonicell_performance_write_transfer_poll(&transfer, 10u, packet, sizeof packet);
+        assert(n == 17u && packet[6] == 0x11u);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 10u);
+        n = sonicell_dt1_build(packet, sizeof packet, 0x10u,
+                               source_address, payload, sizeof payload);
+        assert(sonicell_performance_write_transfer_receive(&transfer, packet, n));
+        assert(transfer.phase == SONICELL_PW_SEND_DESTINATION);
+        n = sonicell_performance_write_transfer_poll(&transfer, 20u, packet, sizeof packet);
+        assert(n == sizeof payload + 13u && packet[6] == 0x12u);
+        assert(memcmp(packet + 7u, destination_address, 4u) == 0);
+        assert(memcmp(packet + 11u, payload, sizeof payload) == 0);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 20u);
+        n = sonicell_performance_write_transfer_poll(&transfer, 21u, packet, sizeof packet);
+        assert(n == 17u && packet[6] == 0x11u);
+        assert(memcmp(packet + 7u, destination_address, 4u) == 0);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 21u);
+        n = sonicell_dt1_build(packet, sizeof packet, 0x10u,
+                               destination_address, payload, sizeof payload);
+        assert(sonicell_performance_write_transfer_receive(&transfer, packet, n));
+        assert(transfer.phase == SONICELL_PW_SEND_SOURCE);
+        assert(sonicell_performance_write_transfer_completed(&transfer) == 1u);
+        /* A timeout retries a request twice, then fails closed. */
+        (void)sonicell_performance_write_transfer_poll(&transfer, 1022u, packet, sizeof packet);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 1022u);
+        (void)sonicell_performance_write_transfer_poll(&transfer, 2023u, packet, sizeof packet);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 2023u);
+        (void)sonicell_performance_write_transfer_poll(&transfer, 3024u, packet, sizeof packet);
+        sonicell_performance_write_transfer_mark_sent(&transfer, 3024u);
+        (void)sonicell_performance_write_transfer_poll(&transfer, 4025u, packet, sizeof packet);
+        assert(transfer.phase == SONICELL_PW_FAILED);
+    }
+\n    puts("SonicCell Performance WRITE protocol tests passed");
     return 0;
 }
