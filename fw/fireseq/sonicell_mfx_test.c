@@ -1,0 +1,597 @@
+#include "sonicell_mfx.h"
+
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    static const uint8_t expected_addresses[4][4] = {
+        {0x10, 0x00, 0x00, 0x30},
+        {0x10, 0x00, 0x00, 0x31},
+        {0x10, 0x00, 0x00, 0x32},
+        {0x10, 0x00, 0x00, 0x33}
+    };
+    uint8_t out[SONICELL_SOURCE_MESSAGES_MAX];
+    size_t n = sonicell_mfx_sources_build(out, sizeof out, 0x10);
+    assert(n == sizeof out);
+
+    for (size_t i = 0; i < 4u; ++i) {
+        const uint8_t *m = out + i * 14u;
+        assert(m[0] == 0xf0 && m[1] == 0x41 && m[2] == 0x10);
+        assert(m[5] == 0x25 && m[6] == 0x12);
+        assert(memcmp(m + 7, expected_addresses[i], 4u) == 0);
+        assert(m[11] == 0x00); /* PFM */
+        assert(m[12] == (uint8_t)((128u - ((0x10u + expected_addresses[i][3]) & 0x7fu)) & 0x7fu));
+        assert(m[13] == 0xf7);
+    }
+    assert(sonicell_mfx_sources_build(out, sizeof out - 1u, 0x10) == 0u);
+    assert(sonicell_mfx_sources_build(out, sizeof out, 0x80) == 0u);
+    {
+        uint8_t selected = SONICELL_SECTION_MFX1;
+        assert(sonicell_section_get(selected) == SONICELL_SECTION_MFX1);
+        for (unsigned button = 0; button < SONICELL_SECTION_COUNT; ++button) {
+            assert(sonicell_section_select(&selected, button));
+            assert(sonicell_section_get(selected) == (sonicell_section_t)button);
+        }
+        assert(!sonicell_section_select(&selected, 4));
+        assert(selected == SONICELL_SECTION_CHORUS);
+        assert(!sonicell_section_select(NULL, 0));
+        assert(sonicell_section_get(0xff) == SONICELL_SECTION_MFX1);
+    }
+
+
+    {
+        /* Captured SonicCell USB-MIDI reply: MFX1 parameter 0, raw value 2. */
+        static const uint8_t reply[17]={
+            0xf0,0x41,0x10,0x00,0x00,0x25,0x12,0x10,0x00,0x02,0x11,
+            0x08,0x00,0x00,0x02,0x53,0xf7
+        };
+        uint8_t bad[sizeof reply];
+        unsigned section=99,parameter=99;
+        int32_t value=99999;
+        assert(sonicell_effect_param_response_parse(reply,sizeof reply,&section,&parameter,&value));
+        assert(section==SONICELL_SECTION_MFX1 && parameter==0u && value==2);
+        memcpy(bad,reply,sizeof bad);
+        bad[15]^=1u;
+        assert(!sonicell_effect_param_response_parse(bad,sizeof bad,&section,&parameter,&value));
+    }
+
+    {
+        static const uint8_t addresses[4][4] = {
+            {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
+            {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
+        };
+        uint8_t types[SONICELL_SECTION_COUNT] = {0,0,0,0};
+        uint8_t msg[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+        for (unsigned section=0; section<SONICELL_SECTION_COUNT; ++section) {
+            uint8_t maximum = section == SONICELL_SECTION_CHORUS ? 3u : 65u;
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,section,maximum)==sizeof msg);
+            assert(memcmp(msg+7,addresses[section],4u)==0);
+            assert(msg[11]==maximum && msg[13]==0xf7);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,section,(uint8_t)(maximum+1u))==0u);
+            assert(sonicell_effect_type_turn(types,section,-1,msg,sizeof msg,0x10)==sizeof msg);
+            assert(sonicell_effect_type_get(types,section)==maximum);
+            assert(sonicell_effect_type_turn(types,section,1,msg,sizeof msg,0x10)==sizeof msg);
+            assert(sonicell_effect_type_get(types,section)==0u);
+            assert(memcmp(msg+7,addresses[section],4u)==0);
+            assert(((unsigned)msg[7]+msg[8]+msg[9]+msg[10]+msg[11]+msg[12])%128u==0u);
+        }
+        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_MFX1,66,msg,sizeof msg,0x10)==sizeof msg);
+        assert(sonicell_effect_type_get(types,SONICELL_SECTION_MFX1)==0u);
+        assert(sonicell_effect_type_turn(types,SONICELL_SECTION_CHORUS,5,msg,sizeof msg,0x10)==sizeof msg);
+        assert(sonicell_effect_type_get(types,SONICELL_SECTION_CHORUS)==1u);
+        assert(sonicell_effect_type_turn(types,4,1,msg,sizeof msg,0x10)==0u);
+        assert(sonicell_effect_type_turn(NULL,0,1,msg,sizeof msg,0x10)==0u);
+        assert(sonicell_effect_type_turn(types,0,1,msg,sizeof msg-1u,0x10)==0u);
+        assert(sonicell_effect_type_build(msg,sizeof msg,0x10,4,0)==0u);
+    }
+
+
+    {
+        static const uint8_t expected[4][4]={{0x10,0,0x02,0x11},{0x10,0,0x08,0x11},{0x10,0,0x0a,0x11},{0x10,0,0x04,0x04}};
+        uint8_t msg[SONICELL_EFFECT_PARAM_MESSAGE_MAX],rq[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        for(unsigned section=0;section<4;section++){
+            uint8_t addr[4]; unsigned ps=99,pi=99; int32_t value=99999;
+            assert(sonicell_effect_param_address(section,0,addr)); assert(memcmp(addr,expected[section],4)==0);
+            assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,0,0)==17u);
+            assert(msg[11]==8 && msg[12]==0 && msg[13]==0 && msg[14]==0);
+            assert(sonicell_effect_param_request_build(rq,sizeof rq,0x10,section,0)==17u);
+            assert(rq[6]==0x11 && memcmp(rq+7,expected[section],4)==0);
+            assert(sonicell_effect_param_request_build(rq,sizeof rq-1u,0x10,section,0)==0u);
+            for(int32_t v=-20000;v<=20000;v+=40000){
+                assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,15,v)==17u);
+                assert(sonicell_effect_param_response_parse(msg,17u,&ps,&pi,&value));
+                assert(ps==section && pi==15u && value==v);
+            }
+        }
+        assert(!sonicell_effect_param_address(4,0,(uint8_t[4]){0}));
+        assert(sonicell_effect_param_build(msg,sizeof msg,0x10,0,0,20001)==0u);
+        assert(sonicell_effect_param_build(msg,sizeof msg,0x10,16,0,0)==0u);
+        assert(!sonicell_effect_param_response_parse(msg,17u,NULL,NULL,NULL));
+    }
+
+
+    {
+        static const uint8_t addresses[4][4]={{0x10,0,0x02,0},{0x10,0,0x08,0},{0x10,0,0x0a,0},{0x10,0,0x04,0}};
+        uint8_t rq[SONICELL_EFFECT_PARAM_REQUEST_MAX],msg[14],type=0xff; unsigned section=99;
+        for(unsigned s=0;s<4;s++){
+            assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,s)==17u);
+            assert(rq[6]==0x11 && memcmp(rq+7,addresses[s],4u)==0);
+            assert(rq[11]==0 && rq[12]==0 && rq[13]==0 && rq[14]==1 && rq[16]==0xf7);
+            assert(sonicell_effect_type_build(msg,sizeof msg,0x10,s,s==SONICELL_SECTION_CHORUS?3u:65u)==14u);
+            assert(sonicell_effect_type_response_parse(msg,sizeof msg,&section,&type));
+            assert(section==s && type==(s==SONICELL_SECTION_CHORUS?3u:65u));
+        }
+        assert(sonicell_effect_type_request_build(rq,sizeof rq,0x10,4)==0u);
+        assert(sonicell_effect_type_request_build(rq,sizeof rq-1u,0x10,0)==0u);
+        assert(!sonicell_effect_type_response_parse(msg,sizeof msg,NULL,&type));
+    }
+
+
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(1, 2, &info)); /* EQ Mid1 Freq */
+        assert(info.minimum == 200 && info.maximum == 8000);
+        assert(sonicell_mfx_param_percent(&info, 200) == 0);
+        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "1000 Hz") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
+        assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
+
+        assert(sonicell_mfx_param_info(5, 7, &info)); /* Super Filter Rate */
+        assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
+        assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
+        assert(strcmp(value, "0.05 Hz") == 0);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "10.00 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(5, 0, &info));
+        assert(sonicell_mfx_param_format(&info, 2, value, sizeof value));
+        assert(strcmp(value, "HPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
+        assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
+
+        /* Auto Wah has LPF/BPF only; do not reuse OFF/LPF/HPF from chorus. */
+        assert(sonicell_mfx_param_info(8, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, 0));
+        assert(sonicell_mfx_param_value_valid(&info, 1));
+        assert(!sonicell_mfx_param_value_valid(&info, 2));
+        assert(sonicell_mfx_param_format(&info, 0, value, sizeof value));
+        assert(strcmp(value, "LPF") == 0);
+        assert(sonicell_mfx_param_format(&info, 1, value, sizeof value));
+        assert(strcmp(value, "BPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 0, 1) == 1);
+        /* Chorus retains its distinct OFF/LPF/HPF filter choices. */
+        assert(sonicell_mfx_param_info(23, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, 2));
+
+        assert(sonicell_mfx_param_info(23, 2, &info)); /* Chorus pre-delay */
+        assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
+        assert(strcmp(value, "2.0 ms") == 0);
+        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
+
+        assert(!sonicell_mfx_param_info(66, 0, &info));
+        assert(!sonicell_mfx_param_info(5, 16, &info));
+        assert(!sonicell_mfx_param_info(5, 0, NULL));
+    }
+
+
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(1, 0, &info));
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"200 Hz")==0);
+        assert(sonicell_mfx_param_format(&info,2,value,sizeof value) && strcmp(value,"400 Hz")==0);
+        assert(sonicell_mfx_param_info(1, 4, &info));
+        assert(sonicell_mfx_param_format(&info,5,value,sizeof value) && strcmp(value,"0.5")==0);
+        assert(sonicell_mfx_param_format(&info,80,value,sizeof value) && strcmp(value,"8.0")==0);
+        assert(sonicell_mfx_param_info(1, 8, &info));
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2 kHz")==0);
+        assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8 kHz")==0);
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(1,9,&info));
+            assert(sonicell_mfx_param_decode_wire(&info,-13,&semantic) && semantic==-13);
+            assert(sonicell_mfx_param_format(&info,semantic,value,sizeof value) && strcmp(value,"-13 dB")==0);
+            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire) && wire==-13);
+        }
+        /* Parameter metadata limits are semantic limits; the DT1 codec alone
+           handles Roland's 0x8000 bias for the four-nibble payload. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(3,0,&info)); /* Isolator -60..+4 dB */
+            assert(sonicell_mfx_param_decode_wire(&info,-60,&semantic) && semantic==-60);
+            assert(sonicell_mfx_param_decode_wire(&info,4,&semantic) && semantic==4);
+            assert(sonicell_mfx_param_encode_wire(&info,-60,&wire) && wire==-60);
+            assert(sonicell_mfx_param_encode_wire(&info,4,&wire) && wire==4);
+            assert(!sonicell_mfx_param_decode_wire(&info,65,&semantic));
+        }
+        {
+            sonicell_mfx_param_info_t pan={-64,63,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_PAN,0};
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_decode_wire(&pan,-64,&semantic) && semantic==-64);
+            assert(sonicell_mfx_param_decode_wire(&pan,0,&semantic) && semantic==0);
+            assert(sonicell_mfx_param_decode_wire(&pan,63,&semantic) && semantic==63);
+            assert(sonicell_mfx_param_encode_wire(&pan,-64,&wire) && wire==-64);
+            assert(sonicell_mfx_param_encode_wire(&pan,0,&wire) && wire==0);
+            assert(sonicell_mfx_param_encode_wire(&pan,63,&wire) && wire==63);
+        }
+        /* Negative enum values (e.g. Super Filter slope) remain native values. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(5,1,&info));
+            assert(sonicell_mfx_param_decode_wire(&info,-24,&semantic) && semantic==-24);
+            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
+        }
+        /* Bipolar continuous ranges preserve their signed native values. */
+        {
+            int32_t semantic=0,wire=0;
+            assert(sonicell_mfx_param_info(30,6,&info)); /* -98..+98 feedback */
+            assert(sonicell_mfx_param_decode_wire(&info,98,&semantic) && semantic==98);
+            assert(sonicell_mfx_param_encode_wire(&info,-98,&wire) && wire==-98);
+            assert(sonicell_mfx_param_info(14,1,&info)); /* -100..+100 speed */
+            assert(sonicell_mfx_param_decode_wire(&info,100,&semantic) && semantic==100);
+            assert(sonicell_mfx_param_encode_wire(&info,-100,&wire) && wire==-100);
+            assert(sonicell_mfx_param_info(26,4,&info)); /* -20..+20 depth deviation */
+            assert(sonicell_mfx_param_decode_wire(&info,20,&semantic) && semantic==20);
+            assert(sonicell_mfx_param_encode_wire(&info,-20,&wire) && wire==-20);
+            assert(sonicell_mfx_param_info(61,0,&info)); /* -24..+12 coarse */
+            assert(sonicell_mfx_param_decode_wire(&info,12,&semantic) && semantic==12);
+            assert(sonicell_mfx_param_encode_wire(&info,-24,&wire) && wire==-24);
+            assert(sonicell_mfx_param_info(61,1,&info)); /* -100..+100 fine */
+            assert(sonicell_mfx_param_decode_wire(&info,100,&semantic) && semantic==100);
+        }
+
+        assert(sonicell_mfx_param_info(1, 2, &info));
+        assert(info.minimum == 200 && info.maximum == 8000);
+        assert(sonicell_mfx_param_percent(&info, 200) == 0);
+        assert(sonicell_mfx_param_percent(&info, 8000) == 100);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "1000 Hz") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);
+        assert(sonicell_mfx_param_adjust(&info, 7999, 10) == 8000);
+
+        assert(sonicell_mfx_param_info(5, 7, &info));
+        assert(info.minimum == 5 && info.maximum == 1000 && info.scale == 100);
+        assert(sonicell_mfx_param_format(&info, 5, value, sizeof value));
+        assert(strcmp(value, "0.05 Hz") == 0);
+        assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
+        assert(strcmp(value, "10.00 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(5, 0, &info));
+        assert(sonicell_mfx_param_format(&info, 2, value, sizeof value));
+        assert(strcmp(value, "HPF") == 0);
+        assert(sonicell_mfx_param_adjust(&info, 2, 1) == 3);
+        assert(sonicell_mfx_param_adjust(&info, 3, 1) == 3);
+
+        assert(sonicell_mfx_param_info(23, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 20, value, sizeof value));
+        assert(strcmp(value, "2.0 ms") == 0);
+        assert(sonicell_mfx_param_percent(&info, 1000) == 100);
+
+        assert(sonicell_mfx_param_info(4, 0, &info));
+        assert(info.minimum == 50 && info.maximum == 125);
+        assert(sonicell_mfx_param_format(&info, 80, value, sizeof value));
+        assert(strcmp(value, "80 Hz") == 0);
+
+        assert(sonicell_mfx_param_info(3, 0, &info));
+        assert(sonicell_mfx_param_value_valid(&info, -60));
+        assert(!sonicell_mfx_param_value_valid(&info, -61));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "+4 dB") == 0);
+
+        assert(sonicell_mfx_param_info(9, 2, &info));
+        assert(sonicell_mfx_param_format(&info, 4, value, sizeof value));
+        assert(strcmp(value, "u") == 0);
+        assert(sonicell_mfx_param_info(10, 1, &info));
+        assert(sonicell_mfx_param_format(&info, 3, value, sizeof value));
+        assert(strcmp(value, "3") == 0);
+
+        assert(sonicell_mfx_param_info(23, 8, &info));
+        assert(sonicell_mfx_param_format(&info, 35, value, sizeof value));
+        assert(strcmp(value, "D65:35W") == 0);
+        assert(!sonicell_mfx_param_info(66, 0, &info));
+        assert(!sonicell_mfx_param_info(5, 16, &info));
+        assert(!sonicell_mfx_param_info(5, 0, NULL));
+    }
+
+
+    /* Roland Owner's Manual effects 26-30: complete native metadata. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(26,0,&info) && info.minimum==0 && info.maximum==1000 && info.scale==10);
+        assert(sonicell_mfx_param_info(26,1,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(26,3,&info) && info.minimum==0 && info.maximum==20);
+        assert(sonicell_mfx_param_info(26,4,&info) && info.minimum==-20 && info.maximum==20);
+        assert(sonicell_mfx_param_info(27,3,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(27,5,&info) && info.minimum==0 && info.maximum==180 && info.unit==SONICELL_MFX_UNIT_DEG);
+        assert(sonicell_mfx_param_info(28,4,&info) && info.minimum==-15 && info.maximum==15 && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(29,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,2));
+        assert(!sonicell_mfx_param_value_valid(&info,3));
+        assert(sonicell_mfx_param_info(29,6,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,1));
+        assert(sonicell_mfx_param_info(30,6,&info) && info.minimum==-98 && info.maximum==98 && info.unit==SONICELL_MFX_UNIT_PERCENT);
+        assert(sonicell_mfx_param_info(30,11,&info) && info.minimum==0 && info.maximum==127);
+        assert(!sonicell_mfx_param_info(26,8,&info));
+        assert(!sonicell_mfx_param_info(31,13,&info));
+    }
+
+
+    /* Roland Owner's Manual effects 32-38: split-band modulation and drive metadata. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(32,0,&info) && info.minimum==200 && info.maximum==8000);
+        assert(sonicell_mfx_param_info(32,2,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100);
+        assert(sonicell_mfx_param_info(32,9,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(33,5,&info) && info.minimum==-98 && info.maximum==98 && info.unit==SONICELL_MFX_UNIT_PERCENT);
+        assert(sonicell_mfx_param_info(34,6,&info) && info.minimum==10 && info.maximum==2000 && info.scale==100);
+        assert(sonicell_mfx_param_info(34,12,&info) && info.minimum==10 && info.maximum==2000 && info.scale==100);
+        assert(sonicell_mfx_param_info(35,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,3));
+        assert(!sonicell_mfx_param_value_valid(&info,4));
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"SMALL")==0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"BUILT-IN")==0);
+        assert(sonicell_mfx_param_format(&info,2,label,sizeof label) && strcmp(label,"2-STACK")==0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"3-STACK")==0);
+        assert(sonicell_mfx_param_info(37,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(38,7,&info) && info.minimum==0 && info.maximum==127);
+    }
+
+
+    /* Roland Owner's Manual effects 39-42: guitar amp, compressor, limiter and gate. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(39,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(39,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,12));
+        assert(!sonicell_mfx_param_value_valid(&info,13));
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"CLEAN TWIN")==0);
+        assert(sonicell_mfx_param_format(&info,12,label,sizeof label) && strcmp(label,"FUZZ")==0);
+        assert(sonicell_mfx_param_info(39,4,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"LOW")==0);
+        assert(sonicell_mfx_param_format(&info,2,label,sizeof label) && strcmp(label,"HIGH")==0);
+        assert(sonicell_mfx_param_info(39,11,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"SMALL 1")==0);
+        assert(sonicell_mfx_param_format(&info,15,label,sizeof label) && strcmp(label,"3-STACK")==0);
+        assert(sonicell_mfx_param_info(39,12,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"1")==0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"3")==0);
+        assert(sonicell_mfx_param_info(39,12,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(40,2,&info) && info.minimum==0 && info.maximum==18 && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(41,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"100:1")==0);
+        assert(sonicell_mfx_param_info(42,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"GATE")==0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"DUCK")==0);
+
+    }
+
+
+    /* Roland Owner's Manual effects 43-48: delay families and note-synchronised modes. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(43,0,&info) && info.minimum==0 && info.maximum==1300);
+        assert(sonicell_mfx_param_info(43,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(43,4,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(43,6,&info) && info.minimum==0 && info.maximum==8000);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,200) && sonicell_mfx_param_value_valid(&info,8000));
+        assert(!sonicell_mfx_param_value_valid(&info,100));
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"BYPASS")==0);
+        assert(sonicell_mfx_param_adjust(&info,0,1)==200 && sonicell_mfx_param_adjust(&info,200,-1)==0);
+        assert(sonicell_mfx_param_info(44,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(44,4,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(45,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"MSEC")==0);
+        assert(sonicell_mfx_param_info(45,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,21,label,sizeof label) && strcmp(label,"2/1")==0);
+        assert(sonicell_mfx_param_info(46,9,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
+
+    }
+
+
+    /* Roland Owner's Manual effects 49-54: multi-tap, reverse, shuffle and time-control delays. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(49,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(49,4,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_mfx_param_info(49,6,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(50,0,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(50,1,&info) && info.maximum==1300);
+        assert(sonicell_mfx_param_info(50,3,&info) && info.maximum==8000);
+        assert(sonicell_mfx_param_info(50,15,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(51,1,&info) && info.minimum==0 && info.maximum==100);
+        assert(sonicell_mfx_param_info(51,2,&info) && info.minimum==0 && info.maximum==15);
+        assert(sonicell_mfx_param_info(51,5,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(51,6,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(52,8,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(52,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(53,0,&info) && info.maximum==1300);
+        assert(sonicell_mfx_param_info(53,1,&info) && info.maximum==15);
+        assert(sonicell_mfx_param_info(54,0,&info) && info.maximum==2600);
+        assert(sonicell_mfx_param_info(54,1,&info) && info.maximum==15);
+
+    }
+
+
+    /* Roland Owner's Manual effects 55-60: tape echo, lo-fi and phonograph. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sonicell_mfx_param_info(55,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,6));
+        assert(sonicell_mfx_param_format(&info,6,label,sizeof label) && strcmp(label,"S+M+L")==0);
+        assert(sonicell_mfx_param_info(55,8,&info) && info.minimum==0 && info.maximum==5);
+        assert(sonicell_mfx_param_info(56,0,&info) && info.minimum==1 && info.maximum==9);
+        assert(sonicell_mfx_param_info(56,1,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(56,3,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"PINK")==0);
+        assert(sonicell_mfx_param_info(56,6,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"RND")==0);
+        assert(sonicell_mfx_param_info(56,9,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,50) && sonicell_mfx_param_value_valid(&info,60));
+        assert(sonicell_mfx_param_info(57,0,&info) && info.minimum==1 && info.maximum==6);
+        assert(sonicell_mfx_param_info(57,1,&info) && info.minimum==1 && info.maximum==9);
+        assert(sonicell_mfx_param_info(57,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(58,3,&info) && info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(59,0,&info) && info.minimum==0 && info.maximum==15);
+        assert(sonicell_mfx_param_info(59,1,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(sonicell_mfx_param_info(60,2,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_info(60,11,&info) && info.unit==SONICELL_MFX_UNIT_BALANCE);
+        assert(sonicell_mfx_param_info(60,12,&info) && info.maximum==127);
+
+    }
+
+
+    /* Effect 31 has a non-monotonic metadata offset; its explicit count remains 13. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(31,12,&info));
+        assert(!sonicell_mfx_param_info(31,13,&info));
+    }
+
+    /* Roland Owner's Manual effects 61-65: pitch shifters and reverbs. */
+    {
+        sonicell_mfx_param_info_t info;
+        char label[24];
+        assert(sizeof(sonicell_mfx_param_info_t)==8);
+        assert(sonicell_mfx_param_info(61,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(61,1,&info) && info.minimum==-100 && info.maximum==100 && info.step==2);
+        assert(sonicell_mfx_param_info(61,2,&info) && info.maximum==1300 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_mfx_param_info(61,3,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_mfx_param_info(62,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(62,4,&info) && info.unit==SONICELL_MFX_UNIT_PAN);
+        assert(sonicell_mfx_param_info(62,15,&info) && info.maximum==127);
+        assert(sonicell_mfx_param_info(63,0,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(63,15,&info) && info.minimum==-24 && info.maximum==12);
+        assert(sonicell_mfx_param_info(64,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"ROOM1")==0);
+        assert(sonicell_mfx_param_format(&info,5,label,sizeof label) && strcmp(label,"HALL2")==0);
+        assert(sonicell_mfx_param_info(64,1,&info) && info.maximum==1000 && info.scale==10 && info.decimals==1);
+        assert(sonicell_mfx_param_info(64,3,&info) && info.maximum==8000);
+        assert(sonicell_mfx_param_info(65,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"NORMAL")==0);
+        assert(sonicell_mfx_param_format(&info,3,label,sizeof label) && strcmp(label,"SWEEP2")==0);
+        assert(sonicell_mfx_param_info(65,1,&info) && info.maximum==1000 && info.scale==10);
+        assert(sonicell_mfx_param_info(65,2,&info) && info.minimum==5 && info.maximum==500 && info.scale==1 && info.decimals==0 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_mfx_param_info(65,3,&info) && info.unit==SONICELL_MFX_UNIT_DB);
+        assert(!sonicell_mfx_param_info(66,0,&info));
+    }
+
+
+    /* Performance Chorus uses a different schema from MFX effects 1-65. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,0,&info) && info.minimum==5 && info.maximum==1000 && info.scale==100 && info.unit==SONICELL_MFX_UNIT_HZ);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,2,&info) && info.maximum==1000 && info.scale==10 && info.decimals==1 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,4,&info) && info.minimum==0 && info.maximum==180 && info.unit==SONICELL_MFX_UNIT_DEG);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,5,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_value_valid(&info,0) && sonicell_mfx_param_value_valid(&info,1) && sonicell_mfx_param_value_valid(&info,2));
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,1,6,&info) && info.minimum==200 && info.maximum==8000);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,0,&info) && info.minimum==200 && info.maximum==1000 && info.scale==1 && info.unit==SONICELL_MFX_UNIT_MS);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,3,&info) && info.minimum==-98 && info.maximum==98);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,4,&info) && info.maximum==127);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,5,&info) && info.maximum==127);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,6,&info) && info.maximum==127);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,2,7,&info) && info.maximum==8000);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,0,&info) && info.minimum==0 && info.maximum==7);
+        assert(sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,6,&info) && info.maximum==127);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,1,0)==40u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,1,4)==47u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,1,5)==33u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,2,0)==174u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,2,4)==179u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,2,7)==151u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,3,6)==153u);
+        assert(sonicell_effect_param_label_id(SONICELL_SECTION_CHORUS,3,7)==0u);
+        assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,0,0,&info));
+        assert(!sonicell_effect_param_info(SONICELL_SECTION_CHORUS,3,7,&info));
+    }
+
+    /* Exercise the complete SysEx parameter round-trip used by the live MFX cache.
+       The DT1 parser returns wire units; the UI cache must store semantic values. */
+    {
+        uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+        unsigned section = 99u, parameter = 99u;
+        int32_t wire = 0, semantic = 0, encoded = 0;
+        sonicell_mfx_param_info_t info;
+        size_t length;
+
+        /* Isolator: semantic -60 dB remains signed -60 through DT1. */
+        assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 3, 0, &info));
+        assert(sonicell_mfx_param_encode_wire(&info, -60, &encoded) && encoded == -60);
+        length = sonicell_effect_param_build(message, sizeof message, 0x10,
+                                             SONICELL_SECTION_MFX1, 0, encoded);
+        assert(length == sizeof message);
+        assert(sonicell_effect_param_response_parse(message, length, &section, &parameter, &wire));
+        assert(section == SONICELL_SECTION_MFX1 && parameter == 0 && wire == -60);
+        assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -60);
+
+        /* Super Filter slope is a negative enum, not a min-offset continuous value. */
+        assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 5, 1, &info));
+        assert(sonicell_mfx_param_encode_wire(&info, -24, &encoded) && encoded == -24);
+        length = sonicell_effect_param_build(message, sizeof message, 0x10,
+                                             SONICELL_SECTION_MFX1, 1, encoded);
+        assert(length == sizeof message);
+        assert(sonicell_effect_param_response_parse(message, length, &section, &parameter, &wire));
+        assert(section == SONICELL_SECTION_MFX1 && parameter == 1 && wire == -24);
+        assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -24);
+    }
+
+    /* Exhaustively validate every catalogued parameter for effects 1..65.
+       This catches missing parameter definitions and range/codec inconsistencies
+       before they can leave the live readback cache stuck in its "--" state. */
+    {
+        for (unsigned effect = 1; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            unsigned count = 0u;
+            bool ended = false;
+            for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                int32_t decoded = 0, encoded = 0;
+                if (!sonicell_mfx_param_info(effect, parameter, &info)) {
+                    ended = true;
+                    continue;
+                }
+                assert(!ended); /* parameter metadata must be contiguous */
+                ++count;
+                if (info.discrete_id) {
+                    bool found_value = false;
+                    for (int32_t raw = -256; raw <= 512; ++raw)
+                        if (sonicell_mfx_param_value_valid(&info, raw)) {
+                            found_value = true;
+                            assert(sonicell_mfx_param_encode_wire(&info, raw, &encoded));
+                            assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                            assert(decoded == raw);
+                        }
+                    assert(found_value);
+                } else {
+                    assert(info.minimum <= info.maximum);
+                    assert(sonicell_mfx_param_value_valid(&info, info.minimum));
+                    assert(sonicell_mfx_param_value_valid(&info, info.maximum));
+                    assert(sonicell_mfx_param_encode_wire(&info, info.minimum, &encoded));
+                    assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                    assert(decoded == info.minimum);
+                    assert(sonicell_mfx_param_encode_wire(&info, info.maximum, &encoded));
+                    assert(sonicell_mfx_param_decode_wire(&info, encoded, &decoded));
+                    assert(decoded == info.maximum);
+                    assert(sonicell_mfx_param_percent(&info, info.minimum) == 0);
+                    assert(sonicell_mfx_param_percent(&info, info.maximum) == 100);
+                }
+            }
+            assert(count > 0u);
+            assert(!sonicell_mfx_param_info(effect, SONICELL_EFFECT_PARAM_COUNT, &(sonicell_mfx_param_info_t){0}));
+        }
+    }
+
+    puts("SonicCell Performance source/section/type/parameter tests: OK");
+    return 0;
+}

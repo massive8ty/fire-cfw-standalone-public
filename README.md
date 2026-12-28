@@ -333,12 +333,6 @@ available from the [Actions page](https://github.com/massive8ty/fire-cfw-standal
 - send cc values to whatever cc number and channel you tell them. 
 - add as many as you please, recolor, etc
 
-*universal control surface mode* 
-(press PERFORMANCE twice) 
-- provides an initially blank slate that allows easy mapping of each of the fire's 64 pads and 4 MUTE buttons to whatever midi signal, whatever value, toggle/momentary, up to 8 pages deep with 4 banks of mappable knobs + the select encoder on each and every page 
-- choose between absolute and two kinds of relative for each encoder's behavior 
-- there's enough mappable space here to be whatever you need it to be at a given time across however many things you need it to be for, and it saves automatically just like everything else
-
 *yadda yadda*
 - a second midi port for daw/hardware control through MCU/HUI
 
@@ -423,8 +417,7 @@ The scripts are in [`installer/`](installer/) if you want to read them first (pl
   **the Fire's own sequencer keeps playing underneath** on port 1. SHIFT + BROWSER comes back. Ports 1 and 2 are
   unchanged. FL Studio on port 3 has not been tried yet; **FL Studio mode** (BROWSER > Start as) still makes the whole
   Fire a stock one.
-- **PERFORM, NOTE and STEP reopen the view you left them on.** PERFORM goes round FADERS -> UNIVERSAL -> the DAW page
-  (when the host defined one), and another mode button leaves it. NOTE remembers NOTE or CHORD, and STEP remembers the
+- **PERFORM, NOTE and STEP reopen the view you left them on.** PERFORM switches between FADERS and the DAW page when the host defines one. The former UNIVERSAL view has been removed. NOTE remembers NOTE or CHORD, and STEP remembers the
   steps or the track levels.
 - **DAW mode:** PERFORM flips between the fader view and the button view.
 - **NOTE mode:** SELECT picks the track again (M1-M8), and ALT + SELECT picks its MIDI channel (as in DRUM and CHORD).
@@ -514,8 +507,7 @@ Every control: `USER GUIDE.md` in the zip, or [`fw/fireseq/USER_GUIDE.md`](https
   yet**, and the other DAWs are untested: reports welcome.
 - **BROWSER > About**: the version, the build and the last crash on record, on one screen. A photo of it is the best
   bug report.
-- **One second view per mode button:** STEP twice = track levels, NOTE twice = UNIVERSAL (a general MIDI controller
-  with 8 pages, stored on the Fire), DRUM twice = the MPC remote, PERFORM twice = the DAW page (only with the ORC).
+- **One second view per mode button:** STEP twice = track levels, NOTE twice = the former UNIVERSAL controller page (removed in the current development branch), DRUM twice = the MPC remote, PERFORM twice = the DAW page (only with the ORC).
 - A more detailed crash record and many fixes (USER_GUIDE).
 - **Removed:** the light shows (PLASMA, SPARKLE ... and the rest), the Pi VU bars and the ORC pads page, to free
   memory for DAW mode.

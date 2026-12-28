@@ -69,43 +69,6 @@ open(os.path.join(d, "r.c"), "w").write("\n".join(c))
 subprocess.run(["gcc", "-O1", "-I", HERE, os.path.join(d, "r.c"), os.path.join(HERE, "screens.c"), os.path.join(HERE, "draw.c"),
                 "-o", os.path.join(d, "r")], check=True)
 subprocess.run([os.path.join(d, "r")], check=True)
-# v0.31 UNIVERSAL screens, drawn by the real uni.c + screens.c: the play screen, an empty page, every edit page
-# (each pad type on both knob pages, base and SHIFT, every knob type). The header text is main.c's (render()).
-u = ['#include <stdio.h>', '#include <string.h>', '#include "draw.h"', '#include "screens.h"', '#include "uni.h"',
-     'static int bad;',
-     'static void save(const char *n) { char p[512]; snprintf(p, sizeof p, "%s/uni_%s.raw", OUT, n); FILE *f = fopen(p, "wb");'
-     ' for (int y = 0; y < FB_H; y++) for (int x = 0; x < FB_W; x++) fputc((fb[(y >> 3) * FB_W + x] >> (y & 7) & 1) ? 255 : 0, f); fclose(f); }',
-     'static void hd(const char *ctx, const char *st) { scr_head_t h = {"PAT 3", 120, 50, 0, 1, 1, ctx, st}; draw_clear(); scr_header(&h, false); }',
-     'static void lines4(char L[4][20]) { const char *lp[4] = {L[0], L[1], L[2], L[3]}; for (int i = 0; i < 4; i++) if (strlen(L[i]) > 19) { printf("too long: %s\\n", L[i]); bad = 1; } scr_lines(lp); }',
-     'int main(void) {',
-     '  { char lab[4][20]; const char *lp[4]; int val[4] = {100, 64, 0, 127}, used[4] = {1, 1, 0, 1};',
-     '    uni_knob_t k[4] = {{UK_CC, 0, 74, 64}, {UK_PB, 15, 0, 64}, {UK_NONE, 0, 0, 0}, {UK_CC, 15, 127, 0}};',
-     '    for (int i = 0; i < 4; i++) { uni_knob_row(k[i], 4 + i, lab[i]); lp[i] = lab[i]; if (strlen(lab[i]) > 13) bad = 1; }',
-     '    hd("Univ", "P3/8 drums"); scr_uni_knobs(lp, val, used, 1); save("play");',
-     '    hd("Univ", "P8/8 SHIFT longname"); scr_uni_knobs(lp, val, used, -1); save("play_shift"); }',
-     '  { static const char *const E[4] = {"(empty page)", "set up on the ORC", "or ALT + tap a pad", "GRID < > = page"};',
-     '    hd("Univ", "P1/8 "); scr_lines(E); save("empty"); }',
-     '  char L[4][20], n[32];',
-     '  for (int t = 0; t < UT_N; t++) for (int pg = 0; pg < 2; pg++) for (int ly = 0; ly < 2; ly++) {',
-     '    uni_pad_t p = {(uint8_t)t, 15, (uint8_t)(t == UT_NOTE || t == UT_LATCH ? 61 : 127), 127, 127, 13};',
-     '    uni_pad_lines(p, pg, ly, L); hd("Edit", ly ? "pad 4-16 SHIFT" : "pad 4-16"); lines4(L);',
-     '    snprintf(n, sizeof n, "pad_t%d_p%d_%s", t, pg + 1, ly ? "shift" : "base"); save(n); }',
-     '  for (int t = 0; t < UK_N; t++) { uni_knob_t k = {(uint8_t)t, 15, 127, 127}; uni_knob_lines(k, L); hd("Edit", "knob 4D"); lines4(L);',
-     '    snprintf(n, sizeof n, "knob_t%d", t); save(n); }',
-     # v0.31d the DAW page: the fader rows with the host's names (8 characters at most), first and last view of 9 rows
-     '  { scr_fader_t f[4] = {{1, 1, 0, 100}, {1, 2, 0, 0}, {1, 3, 0, 64}, {1, 4, 0, 127}};',
-     '    const char *nm[4] = {"Kick", "SNAREBUS", "", "Vox Lead"};',
-     '    hd("DAW", "F1-4/9"); scr_fader_rows(f, nm); save("daw_top");',
-     '    scr_fader_t g[4] = {{1, 6, 0, 90}, {1, 7, 0, 127}, {1, 8, 0, 33}, {1, 9, 0, 101}};',
-     '    const char *nm2[4] = {"WWWWWWWWWWWW", "Pad 2", "Room L", "MASTER"};',
-     '    hd("DAW", "F6-9/9"); scr_fader_rows(g, nm2); save("daw_bottom");',
-     '    for (int y = 22; y < 62; y++) for (int x = 48; x < 60; x++) if (fb[(y >> 3) * FB_W + x] >> (y & 7) & 1) { printf("DAW name runs into the bar\\n"); bad = 1; y = 99; break; } }',
-     '  return bad; }']
-open(os.path.join(d, "u.c"), "w").write("\n".join(u).replace("OUT", '"' + out + '"'))
-subprocess.run(["gcc", "-O1", "-I", HERE, os.path.join(d, "u.c"), os.path.join(HERE, "screens.c"), os.path.join(HERE, "draw.c"),
-                os.path.join(HERE, "uni.c"), "-o", os.path.join(d, "u")], check=True)
-if subprocess.run([os.path.join(d, "u")]).returncode:
-    bad.append("a UNIVERSAL screen line is too long")
 from PIL import Image
 for fn in sorted(os.listdir(out)):
     if fn.endswith(".raw"):

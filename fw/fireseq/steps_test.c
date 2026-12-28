@@ -2,8 +2,8 @@
  *   gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error -o steps_test steps_test.c steps.c && ./steps_test
  * Every operation is mirrored on a plain dense model (a full step_t per step), and the two must
  * agree after each one: random writes/removals, byte-only edits, pattern copies and clears, save-
- * record round trips, a full pool, malformed records, v0.10 (v1) records, and records written
- * with other entry sizes (older = shorter, future = longer). */
+ * record round trips, a full pool, malformed records, and records written with other entry
+ * sizes (older = shorter, future = longer). */
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -84,7 +84,7 @@ static uint32_t build_record(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 {
     uint32_t o = 0;
     if (fmt != 3 && fmt != 4) nt = ST_TRACKS_V2;
-    if (fmt != 1) { alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = (fmt == 3 || fmt == 4) ? (uint8_t)nt : 0; o = 4; }
+    alt[0] = (uint8_t)fmt; alt[1] = (uint8_t)dsz; alt[2] = (uint8_t)msz; alt[3] = (fmt == 3 || fmt == 4) ? (uint8_t)nt : 0; o = 4;
     for (int t = 0; t < nt; t++) {
         int dst = steps_legacy_track_target(fmt, t);
         alt[o++] = dst >= 0 ? refl[p][dst] : 0;
@@ -138,10 +138,9 @@ static void ref_truncate(int p, int fmt, int nt, uint32_t dsz, uint32_t msz)
 
 int main(void)
 {
-    CHECK(steps_legacy_track_target(1, 0) == 0 && steps_legacy_track_target(1, 15) == 15,
-          "v1 migration preserves T1-T16 identities");
-    CHECK(steps_legacy_track_target(1, 16) == 32 && steps_legacy_track_target(2, 23) == 39,
-          "v1/v2 migration moves legacy M1-M8 to new M33-M40 storage");
+    CHECK(steps_legacy_track_target(2, 0) == 0 && steps_legacy_track_target(2, 15) == 15 &&
+          steps_legacy_track_target(2, 23) == 39,
+          "v2 migration preserves T1-T16 and moves legacy M1-M8 to M33-M40 storage");
     CHECK(steps_legacy_track_target(3, 24) == 16 && steps_legacy_track_target(3, 31) == 23,
           "v3 migration preserves legacy T17-T24 identities");
     CHECK(steps_legacy_track_target(3, 16) == 32 && steps_legacy_track_target(3, 23) == 39,
@@ -156,7 +155,7 @@ int main(void)
           "new tracks and invalid indexes have no legacy source");
     CHECK(steps_legacy_track_target(3, 32) == -1 && steps_legacy_track_target(2, 24) == -1 &&
           steps_legacy_track_target(5, 0) == -1 && steps_legacy_track_target(4, 0) == 0 &&
-          steps_legacy_track_target(4, 55) == 55 && steps_legacy_track_target(1, -1) == -1,
+          steps_legacy_track_target(4, 55) == 55 && steps_legacy_track_target(2, -1) == -1,
           "legacy migration rejects unsupported formats and out-of-range track indexes");
     srand(12345);
     steps_clear_all();
@@ -283,22 +282,22 @@ int main(void)
     }
     CHECK(te, "track_empty matches");
 
-    /* other formats and entry sizes: v1 (1 / 2 bytes), v2 (24 tracks: v0.11-v0.28, the saves on the Fire), short
+    /* other formats and entry sizes: v2 (24 tracks: v0.11-v0.28, the saves on the Fire), short
        and future longer entries, a v3 with fewer tracks than today */
     {
         int fine = 1;
-        const uint32_t sizes[][4] = {{1, 24, 1, 2}, {2, 24, 1, 2}, {2, 24, 2, 4}, {2, 24, 3, 6}, {2, 24, 4, 8},
+        const uint32_t sizes[][4] = {{2, 24, 1, 2}, {2, 24, 2, 4}, {2, 24, 3, 6}, {2, 24, 4, 8},
                                      {3, 32, 3, 6}, {3, 32, 4, 8}, {3, 28, 3, 6},
                                      {3, 32, 4, 7}, {3, 32, 5, 9}, {3, 32, 4, 8}, {3, 32, 5, 10}, {3, 32, 4, 9}, {3, 32, 5, 11}, {3, 32, 6, 12}, {4, 56, 7, 11}};   /* {format, tracks, dsz, msz}; v0.40-v0.42 = 4 / 7, v0.43 = 4 / 8 (+ ch4), v0.49 = 5 / 11 (+ start, held); format 4 = 7 / 11 (+ drum held) */
         for (int k = 0; k < (int)(sizeof sizes / sizeof sizes[0]); k++) {
             int p = 2, q = 5;
             uint32_t n = build_record(p, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
-            bool r = sizes[k][0] == 1 ? steps_record_load_v1(q, alt, n) : steps_record_load(q, alt, n);
+            bool r = steps_record_load(q, alt, n);
             if (!r) { printf("  sizes case %d refused\n", k); fine = 0; continue; }
             ref_copy(p, q); ref_truncate(q, (int)sizes[k][0], (int)sizes[k][1], sizes[k][2], sizes[k][3]);
             if (!agree()) { printf("  sizes case %d disagrees\n", k); fine = 0; }
         }
-        CHECK(fine, "v1 / v2 / v3 records, older/shorter and future/longer entries, load as a prefix, the rest zero");
+        CHECK(fine, "v2 / v3 / v4 records, older/shorter and future/longer entries, load as a prefix, the rest zero");
         int had24 = 0;                              /* (the cases above are only meaningful if tracks 24-31 had steps) */
         for (int t = ST_TRACKS_V2; t < ST_TRACKS; t++) for (int s = 0; s < ST_MAXSTEPS; s++) if (ref[2][t][s].b & 3) had24 = 1;
         CHECK(had24, "pattern 3 has steps on tracks 25-32 (so a 24-track record really leaves them empty)");
@@ -519,7 +518,7 @@ int main(void)
         memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
     }
 
-    /* v0.29: the bulk copy (undo's snapshot) is byte for byte the record a save writes */
+    /* v0.29: the bulk record copy is byte for byte the record a save writes */
     {
         int same = 1;
         static uint8_t fast[ST_REC_HDR + ST_POOL];
@@ -533,7 +532,7 @@ int main(void)
             uint32_t len = read_record(p), n = steps_record_copy(p, fast);
             if (n != len || memcmp(fast, rec, len)) same = 0;
         }
-        CHECK(same, "steps_record_copy == steps_record_read for every pattern (undo snapshots = save records)");
+        CHECK(same, "steps_record_copy == steps_record_read for every pattern");
         steps_clear_all();
     }
 

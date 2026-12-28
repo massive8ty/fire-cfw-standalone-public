@@ -2,7 +2,6 @@
  *
  * 32 tracks x up to 128 steps, each track with its OWN length (polyrhythms), 32 patterns, all saved.
  *   T1-T24 drum tracks (one note each, or a CC: hold row + SHIFT + knob 4); M1-M8 melodic tracks (every step has its own note).
- *   SHIFT + REC       undo the last edit of a pattern's steps (again = redo)
  *   Pads              4 visible tracks x 16 visible steps: tap toggles a step
  *   SHIFT + pad       velocity tier on a lit step: accent (127) -> soft (60) -> normal (100)
  *   ALT + pad         that track's length = up to this step (1-128)
@@ -11,19 +10,12 @@
  *   KNOB MODE button  step knob page 2 (MIXER lit): knob 1 condition, 2 lock value, 3 chord (melodic)
  *   hold row + knob 3 that track's lock CC;  hold PERFORM = FILL (for FILL conditions)
  *   tap PERFORM       FADERS: up to 32 CC faders, 4 rows at a time, each its own CC / channel / colour
- *   v0.40 second views: NOTE again = CHORD mode, DRUM again = MUTE mode, PERFORM again = UNIVERSAL, a 3rd time the DAW page;
  *                     hold NOTE = the key page (scale, root, NOTE layout); SHIFT + a row button = solo (keys.h for the rules)
- *   UNIVERSAL         (v0.31; v0.38 NOTE x2; v0.40 PERFORM x2): 8 pages of pads + knobs stored ON THE FIRE (uni.h), set up from
  *                     the ORC web page (host 10-15) or here. GRID < > page; KNOB MODE = knob bank 1-4; SHIFT held = each
- *                     pad's SHIFT assignment (UNI_LAYER_BTN). Editing (UNI_EDIT_BTN = ALT held):
  *     ALT + tap pad   edit it (it plays, so you hear it); + SHIFT = its SHIFT assignment. Knobs: 1 type, 2 channel,
  *                     3 number, 4 value; KNOB MODE = page 2: 1 off value, 2 colour. Type "off" = clear it.
  *     ALT + hold A, tap B  copy pad A to pad B;   ALT + turn a knob = edit that knob (1 type, 2 ch, 3 CC, 4 start)
  *     let ALT go      done: saved like any edit (3 s later; AUTOSAVE off = on SAVE NOW)
- *   the DAW page      (v0.31d; v0.38 PERFORM x2; v0.40 PERFORM x3 again), only while the host has defined one (1A-1C): up to 9 rows (8 tracks +
- *                     master) with the host's colours + names, played EXACTLY like FADERS (tap, knobs 1-4, SELECT /
- *                     SHIFT + PATTERN scroll); moves go to the host as 1D, scrolling past the ends asks for another bank
- *                     (1E). RAM only. Row buttons do nothing there. A 3rd tap (or the host removing it) = back; no DAW page = the 2nd tap is back.
  *   GRID < >          step page (1-16, 17-32 ... 113-128)
  *   SELECT turn       scroll tracks one row        SHIFT + SELECT: tempo (SHIFT+ALT: x10)
  *   SHIFT + PATTERN   scroll tracks a page (4 rows)
@@ -57,16 +49,20 @@
 #include "oled.h"
 #include "fire_hw.h"
 #include "store2.h"
-#include "store.h"                                  /* legacy (v1/v2) format: migration only */
 #include "steps.h"
 #include "play.h"
 #include "screens.h"
 #include "crash.h"
 #include "ctl.h"                                    /* the control decisions (tested on the host: ctl_test.c) */
-#include "uni.h"                                    /* v0.31 UNIVERSAL mode logic (uni_test.c) */
 #include "compact.h"                                /* v0.31 the save area clean-up (compact_test.c) */
-#include "hostm.h"                                  /* FL Studio USB identity and Akai protocol helpers */
-#include "keys.h"                                   /* v0.40 key + scale, CHORD + MUTE modes (keys_test.c) */
+#include "mute.h"                                    /* 56-track MUTE / STACK logic (mute_test.c) */
+#include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
+#include "sonicell_mfx.h"
+#include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
+#include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
+#include "projects_name.h"                              /* Projects browser naming model */
+#include "projects_name_sysex.h"
+#include "sonicell_user_performance.h"
 
 /* noinline on the functions main() calls that own buffers or parse input (render, draw_*, host_cmd, midi_*,
    handle_events, paint): main() never returns, so anything inlined into it is never canary-checked
@@ -80,7 +76,7 @@
 __attribute__((used)) static const char BUILD_TAG[] = "ORCBUILD=" BUILD_ID_STR;
 /* The release name BROWSER > About shows (v0.35, 2026-11-12: a tester's photo of that page says which build they run).
    Bump it with every release; the build id above changes by itself. */
-#define FW_VERSION "v0.49c"
+#define FW_VERSION "v0.49d"
 #include <math.h>
 #include <stddef.h>
 
@@ -122,7 +118,7 @@ _Static_assert(RT_TRACKS == ST_TRACKS && RT_DRUM_TRACKS == ST_MEL_FIRST
                "runtime and step storage track counts");
                                /* the per-track arrays of the settings record up to v0.28 */
 #define MAXSTEPS 128
-#define PATTERNS 32
+#define PATTERNS 16
 #define VIEW_ROWS 4
 #define PAGE 16
 #define PAGES (MAXSTEPS / PAGE)
@@ -166,37 +162,6 @@ static void crash_record(uint32_t cause, uint32_t pc, uint32_t lr, uint32_t psr,
     *dfu = d.dfu != 0;
 }
 
-/* Stack high-water mark: at boot the free RAM between the end of .bss and the stack is filled with a pattern; the
-   lowest word that no longer holds it is the deepest the stack has reached (RAM survives a reset, so a watchdog
-   restart can still read the previous run's mark before painting again). BKP15 = SP at a fault, 16 = the low point. */
-extern uint32_t _enoinit, _estack;                  /* the stack's free space runs from _enoinit (after .bss + .noinit) */
-#define STACK_PAINT 0xA5C3A5C3u
-static void stack_paint(void)
-{
-    uint32_t *p = &_enoinit, *lim = (uint32_t *)(__get_MSP() - 256);
-    while (p < lim) *p++ = STACK_PAINT;
-}
-static uint32_t stack_low(void)                     /* address of the deepest stack word ever written (the top = none) */
-{
-    const uint32_t *p = &_enoinit;
-    while (p < &_estack && *p == STACK_PAINT) p++;
-    return (uint32_t)p;
-}
-
-/* The stack around the last fault, kept across the reset (.noinit: not zeroed, not painted): the exception frame and
-   above it the interrupted code's saved registers and return addresses = a call chain (host command 08). */
-#define SNAP_MAGIC 0x5AC4F00Du
-static struct { uint32_t magic, base, w[CRASH_STACK_WORDS]; } crash_snap __attribute__((section(".noinit")));
-static void snap_take(const uint32_t *from)
-{
-    crash_snap.magic = 0;
-    const uint32_t *top = &_estack;
-    if (from < (const uint32_t *)0x20000000u || from >= top) return;   /* not a RAM stack address: nothing to keep */
-    for (int i = 0; i < CRASH_STACK_WORDS; i++) crash_snap.w[i] = from + i < top ? from[i] : 0;
-    crash_snap.base = (uint32_t)from;
-    crash_snap.magic = SNAP_MAGIC;
-}
-
 /* SRAM is never code here (.data is data only), so the MPU marks it execute-never: a jump into RAM (a smashed return
    address or function pointer, the 2026-10-13 22:09 crash) faults on its FIRST instruction as a MemManage fault with
    PC = that RAM address, while LR still names the call / return that went wrong. Everything else keeps the default
@@ -223,8 +188,7 @@ void __attribute__((noreturn, used)) crash_from_fault(const uint32_t *f, uint32_
     if (cause == CRASH_WATCH) { addr = DWT->COMP0; DWT->FUNCTION0 = 0; }   /* the watched word that was written */
     bool dfu;
     crash_record(cause, f ? f[6] : 0, f ? f[5] : 0, f ? f[7] : 0, cfsr, SCB->HFSR, addr, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = (uint32_t)f; RTC->BKP16R = stack_low();
-    snap_take(f);
+    RTC->BKP15R = (uint32_t)f; RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -240,8 +204,7 @@ void __attribute__((noreturn, used)) __stack_chk_fail(void)
     bk_enable();
     bool dfu;
     crash_record(CRASH_STACK, ra, ra, __get_xPSR(), 0, 0, 0, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = __get_MSP(); RTC->BKP16R = stack_low();
-    snap_take((const uint32_t *)__get_MSP());
+    RTC->BKP15R = __get_MSP(); RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -257,8 +220,7 @@ void __attribute__((noreturn, used)) tim4_slip(uint32_t kind, uint32_t sp_in, ui
     const volatile uint32_t *f = (const volatile uint32_t *)sp_in;
     bool dfu;
     crash_record(CRASH_SLIP, f[6], f[5], f[7], kind, sp0, sp_in, ms_ticks, RTC->BKP2R, &dfu);
-    RTC->BKP15R = sp_now; RTC->BKP16R = stack_low();
-    snap_take((const uint32_t *)(sp_now < sp0 ? sp_now : sp0));
+    RTC->BKP15R = sp_now; RTC->BKP16R = 0;
     RTC->BKP0R = dfu ? 1u : 0u;
     NVIC_SystemReset();
 }
@@ -326,10 +288,6 @@ static inline uint32_t us_now(void) { return TIM2->CNT; }
 
 static const uint8_t DEF_NOTE[DTRACKS] = {36, 38, 42, 46, 39, 37, 41, 45, 48, 49, 51, 56, 54, 70, 75, 63};
 static const uint8_t XDEF_NOTE[XTRACKS] = {60, 61, 62, 64, 65, 66, 67, 68};   /* T17-T24 (none of T1-T16's) */
-/* track colours, R,G,B brightness 0-7 (repeats every 8 tracks) */
-static const uint8_t TRACK_RGB[8][3] = {
-    {7, 0, 0}, {6, 4, 0}, {0, 7, 0}, {0, 3, 7}, {6, 0, 6}, {0, 6, 6}, {6, 6, 0}, {4, 4, 7},
-};
 enum { LV_OFF, LV_SOFT, LV_NORMAL, LV_ACCENT };
 static const uint8_t LEVEL_VEL[4] = {0, 60, 100, 127};
 static const uint8_t LEVEL_BRIGHT[4] = {0, 2, 4, 7};
@@ -343,10 +301,8 @@ typedef struct {
     uint8_t note[DTRACKS];                          /* 0 = default */
     uint8_t chan[DTRACKS];                          /* 1-16, 0 = 10 */
     uint8_t lock_cc[TRACKS_V28];                    /* v0.11 (was reserved, always 0): the CC a track's step locks send, 0 = none (T17-T24: x_lock_cc) */
-    /* v0.7: song mode (appended: older saves load these as zero = song off, empty); v0.42-v0.44 unused, v0.45 back */
-    uint8_t song_on;                                /* 1 = playback follows the song */
-    uint8_t song_pat[16];                           /* slot -> pattern 1-32, 0 = empty (the song ends there) */
-    uint8_t song_rep[16];                           /* slot -> bars 1-8, 0 = 1 */
+    /* Retired Song-mode fields: retained in place for on-flash settings compatibility. */
+    uint8_t reserved_song_legacy[33];
     /* v0.8: live keyboard (taken from the reserved bytes: older saves read zero = defaults) */
     uint8_t kb_track;                               /* NOTE mode plays melodic track M(1 + this), 0-7 */
     uint8_t kb_base;                                /* NOTE mode bottom-left note, 0 = 48 (C3) */
@@ -357,7 +313,7 @@ typedef struct {
     /* v0.13: faders (appended: an older save reads fad_init 0 -> the default 16 are set up) */
     uint8_t fad_init;                               /* 1 = the list below has been set up */
     uint8_t fad_n;                                  /* how many faders, 0-32 */
-    uint8_t fad_cc[32], fad_ch[32], fad_col[32], fad_val[32];   /* CC 0-127, channel 1-16, colour 0-15, value 0-127 */
+    uint8_t fad_cc[32], fad_ch[32], fad_col[32], fad_val[32];   /* legacy slots 0-31; keep offsets stable */
     /* v0.15: lights + menu (taken from the reserved bytes: an older save reads lt_init 0 -> defaults) */
     uint8_t lt_init;                                /* 1 = the lights settings below have been set up */
     uint8_t lt_mode;                                /* (unused since v0.31r: the shows are gone; kept so the save layout never moves) */
@@ -371,7 +327,7 @@ typedef struct {
     uint8_t pad_hold;                               /* v0.28: index into PAD_HOLD_MS, how long a live pad must stay up before its release counts */
     uint8_t pad_hold_v28;                           /* v0.28: 1 = pad_hold has been set up (an older save reads 0 -> the default) */
     uint8_t reserved_daw_proto;                     /* reserved: preserve saved-settings byte layout */
-    uint8_t start_as;                               /* v0.39f: USB_FLAME / USB_FL, the identity at power-up (0 = what an older save reads) */
+    uint8_t reserved_start_as;                      /* retired FL Studio selector; retained for save-layout compatibility */
     uint8_t reserved3[1];
     /* v0.14: 32 patterns, each with a colour (appended) */
     uint8_t pat_col[32];                            /* colour 0-15 + 1, 0 = default (pattern number mod 16) */
@@ -399,26 +355,18 @@ typedef struct {
     uint8_t kbx_bank[3];
     uint8_t kbx_fn[3][4][4], kbx_ch[3][4][4], kbx_abs[3][4][4];
     uint8_t kbx_init;
-    /* v0.31 (appended: an older save reads zeros = page 1, bank 1): UNIVERSAL mode's page (0-7) and knob bank (0-3) */
-    uint8_t uni_page, uni_bank;
+    /* Retired mode settings: retain the two bytes to preserve flash offsets. */
+    uint8_t reserved_universal[2];
     /* v0.40 (appended: an older save reads zeros = C major, chromatic keyboard, the default chord rows, empty chord slots,
        no mute groups, mutes at once) */
-    uint8_t key_root;                               /* 0-11 = C .. B (hold NOTE) */
-    uint8_t key_scale;                              /* KEY_NAME index + 1, 0 = KEY_DEFAULT_SCALE (Major) */
-    uint8_t note_layout;                            /* v0.40d-v0.43 NOTE layout choice; v0.44 unused (NOTE = the bass layout, fixed) */
+    uint8_t reserved_note_settings[3];            /* retired NOTE settings; retain on-flash offsets */
     uint8_t mute_timing;                            /* MUTE mode: MT_NOW / MT_BEAT / MT_BAR */
-    uint8_t crow_trk[4];                            /* CHORD's keyboards (v0.45: [0], [1]): 0 = default (v0.46: the next track(s) after NOTE's), 1-8 = M1-M8 */
-    uint8_t crow_oct[4];                            /* their octave + 1 (the row's C = 12 x (octave + 1)), 0 = default */
-    uint8_t cslot[CH_SLOTS][3];                     /* the chord row's 8 user slots (keys.h cslot_*) */
+    uint8_t reserved_chord_settings[32];           /* retired CHORD settings; retain on-flash offsets */
     uint8_t mgrp[28];                               /* STACK-only membership, 4 bits per track (keys.h stack56_*) */
     uint8_t pad_vel;                                /* v0.42 live pads' velocity 1-127, 0 = 100 (BROWSER > Playing, a knob bank) */
-    uint8_t cslot4[CH_SLOTS];                       /* v0.43 each chord slot's 4th note (the slot's cslot[] + this = keys.h's 4 bytes) */
-    uint8_t ch_oct;                                 /* v0.44 CHORD: the chord pads' octave offset + 8 (0 = none) */
-    uint8_t ch_inv;                                 /* v0.44 CHORD: their inversion 0-3 */
-    uint8_t root_hi;                                /* v0.44 CHORD: the root came from the piano's high C (chord pads an octave up) */
-    uint8_t song_cur;                               /* v0.46 the song played / edited, 0-7 (0 = song 1 = song_pat / song_rep above) */
-    uint8_t songx_pat[7][16];                       /* songs 2-8's slots (as song_pat) */
-    uint8_t songx_rep[7][16];                       /* and bars (as song_rep) */
+    uint8_t reserved_chord_tail[11];                /* retired CHORD settings; retain on-flash offsets */
+    /* Retired Song-mode extension: keep its 225 bytes reserved to preserve later field offsets. */
+    uint8_t reserved_song_extension[225];
     uint8_t bank_view[4];                           /* v0.47 each STEP knob bank's first track on screen + 1 (0 = T1 / T5 / M1 / M5) */
     uint8_t pat_knob_banks;                       /* PATTERN/SONG free-knob banks in use, 1-4 (default 2) */
     uint8_t pat_knob_init;                        /* Pattern defaults installed once */
@@ -446,7 +394,17 @@ typedef struct {
     /* New per-pattern snapshot data, appended to preserve every earlier flash offset. */
     uint32_t mute_snapshot_pattern_valid;           /* bit p: pattern p has a saved snapshot */
     uint8_t mute_snapshot_pattern_fad_n[32];        /* configured CC FADERS count at capture */
-    uint8_t mute_snapshot_pattern_fad_val[32][32];  /* CC FADER values, independently per pattern */
+    uint8_t mute_snapshot_pattern_fad_val[32][32];  /* legacy snapshot values 0-31 */
+    /* v0.57: append-only CC fader expansion. These fields must remain after every v0.56 field. */
+    uint8_t fad_cc_ext[80], fad_ch_ext[80], fad_col_ext[80], fad_val_ext[80];
+    uint8_t mute_snapshot_pattern_fad_val_ext[PATTERNS][80];
+    /* v0.58: M33-M56 can also be CC tracks; zero CC number means default CC 1. */
+    uint8_t rt_m_cc_flags[3];
+    uint8_t rt_m_cc_num[RT_MEL_TRACKS];
+    /* v0.59: persistent favourites, one bit for each of the 1,274 CSV category/index entries. */
+    uint8_t patch_favourites[(PATCH_TOTAL + 7) / 8];
+    /* v0.60: one persistent MFX/L-R allocation per SonicCell Performance Part. */
+    uint8_t sonicell_part_route[SONICELL_PART_COUNT];
 } global_t;
 
 /* The sequencer engine still exposes its legacy 32-track layout; steps.c now reserves
@@ -457,6 +415,13 @@ _Static_assert(TRACKS <= ST_TRACKS && TRACKS_V28 == ST_TRACKS_V2
 _Static_assert(ST_REC_HDR + ST_POOL <= S2_MAX_RECORD, "a pattern must fit one save record");
 _Static_assert(offsetof(global_t, pat_mute_init) > offsetof(global_t, midi_in_ch), "pat_mute_init must remain after the previous global settings");
 static global_t G;
+/* Logical 0..111 accessors keep the original 32-slot flash layout intact. */
+static inline uint8_t fad_cc_get(int i) { return i < 32 ? G.fad_cc[i] : G.fad_cc_ext[i - 32]; }
+static inline uint8_t fad_ch_get(int i) { return i < 32 ? G.fad_ch[i] : G.fad_ch_ext[i - 32]; }
+static inline uint8_t fad_val_get(int i) { return i < 32 ? G.fad_val[i] : G.fad_val_ext[i - 32]; }
+static inline void fad_cc_set(int i, uint8_t v) { if (i < 32) G.fad_cc[i] = v; else G.fad_cc_ext[i - 32] = v; }
+static inline void fad_ch_set(int i, uint8_t v) { if (i < 32) G.fad_ch[i] = v; else G.fad_ch_ext[i - 32] = v; }
+static inline void fad_val_set(int i, uint8_t v) { if (i < 32) G.fad_val[i] = v; else G.fad_val_ext[i - 32] = v; }
 /* v0.39s: a checksum of what the newest global record holds (skip identical saves); was a 568-byte copy of it. FNV-1a
    over every byte (padding included, as memcmp compared): a change it misses is a 1 in 4 billion chance, and costs
    only that one settings save being skipped until the next change. */
@@ -472,12 +437,8 @@ static global_t G_snap;                             /* the settings record being
 static uint32_t saving_size;                        /* pool bytes of the pattern being written (-> steps_saved when done) */
 static uint32_t pat_stuck;                          /* bit p: pattern p's saved record didn't fit at boot: never overwrite it */
 #define KIND_PAT(p) (17 + (p))                      /* pattern records (steps.c v2, self-describing) */
-#define KIND_UNI(p) (49 + (p))                      /* v0.31: UNIVERSAL pages 0-7 (uni.h), kinds 49-56 */
 #define IS_KIND_PAT(k) ((k) >= KIND_PAT(0) && (k) < KIND_PAT(PATTERNS))
-#define IS_KIND_UNI(k) ((k) >= KIND_UNI(0) && (k) < KIND_UNI(UNI_PAGES))
-_Static_assert(KIND_UNI(UNI_PAGES) <= S2_KINDS && KIND_UNI(0) == KIND_PAT(PATTERNS), "store2 kinds");
 #define KIND_CRASH 61                               /* v0.39: the last crash, kept in flash through a power-off */
-static bool uni_dirty(void);                        /* (UNIVERSAL section, below) */
 #define KIND_PAT_V1(p) (9 + (p))                    /* v0.10's sparse records; kinds 1-8 = the old full-size ones */
 static uint32_t pat_dirty;                          /* bit p = pattern p needs saving */
 static bool global_dirty;
@@ -489,14 +450,31 @@ static inline bool is_mel(int t) { return t >= DTRACKS && t < DTRACKS + MTRACKS;
 static inline int mel_cur_index(int t) { return engine_step_track(t) - RT_DRUM_TRACKS; }
 static inline bool is_x(int t) { return t >= DTRACKS + MTRACKS; }   /* T17-T24 */
 static inline int x_of(int t) { return t - DTRACKS - MTRACKS; }
-/* A drum track can be a CC track (v0.29). CC flags use the new storage
-   order, so legacy engine T17-T24 address bits 16-23, not bits 24-31. */
-static inline bool is_cc(int t)
+/* CC tracks use the legacy bitmap for T1-T32 and an appended bitmap for M33-M56. */
+static inline bool rt_is_cc(int rt)
 {
-    int rt = engine_step_track(t);
-    return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u);
+    if (rt >= 0 && rt < RT_DRUM_TRACKS) return ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u) != 0;
+    if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) { int m = rt - RT_DRUM_TRACKS; return ((G.rt_m_cc_flags[m >> 3] >> (m & 7)) & 1u) != 0; }
+    return false;
 }
-static inline bool rt_is_cc(int rt) { return rt >= 0 && rt < RT_DRUM_TRACKS && ((G.cc_trk[rt >> 3] >> (rt & 7)) & 1u); }
+static inline bool is_cc(int t) { return rt_is_cc(engine_step_track(t)); }
+static inline uint8_t rt_note(int rt);
+static inline uint8_t rt_cc_number(int rt)
+{
+    if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) { uint8_t n = G.rt_m_cc_num[rt - RT_DRUM_TRACKS]; return n ? n : 1; }
+    return rt_note(rt);
+}
+static inline void rt_set_cc_type(int rt, bool enabled)
+{
+    if (rt >= 0 && rt < RT_DRUM_TRACKS) {
+        uint8_t mask = (uint8_t)(1u << (rt & 7));
+        if (enabled) G.cc_trk[rt >> 3] |= mask; else G.cc_trk[rt >> 3] &= (uint8_t)~mask;
+    } else if (rt >= RT_DRUM_TRACKS && rt < RT_TRACKS) {
+        int m = rt - RT_DRUM_TRACKS; uint8_t mask = (uint8_t)(1u << (m & 7));
+        if (enabled) { G.rt_m_cc_flags[m >> 3] |= mask; if (!G.rt_m_cc_num[m]) G.rt_m_cc_num[m] = 1; }
+        else G.rt_m_cc_flags[m >> 3] &= (uint8_t)~mask;
+    }
+}
 static inline int rt_tlen(int p, int rt) { int l = (rt >= 0 && rt < RT_TRACKS) ? steps_len[p][rt] : 0; return l ? l : 16; }
 /* Settings accessors are defined below; declare their exact types before the
    storage-native playback helpers use them (avoid implicit-int C declarations). */
@@ -521,14 +499,6 @@ static inline uint8_t rt_channel(int rt)
 }
 static inline int rt_track_level(int rt) { return ctl_trk_level(*rt_track_level_p(rt)); }
 static inline int level(int p, int t, int s) { return engine_steps_get(p, t, s) & 3; }
-/* v0.40: the screen's step size: a step's own velocity drawn as the level nearest it (the 16-level pads' bands) */
-static int level_shown(int p, int t, int s)
-{
-    step_t v;
-    if (!engine_steps_read(p, t, s, &v)) return LV_OFF;
-    if (!v.vel) return v.b & 3;
-    return v.vel < 80 ? LV_SOFT : v.vel < 114 ? LV_NORMAL : LV_ACCENT;
-}
 /* Forward declarations for the remaining 56-track settings accessors. */
 static inline void rt_set_track_note(int t, uint8_t n);
 static inline void rt_set_track_channel(int t, uint8_t ch);
@@ -574,7 +544,6 @@ static inline void rt_set_track_note(int t, uint8_t n)
 }
 
 static void edited_global(void);
-static void undo_track_note_before_copy(int rt);
 
 /* Copy step data across track types and translate the track-level note where needed.
    T -> M expands the drum's configured note onto every active melodic step.
@@ -600,7 +569,6 @@ static bool copy_track_runtime(int srcp, int src, int dstp, int dst)
             }
         }
     } else if (src_mel && !dst_mel && first_note) {
-        undo_track_note_before_copy(dst);
         rt_set_track_note(dst, first_note);
         edited_global();
     }
@@ -647,6 +615,8 @@ static inline uint8_t *rt_track_level_p(int t)
 static uint64_t solo_v;                              /* bit t = track t soloed; 0 = no solo */
 static uint64_t mom_v;                               /* v0.41 MUTE mode: tracks held to be heard while a solo is on (instant) */
 static uint64_t pend_flip[PATTERNS];                 /* queued mute flips belong to the pattern they were made in */
+static uint64_t mute_blink_mask[PATTERNS];            /* previously active pads in an exclusive switch blink in column colour */
+static uint64_t mute_white_mask[PATTERNS];            /* queued destination pads and direct queued mutes blink white */
 static uint64_t pend_solo; static bool pend_solo_set;   /* ... and a solo change waiting */
 static inline bool mute_bit(int t)                   /* saved mute bits use T1-T32, then M33-M56 */
 {
@@ -691,8 +661,6 @@ static inline int step_view_pos(int rt, uint32_t g) { int n = step_view_len(CURP
 static inline bool step_view_muted(int rt) { return rt_muted_at(rt, CURPAT, 0, false); }
 /* the note a step plays: a melodic step's own note, a drum track's note */
 static inline uint8_t melodic_note(uint8_t n) { return n ? n : 60; }
-static inline int kb_track(void) { return DTRACKS + G.kb_track % MTRACKS; }   /* NOTE mode's melodic track */
-static inline int kb_base(void) { return (G.kb_base >= 1 && G.kb_base <= 96) ? G.kb_base : 48; }
 
 
 /* Tracks are named by number only (T1-T16): what a note sounds like depends on where it's sent,
@@ -747,13 +715,8 @@ static uint32_t rnd(void) { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5;
 /* ---------- runtime state ---------- */
 
 static uint32_t loop_last_us, loop_max_us;          /* v0.31: the main loop's longest pass (us), reported by 07 */
-static int queued_pat = -1;                         /* pattern (or, in song mode, slot) to switch to at the bar */
+static int queued_pat = -1;                         /* pattern to switch to at the bar */
 static bool bar_msgs;                               /* v0.30: host 0E 01 = send 0F at each bar start (off at power-on) */
-#define SLOTS 16
-static bool song_edit;                              /* song editor on the pads (v0.45: back) */
-static bool trkvol;                                 /* v0.23: STEP pressed again = one volume fader per track (4 rows) instead of the steps */
-static int song_sel;                                /* slot selected in the editor */
-static int song_slot, song_bar;                     /* playback position in the song */
 static int page;                                    /* visible step page */
 static bool playing;
 static uint8_t play_start_page;
@@ -761,6 +724,11 @@ static bool first_step_pending, skip_first_bar_transition;
 static bool count_in_active;
 static uint32_t count_in_start_us, count_in_beat_us;
 static uint32_t gstep;                              /* steps played since the start; next step to play */
+static bool cc_restore_pending[RT_TRACKS];             /* a CC step value is awaiting gate-end baseline restore */
+static uint32_t cc_restore_at[RT_TRACKS];             /* microsecond deadline for each active CC step gate */
+static bool cc_send_pending[RT_TRACKS];
+static uint32_t cc_send_at[RT_TRACKS], cc_send_gate[RT_TRACKS];
+static uint8_t cc_send_value[RT_TRACKS];
 static bool has_played;                             /* false after a rewind: playheads hidden */
 static uint32_t grid_us, step_start_us;
 static int pending = -1;                            /* gstep whose (possibly swung) notes are still due */
@@ -768,9 +736,7 @@ static int clock_k = 6;
 static bool ext_clock, ext_playing;
 static uint32_t ext_last_ms, ext_ticks;
 static char status_line[22] = "";
-/* v0.37d: a BRIEF message ("DAW off") clears itself after BRIEF_MS, unless another message replaced it.
-   Every other message still stays until replaced (warnings like FULL / save first must not vanish). the owner 2026-11-13:
-   "DAW off" stayed for good and hid UNIVERSAL's page name, so the header read "Univ DAW off". */
+/* Brief status messages clear after BRIEF_MS; warnings remain until replaced. */
 #define BRIEF_MS 2000u
 static uint32_t brief_until;                        /* ms_ticks the brief message goes (0 = none) */
 static const char *brief_msg;                       /* the brief message's text (a string literal) */
@@ -780,7 +746,7 @@ static int held_row = -1, held_row_t = -1;          /* row button held, and the 
 static ctl_hold_t hold;
 static int held_pad = -1;                           /* the newest held step pad (its pad number), and where it was: */
 static int hold_view, hold_page, hold_pat;          /* if the view, page or pattern moves, the hold is dropped */
-static bool hold_songed;
+/* Song editor removed. */
 static int held_t = -1, held_s = -1;               /* the newest held step (step settings) */
 static void hold_sync(void)
 {
@@ -824,31 +790,254 @@ static uint32_t save_lazy_due;                      /* settings changed while st
 static uint8_t saves_global;                        /* settings records written since boot (mod 128; host status 07) */
 
 /* the PI VU bars + the BROWSER menu (state; the code is below, after the text helpers) */
-/* v0.36: the PI VU bars are gone (the owner 2026-11-12, to make room for DAW mode; orc1-firevu was already off). The
-   G.lt_* save bytes stay where they are (the save layout never changes) and are simply unused. */
+/* Retired PI VU settings remain reserved in the saved record to preserve its layout. */
 static bool menu_on, menu_edit;
-static int pop_kind;                                /* a big-number popup after a change: 1 tempo, 2 swing, 3 UNIVERSAL page (v0.49) */
+static int pop_kind;                                /* a big-number popup after a change: 1 tempo, 2 swing */
 static uint32_t pop_ms;
 static int menu_sel, menu_grp;                      /* the selected row, and which menu page is open (0 = the top) */
 static char menu_toast[22];
 static uint32_t menu_toast_ms;
 
 /* live play */
-enum { MODE_STEP, MODE_NOTE, MODE_FADER, MODE_UNI, MODE_CHORD, MODE_MUTE };
+enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
+static bool mute_cc_view;
+static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
+static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
+static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
+static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
+static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
+static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static uint32_t sonicell_effect_param_next_send_ms;
+static bool midi_sendn(const uint8_t *data, int length);
+static void sonicell_effect_param_request_bank(unsigned section);
+static void sonicell_effect_param_invalidate(unsigned section);
+static void sonicell_effect_type_request(unsigned section);
+static bool sonicell_effect_type_receive(const uint8_t *message, size_t length);
+static bool sonicell_effect_param_receive(const uint8_t *message, size_t length);
+
+/* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
+   each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
+static const char sonicell_mfx_param_pool[] =
+    "\0LFREQ\0LGAIN\0M1FQ\0M1GN\0M1Q\0M2FQ\0M2GN\0M2Q\0HFREQ\0HGAIN\0LEVEL\0BAND1\0BAND2\0BAND3\0BAND4\0BAND5\0BAND6\0BAND7\0BAND8\0Q\0BSTLOW\0BSTMID\0BSTHIGH\0AP LOW SW\0AP LOW LVL\0AP MID SW\0AP MID LVL\0LB SW\0LB LVL\0BOOSTF\0BOOSTG\0BSTWID\0FILTER\0SLOPE\0CUTOFF\0RESO\0F GAIN\0MOD SW\0MOD WAVE\0RATE\0DEPTH\0ATTACK\0MANUAL\0PEAK\0SENS\0POLAR\0PHASE\0DRIVE SW\0DRIVE\0VOWEL1\0VOWEL2\0IN SYNC\0IN THR\0SPKR\0MICSET\0MIC LVL\0DIR LVL\0MIX\0MODE\0XFB\0LOW GN\0HIGH GN\0STEP RATE\0PAN\0SPEED\0FREQ\0BALANCE\0STEP 01\0STEP 02\0STEP 03\0STEP 04\0STEP 05\0STEP 06\0STEP 07\0STEP 08\0STEP 09\0STEP 10\0STEP 11\0STEP 12\0STEP 13\0STEP 14\0STEP 15\0STEP 16\0WF SLOW\0WF FAST\0WF ACC\0WF LEVEL\0TW SLOW\0TW FAST\0TW ACC\0TW LEVEL\0SEPARATION\0BRAKE\0WF UP\0WF DOWN\0TW UP\0TW DOWN\0SPREAD\0PRE DLY\0FEEDBACK\0PRE DEV\0DEPTH DEV\0PAN DEV\0CHOR RATE\0CHOR DEPTH\0TREM RATE\0TREM SEP\0TREM PHASE\0OUTPUT MODE\0SPLIT FREQ\0LOW PRE\0LOW RATE\0LOW DEPTH\0LOW PHASE\0LOW FB\0HIGH PRE\0HIGH RATE\0HIGH DEPTH\0HIGH PHASE\0HIGH FB\0LOW STEP\0HIGH STEP\0AMP TYPE\0TONE\0AMP SW\0PREAMP SW\0PREAMP TYPE\0PRE VOL\0PRE MASTER\0PRE GAIN\0PRE BASS\0PRE MID\0PRE TREB\0PRESENCE\0BRIGHT\0SPKR SW\0SPKR TYPE\0MIC SET\0MIC LEVEL\0DIRECT LVL\0THRESHOLD\0POST GAIN\0RELEASE\0RATIO\0HOLD\0DELAY L\0DELAY R\0PHASE L\0PHASE R\0FB MODE\0HF DAMP\0DELAY TIME\0DELAY1\0DLY1 FB\0DLY1 HF\0DELAY2\0DLY2 FB\0DLY2 HF\0RATE MODE\0DLY L MODE\0DLY R MODE\0DLY1 MODE\0DLY1 TIME\0DLY1 NOTE\0DLY2 MODE\0DLY2 TIME\0DLY2 NOTE\0DLY L MS\0DLY L NOTE\0DLY R MS\0DLY R NOTE\0RATE NOTE\0\0DELAY C\0DLY3 TIME\0DLY4 TIME\0DLY1 LVL\0DLY2 LVL\0DLY3 LVL\0DLY4 LVL\0DLY1 PAN\0DLY2 PAN\0DLY3 PAN\0DLY4 PAN\0REV TIME\0REV FB\0REV HF\0REV PAN\0REV LEVEL\0DLY HF\0SHUFFLE\0ACCEL\0PAN A\0PAN B\0LEVEL A\0LEVEL B\0W/P TYPE\0W/P LPF\0W/P LEVEL\0DISC TYPE\0DISC LPF\0DISC LEVEL\0HUM TYPE\0HUM LPF\0HUM LEVEL\0PRE FIL\0LOFI TYPE\0POST FIL\0POST CUTOFF\0RADIO DETUNE\0RADIO NOISE\0REPEAT RATE\0INTENSITY\0BASS\0TREBLE\0HEAD S PAN\0HEAD M PAN\0HEAD L PAN\0TAPE DIST\0WOW RATE\0WOW DEPTH\0ECHO LEVEL\0VOICE QUAL\0COARSE\0FINE\0SIGNAL DIST\0FREQ RANGE\0SCRATCH LVL\0DUST LVL\0HISS LVL\0TOTAL NOISE\0WOW\0FLUTTER\0RANDOM\0TOTAL WOW\0TYPE\0GATE TIME\0P1 COARSE\0P1 FINE\0P1 DELAY\0P1 FB\0P1 PAN\0P1 LEVEL\0P2 COARSE\0P2 FINE\0P2 DELAY\0P2 FB\0P2 PAN\0P2 LEVEL\0"
+    "REV SEND\0";
+static const uint8_t sonicell_mfx_label_offsets_packed[344] = {
+0, 8, 192, 1, 26, 32, 129, 11, 108, 0, 4, 37, 72, 193, 11, 106,
+176, 131, 32, 28, 161, 9, 83, 200, 194, 23, 202, 176, 134, 54, 208, 97,
+15, 131, 104, 4, 38, 68, 209, 138, 89, 232, 34, 24, 200, 120, 134, 53,
+184, 49, 14, 116, 188, 195, 30, 255, 32, 136, 66, 34, 130, 145, 142, 136,
+4, 37, 46, 185, 73, 79, 136, 178, 148, 169, 104, 229, 43, 102, 113, 139,
+93, 244, 242, 151, 193, 40, 70, 50, 156, 1, 141, 105, 86, 51, 155, 221,
+12, 103, 57, 211, 217, 206, 120, 214, 51, 159, 253, 12, 104, 65, 19, 218,
+208, 136, 86, 52, 163, 29, 13, 73, 73, 83, 218, 210, 152, 212, 52, 39,
+63, 17, 74, 81, 146, 194, 20, 168, 78, 245, 42, 92, 1, 75, 89, 210,
+226, 214, 185, 226, 165, 175, 130, 69, 140, 99, 36, 107, 217, 205, 130, 134,
+180, 168, 109, 205, 108, 113, 203, 155, 224, 24, 87, 57, 205, 133, 110, 117,
+183, 251, 157, 242, 166, 199, 61, 242, 181, 207, 126, 253, 43, 224, 3, 47,
+24, 66, 22, 218, 16, 136, 72, 116, 226, 20, 183, 56, 198, 53, 206, 113,
+143, 131, 116, 127, 37, 59, 89, 74, 86, 210, 146, 151, 198, 140, 38, 55,
+205, 9, 79, 125, 18, 212, 161, 24, 13, 41, 75, 107, 10, 84, 165, 46,
+117, 170, 93, 61, 43, 92, 243, 42, 216, 197, 82, 182, 179, 166, 125, 45,
+110, 127, 107, 92, 231, 98, 247, 187, 231, 109, 239, 124, 243, 27, 224, 4,
+75, 88, 195, 36, 118, 241, 141, 133, 188, 228, 41, 119, 185, 204, 111, 198,
+51, 161, 35, 221, 233, 84, 207, 26, 215, 191, 86, 118, 181, 193, 173, 238,
+121, 247, 27, 225, 19, 215, 248, 199, 87, 110, 115, 161, 47, 157, 234, 96,
+39, 59, 219, 231, 222, 119, 193, 51, 222, 242, 158, 63, 125, 235, 105, 223,
+251, 227, 63, 31, 251, 222, 47, 63
+};
+/* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
+   This removes the unused zero-filled tail of the former 66 x 16 matrix. */
+static const uint8_t sonicell_mfx_param_offsets_packed[84] = {
+0, 0, 176, 64, 5, 31, 148, 0, 3, 16, 69, 64, 209, 133, 24, 109,
+228, 49, 200, 34, 146, 136, 130, 138, 43, 190, 56, 147, 77, 58, 243, 248,
+163, 144, 68, 26, 137, 212, 82, 78, 70, 69, 229, 85, 91, 115, 229, 21,
+88, 98, 153, 125, 102, 90, 107, 184, 5, 7, 29, 120, 236, 233, 167, 160,
+134, 37, 202, 184, 35, 145, 82, 138, 169, 102, 156, 117, 10, 170, 168, 166,
+170, 202, 154, 43
+};
+static const uint8_t sonicell_mfx_param_map[697] = {
+1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+11, 21, 22, 23, 24, 25, 26, 27, 28, 29, 11, 30, 31, 32, 61, 62, 11, 33, 34, 35,
+36, 37, 38, 39, 40, 41, 42, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
+80, 81, 82, 83, 45, 58, 61, 62, 11, 33, 43, 44, 45, 46, 40, 41, 47, 61, 62, 11,
+48, 49, 50, 51, 40, 41, 52, 53, 43, 61, 62, 64, 11, 54, 55, 56, 57, 11, 59, 43,
+40, 41, 46, 36, 60, 58, 61, 62, 11, 59, 43, 40, 41, 46, 36, 60, 63, 58, 61, 62,
+11, 59, 43, 40, 41, 36, 58, 64, 61, 62, 11, 59, 65, 36, 58, 64, 61, 62, 11, 66,
+45, 46, 61, 62, 67, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81,
+82, 83, 39, 40, 41, 61, 62, 11, 39, 40, 41, 61, 62, 11, 68, 69, 70, 71, 72, 73,
+74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,
+78, 79, 80, 81, 82, 83, 65, 84, 85, 86, 87, 88, 89, 90, 91, 92, 11, 65, 93, 84,
+85, 94, 95, 87, 88, 89, 96, 97, 91, 98, 61, 62, 11, 33, 35, 99, 40, 41, 47, 61,
+62, 67, 11, 33, 35, 99, 40, 41, 47, 100, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47,
+100, 63, 61, 62, 67, 11, 99, 40, 41, 101, 102, 103, 67, 11, 99, 104, 105, 106, 107, 108,
+67, 11, 99, 40, 41, 47, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 109, 61, 62, 67,
+11, 33, 35, 99, 40, 41, 47, 100, 109, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 100,
+63, 109, 61, 62, 67, 11, 110, 111, 112, 113, 114, 116, 117, 118, 119, 67, 11, 110, 111, 112,
+113, 114, 115, 116, 117, 118, 119, 120, 67, 11, 110, 111, 112, 113, 114, 115, 121, 116, 117, 118,
+119, 120, 122, 67, 11, 49, 123, 61, 62, 64, 11, 49, 123, 61, 62, 64, 11, 49, 124, 125,
+123, 61, 62, 64, 11, 49, 124, 125, 123, 61, 62, 64, 11, 126, 127, 128, 129, 130, 131, 132,
+133, 134, 135, 136, 137, 138, 139, 140, 64, 42, 141, 142, 61, 62, 11, 143, 141, 144, 142, 61,
+62, 11, 141, 59, 42, 145, 143, 67, 11, 146, 147, 148, 149, 150, 100, 151, 61, 62, 67, 11,
+152, 47, 100, 151, 64, 61, 62, 67, 11, 162, 163, 164, 154, 155, 165, 166, 167, 157, 158, 64,
+61, 62, 67, 11, 160, 168, 169, 161, 170, 171, 150, 100, 151, 159, 40, 172, 41, 47, 61, 62,
+146, 147, 174, 100, 151, 177, 178, 179, 61, 62, 67, 11, 163, 166, 175, 176, 100, 151, 177, 178,
+179, 180, 61, 62, 67, 11, 163, 166, 175, 176, 100, 151, 181, 182, 183, 184, 177, 178, 179, 180,
+61, 62, 141, 185, 186, 187, 188, 189, 163, 166, 175, 154, 190, 181, 182, 177, 178, 61, 152, 191,
+192, 100, 151, 193, 194, 195, 196, 61, 62, 146, 147, 174, 100, 151, 177, 178, 179, 109, 61, 62,
+67, 11, 152, 192, 100, 151, 64, 61, 62, 67, 11, 152, 192, 100, 151, 64, 61, 62, 67, 11,
+59, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 140, 11, 207, 33, 35, 197, 198, 199,
+200, 201, 202, 203, 204, 205, 61, 62, 67, 11, 206, 207, 208, 209, 61, 62, 67, 11, 207, 33,
+35, 210, 211, 67, 11, 223, 215, 67, 11, 226, 227, 200, 228, 229, 230, 231, 232, 233, 234, 235,
+67, 11, 224, 225, 152, 100, 61, 62, 67, 11, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247,
+248, 249, 61, 62, 67, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81,
+82, 83, 236, 99, 185, 151, 61, 62, 67, 11, 236, 99, 237, 61, 62, 67, 11
+};
+static uint16_t sonicell_mfx_label_offset(uint8_t id)
+{
+    unsigned bit=(unsigned)id*11u,byte=bit>>3,shift=bit&7u;
+    uint32_t word=(uint32_t)sonicell_mfx_label_offsets_packed[byte]|
+                  ((uint16_t)sonicell_mfx_label_offsets_packed[byte+1u]<<8);
+    if(shift>5u)word|=(uint32_t)sonicell_mfx_label_offsets_packed[byte+2u]<<16;
+    return (uint16_t)((word>>shift)&0x07ffu);
+}
+static uint16_t sonicell_mfx_param_offset(uint8_t type)
+{
+    unsigned bit=(unsigned)type*10u,byte=bit>>3,shift=bit&7u;
+    uint16_t word=(uint16_t)sonicell_mfx_param_offsets_packed[byte]|
+                  ((uint16_t)sonicell_mfx_param_offsets_packed[byte+1u]<<8);
+    return (uint16_t)((word>>shift)&0x03ffu);
+}
+
+static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter);
+static const char *sonicell_effect_param_label(unsigned section,unsigned type,unsigned parameter)
+{
+    if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_label(type,parameter);
+    uint8_t id=sonicell_effect_param_label_id(section,type,parameter);
+    return id?sonicell_mfx_param_pool+sonicell_mfx_label_offset(id):"";
+}
+
+static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
+{
+    if (type == 0u || type >= 66u) return "";
+    unsigned first=sonicell_mfx_param_offset((uint8_t)type);
+    unsigned count=sonicell_mfx_param_offset((uint8_t)(type+1u))-first;
+    if(parameter>=count)return "";
+    uint8_t id=sonicell_mfx_param_map[first+parameter];
+    if(!id||id>=250u)return "";
+    return sonicell_mfx_param_pool+sonicell_mfx_label_offset(id);
+}
+
+/* Effects without a complete supported map remain blank. Step-sequence effects expose
+   their 16 editable step slots here; sequence-wide controls beyond those slots are not
+   represented by the current 16-parameter UI buffer. */
+static const char sonicell_mfx_names[] =
+    "THRU\0"
+    "EQUALIZER\0"
+    "SPECTRUM\0"
+    "ISOLATOR\0"
+    "LOW BOOST\0"
+    "SUPER FILTER\0"
+    "STEP FILTER\0"
+    "ENHANCER\0"
+    "AUTO WAH\0"
+    "HUMANIZER\0"
+    "SPEAKER SIM\0"
+    "PHASER\0"
+    "STEP PHASER\0"
+    "MLT STG PHASER\0"
+    "INFINITE PHASER\0"
+    "RING MOD\0"
+    "STEP RING MOD\0"
+    "TREMOLO\0"
+    "AUTO PAN\0"
+    "STEP PAN\0"
+    "SLICER\0"
+    "ROTARY\0"
+    "VK ROTARY\0"
+    "CHORUS\0"
+    "FLANGER\0"
+    "STEP FLANGER\0"
+    "HEXA-CHORUS\0"
+    "TREMOLO CHO\0"
+    "SPACE-D\0"
+    "3D CHORUS\0"
+    "3D FLANGER\0"
+    "3D STEP FLN\0"
+    "2BAND CHORUS\0"
+    "2BAND FLANGER\0"
+    "2BAND STEP FLN\0"
+    "OVERDRIVE\0"
+    "DISTORTION\0"
+    "VS OVERDRIVE\0"
+    "VS DISTORTION\0"
+    "GUITAR AMP\0"
+    "COMPRESSOR\0"
+    "LIMITER\0"
+    "GATE\0"
+    "DELAY\0"
+    "LONG DELAY\0"
+    "SERIAL DELAY\0"
+    "MOD DELAY\0"
+    "3TAP PAN DLY\0"
+    "4TAP PAN DLY\0"
+    "MULTI TAP DLY\0"
+    "REVERSE DLY\0"
+    "SHUFFLE DLY\0"
+    "3D DELAY\0"
+    "TIME CTRL DLY\0"
+    "LONG T CTRL\0"
+    "TAPE ECHO\0"
+    "LOFI NOISE\0"
+    "LOFI COMP\0"
+    "LOFI RADIO\0"
+    "TELEPHONE\0"
+    "PHONOGRAPH\0"
+    "PITCH SHIFT\0"
+    "2VOI PCH SHIFT\0"
+    "STEP PCH SHIFT\0"
+    "REVERB\0"
+    "GATED REVERB";
+static const char *sonicell_mfx_name(unsigned type)
+{
+    const char *name=sonicell_mfx_names;
+    while(type-- && *name){while(*name)++name;++name;}
+    return name;
+}
+
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
 #define LIVE_ACCENT 127
 static bool ps_down, ps_used;                       /* v0.45 PATTERN/SONG held on the launcher / pattern pads tapped meanwhile (= a chain, not a switch) */
 static bool audition_on;   /* SELECT push in STEP, session only */
 static bool accent_on;                              /* v0.45 ACCENT mode (SHIFT + STEP, the Fire's printed ACCENT; the owner: it replaces SHIFT +
                                                        pad): live pads play accent, new steps go in as accents. RAM */
-static struct { uint8_t note, chan; bool keys, on, cc; uint8_t off, n2, n3, n4; } live[64];   /* v0.40 n2 / n3 = a chord pad's other notes + 1 (0 = none) */   /* what each pad's press sent, so its release matches (cc = a CC, not a note: its release sends CC note = off) */
+static struct { uint8_t note, chan; bool on, cc; uint8_t off; } live[64];   /* what each pad's press sent, so its release matches */
 /* v0.36: the ORC pads page (the 0A / 0B pad surface, v0.19-v0.35) is gone (the owner 2026-11-12: "an orc page that does
    nothing"; ORC mode replaced it). 0A / 0B are still accepted and ignored so an older ORC does no harm; 07 reports 0, 0
-   where it reported the surface. Its RAM (colours 192 B + a flag per pad) went to DAW mode. */
-static uint8_t notes_held[128];                     /* NOTE mode: pads holding each note (a note can sit on 2 pads) */
+   where it reported the surface. The old surface command is now ignored. */
 static bool pick_on;                                /* v0.48 (the owner): ALT + tap picked a DRUM group / a CHORD section; it stays
                                                        picked (pads dimmed; SELECT, GRID, knobs edit it) until SELECT is pushed */
+/* MUTE patch browser: SAVED is first in the synthesis list; rhythm groups have their own list. */
+static bool patch_view, patch_rhythm_active;
+static uint8_t patch_synth_sel, patch_rhythm_sel;
+static uint16_t patch_index = 1;
+static int patch_target_track = -1;
+#define PATCH_NAME_CACHE_COUNT 32u
+typedef struct { uint8_t msb, lsb, pc; char name[13]; bool valid; } patch_name_cache_t;
+static patch_name_cache_t patch_name_cache[PATCH_NAME_CACHE_COUNT];
+static uint8_t patch_name_cache_next;
+static bool patch_name_request_pending, patch_name_response_pending;
+static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
+static uint32_t patch_name_request_due, patch_name_response_deadline;
+/* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
+static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
+static uint32_t user_performance_name_valid, user_performance_name_timeout;
+static uint8_t user_performance_scan_slot;
+static bool user_performance_scan_active, user_performance_scan_waiting;
+static uint32_t user_performance_scan_due, user_performance_scan_deadline;
+static uint8_t user_performance_page;
 static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M56 storage track */
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
@@ -866,26 +1055,13 @@ static uint32_t mute_copy_pat_ms;
 static uint8_t mute_pat_action;
 static bool mute_pat_recolour_used;
 static int pat_live_cc = -1, pat_live_value;
+static uint32_t pat_live_cc_ms;
+static uint32_t mute_snapshot_save_until, mute_snapshot_recall_until;
+static bool mute_snapshot_recall_pending;
 static int32_t rec_skip[RT_TRACKS];                    /* gstep + 1 whose note this track skips (just recorded early) */
 static uint32_t ext_step_at, ext_even_at, ext_step_len;   /* external clock: last step's time, last even step's, step length (us) */
-#define MAXFADERS 32
-static int fad_top;                                 /* first visible fader */
-static int perf_last = MODE_FADER, note_last = MODE_NOTE;   /* v0.49b: the view PERFORM / NOTE reopen (RAM) */
-static bool trkvol_last;                            /* v0.49b: STEP reopens the track faders if they were up */
-/* v0.31d: the DAW page = a second FADER SET the host defines (1A / 1B / 1C), RAM only, never saved. The fader code (pads,
-   knobs 1-4, scrolling, the screen) works on the set on screen: fset() = the saved FADERS (G.fad_*) or the DAW page. Only
-   what a level change sends (FADERS: its CC + the lazy save; the DAW page: 1D to the host), the colours / names and the
-   row-button gestures (FADERS only) differ. */
-static ctl_daw_t daw;
-static int daw_top;                                  /* Pi-defined remote fader page scroll position */
-typedef struct { uint8_t *val; int n; int *top; bool daw; } fset_t;
-static fset_t fset(void)
-{
-    fset_t s = {G.fad_val, G.fad_n, &fad_top, false};
-    return s;
-}
-static bool fader_mode(void) { return mode == MODE_FADER; }
-static uint32_t perform_down_ms;                    /* a short press of PERFORM = faders, a hold = FILL */
+#define MAXFADERS 112
+static uint32_t perform_down_ms;                    /* a hold of PERFORM = FILL */
 static const uint8_t FAD_RGB[16][3] = {             /* fader colours, R,G,B brightness 0-7 */
     {7, 0, 0}, {7, 2, 0}, {7, 4, 0}, {6, 6, 0}, {3, 7, 0}, {0, 7, 0}, {0, 7, 3}, {0, 6, 5},
     {0, 5, 7}, {0, 3, 7}, {0, 0, 7}, {3, 0, 7}, {5, 0, 7}, {7, 0, 6}, {7, 2, 4}, {6, 6, 6},
@@ -909,62 +1085,6 @@ static void rec_finish(int i, uint32_t now);
 static bool ext_odd_due;                            /* external clock: the swung (odd) step of this pair hasn't played */
 static uint32_t held_since[RT_TRACKS];                 /* step a TIE / SLIDE hold began (a hold lasts at most one loop) */
 
-/* UNDO (v0.29): SHIFT + REC restores a pattern's steps + lengths; again = redo. An edit is one
-   GESTURE: a step pad from press to release, one tap, a pattern copy (the pattern copied INTO), or a whole REC take.
-   The pattern record is the main snapshot. The destination drum-note assignment is also snapshotted when an M -> T
-   cross-type copy changes it, so undo/redo treats that conversion as one operation. Other settings (channels, mutes,
-   tempo, CC tracks ...) remain outside pattern undo. */
-#define UNDO_MAX 1536                               /* one pattern's record: 548 head + ~330 drum / ~160 melodic steps (RAM: 2 of these) */
-static uint8_t undo_buf[2][UNDO_MAX];
-static uint16_t undo_len[2];
-static uint8_t undo_col[2];                         /* pattern colour travels with a copy's undo / redo */
-static int undo_cur;                                /* the buffer holding the state SHIFT + REC goes back to */
-static int undo_pat = -1;                           /* its pattern, -1 = nothing to undo */
-static bool undo_redo;                              /* that state is what an undo replaced: SHIFT + REC = redo */
-static bool undo_open, undo_used;                   /* a gesture is under way / it has changed its pattern */
-static int undo_gpat;                               /* the gesture's pattern */
-static bool undo_gok;                               /* its snapshot fitted the spare buffer */
-static bool undo_rec;                               /* the gesture is a REC take (record_step opened it): it lasts while REC records */
-static bool undo_big;                               /* the last edit had no undo: its pattern was too big for the buffer */
-static bool undo_note_valid[2];                      /* an M -> T copy changed a track-level note in this undo snapshot */
-static uint8_t undo_note_track[2], undo_note_value[2];
-static void undo_track_note_before_copy(int rt)
-{
-    int b = undo_cur ^ 1;
-    if (!undo_open || !undo_gok || rt < 0 || rt >= RT_DRUM_TRACKS) return;
-    undo_note_valid[b] = true;
-    undo_note_track[b] = (uint8_t)rt;
-    undo_note_value[b] = rt_track_note(rt);
-}
-/* pattern p's record into buffer b */
-static bool undo_take(int p, int b)
-{
-    uint32_t n = steps_record_len(p);
-    if (n > UNDO_MAX) { undo_len[b] = 0; return false; }
-    steps_record_copy(p, undo_buf[b]);              /* (a bulk copy: a press must not stall the step clock) */
-    undo_len[b] = (uint16_t)n;
-    return true;
-}
-/* before a gesture's first change to pattern p */
-static void undo_begin(int p, bool rec)
-{
-    if (undo_open && undo_gpat == p) { if (rec) undo_rec = true; return; }
-    undo_open = true; undo_used = false; undo_gpat = p; undo_rec = rec;
-    int spare = undo_cur ^ 1;
-    undo_gok = undo_take(p, spare);
-    undo_col[spare] = G.pat_col[p];
-    undo_note_valid[spare] = false;
-}
-/* the pattern really changed (edited_pattern / touched_pattern) */
-static void undo_edited(int p)
-{
-    if (!undo_open || undo_used || p != undo_gpat) return;
-    undo_used = true; undo_redo = false;
-    undo_big = !undo_gok;
-    if (undo_gok) { undo_cur ^= 1; undo_pat = p; }
-    else undo_pat = -1;                             /* too big to keep: this edit has no undo (the screen says so on SHIFT + REC) */
-}
-
 static int kctx(void);                              /* (below, with the knob banks) */
 static uint8_t *kc_bank(int c);
 
@@ -981,7 +1101,7 @@ static void cancel_save_of(int kind)
     if (save_forced_run) save_force = true;         /* a SAVE NOW that was cut short still saves with AUTOSAVE off */
     if (!save_due) save_soon();
 }
-static void edited_pattern(int p) { undo_edited(p); cancel_save_of(KIND_PAT(p)); pat_dirty |= (uint32_t)(1u << p); save_soon(); }
+static void edited_pattern(int p) { cancel_save_of(KIND_PAT(p)); pat_dirty |= (uint32_t)(1u << p); save_soon(); }
 static void edited_global(void) { global_dirty = true; save_soon(); }
 /* Moving around (pattern choice, mutes, octave, song on/off ...) and live-play gestures (tempo, swing,
    clock out, recorded hits): remembered with the next save, but doesn't start one by itself while
@@ -1000,30 +1120,11 @@ static void tap_tempo(void)
     if (b) { BPM = (uint16_t)b; touched_global(); pop_kind = 1; pop_ms = ms_ticks; }   /* the big tempo number, like SHIFT + SELECT */
     dirty = true;
 }
-static void trk_level_set(int t, int lv)            /* a new track volume (v0.23): saved with the next save, the screen repaints */
-{
-    lv = lv < 0 ? 0 : lv > 127 ? 127 : lv;
-    if (trk_level(t) == lv) return;
-    *trk_lvl_p(t) = ctl_trk_store(lv);
-    touched_global();
-    dirty = true;
-}
-/* STEP's 56-track faders address storage-native tracks directly. */
-static void rt_trk_level_set(int rt, int lv)
-{
-    if (rt < 0 || rt >= RT_TRACKS) return;
-    lv = lv < 0 ? 0 : lv > 127 ? 127 : lv;
-    uint8_t *p = rt_track_level_p(rt);
-    if (!p || rt_track_level(rt) == lv) return;
-    *p = ctl_trk_store(lv);
-    touched_global();
-    dirty = true;
-}
 /* Same for a pattern: a save of it that is mid-write reads live data, so it is cancelled (it never
    counts); the pattern then waits for the next save instead of re-arming the timer. */
 static void touched_pattern(int p)
 {
-    undo_edited(p);
+    
     if (store2_busy_kind() == KIND_PAT(p)) { store2_cancel(); saving_kind = -1; save_run = false; }
     pat_dirty |= (uint32_t)(1u << p);
     touched_lazy();
@@ -1032,7 +1133,7 @@ static void touched_pattern(int p)
 static void commit_pending(void)
 {
     save_lazy_due = 0;
-    if ((global_dirty || (pat_dirty & ~pat_stuck) || uni_dirty()) && !save_due && !save_run) save_soon();
+    if ((global_dirty || (pat_dirty & ~pat_stuck)) && !save_due && !save_run) save_soon();
 }
 static void pool_full(void) { memcpy(status_line, "full", 5); dirty = true; }   /* the step pool is out of room */
 
@@ -1057,7 +1158,7 @@ static void pat_recolour(int p, int d)
 static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <= 127 ? G.pad_vel : 100; }   /* v0.42 */
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
-static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !song_edit && !trkvol && !picker_on(); }
+static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !picker_on(); }
 
 #define NOFFS 129
 #define PREVIEW (NOFFS - 1)   /* one separate off slot for the edit preview */
@@ -1077,7 +1178,13 @@ static void midi_send3(uint8_t a, uint8_t b, uint8_t c)
 {
     if (!tud_midi_mounted()) return;
     uint8_t m[3] = {a, b, c};
-    tud_midi_stream_write(0, m, 3);
+    (void)tud_midi_stream_write(0, m, 3);
+}
+static void midi_send2(uint8_t a, uint8_t b)
+{
+    if (!tud_midi_mounted()) return;
+    uint8_t m[2] = {a, b};
+    (void)tud_midi_stream_write(0, m, 2);
 }
 /* A real-time byte (clock F8, start FA, continue FB, stop FC) as its own USB-MIDI packet, CIN 0xF
    (single byte). TinyUSB's stream_write packs it as CIN 0x5 (SysEx end / system common): Windows
@@ -1089,300 +1196,167 @@ static void midi_send1(uint8_t a)
     tud_midi_packet_write(pkt);
 }
 
-/* ---------- UNIVERSAL mode (v0.31): pages of pads + knobs stored ON THE FIRE (uni.h) ----------
-   The pages live in flash only (store2 kinds 49-56; RAM has no room for them). An edit made on the Fire is a PATCH slot
-   in RAM (uni_ps) that the pads use at once; the saver writes the page with its patches applied, read through a cursor
-   (O(1) per flash word). A host write streams into flash as the chunks arrive (uw, uni_poll). Knob values, toggle
-   states and latched notes are RAM only (not saved). Every lookup the main loop makes is O(1) (the index) or a cached
-   number (uni_cache): nothing here walks a page per word, per pad or per knob detent (review 2026-10-27). */
-#define UNI_LAYER_BTN IN_SHIFT                      /* held = each pad's second assignment (the owner: one constant, so ALT is a one-line change) */
-#define UNI_EDIT_BTN IN_ALT                         /* held = edit what you touch */
-#define UNI_ALL ((1u << US_EDIT) | (1u << US_PEND) | (1u << US_SAVE))
-static const uint8_t UNI_EMPTY[UNI_HDR] = {UNI_VER, ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '};
-static const int UNI_ID[UNI_PAGES] = {0, 1, 2, 3, 4, 5, 6, 7};
-static uni_patch_t uni_ps[UNI_SLOTS];               /* edits made on the Fire, until saved */
-static uint8_t uni_ix[UNI_KEYS];                    /* entry number of every key (base, SHIFT, knob) in the page uni_ix_* was built from */
-static const uint8_t *uni_ix_rec; static uint32_t uni_ix_len, uni_ix_gen; static int uni_ix_page = -1;
-static uint32_t uni_gen;                            /* +1 on every page record written and every compaction (the index rebuilds) */
-static uint16_t uni_pver[UNI_PAGES];                /* +1 when a page's record or its edits change (its cached numbers are redone) */
-static struct { uint16_t ver, len, sum, stored; bool ok; } uni_cache[UNI_PAGES];   /* per page: with its edits / as stored */
-static uni_cur_t uni_wcur;                          /* the saver's cursor over the page it is writing */
-static uint8_t uni_kv[UNI_PAGES][UNI_KNOBS];        /* knob values (RAM: at power-on each knob starts at its start value) */
-static uint64_t uni_tog[UNI_PAGES][2];              /* CC toggle pads that are on, per layer (RAM: off at power-on) */
-static uint8_t ubtn_tog[UNI_PAGES][2], ubtn_held;    /* v0.49 the mute buttons: toggles on (bit = button), held */
-static struct { uint8_t on, cc, ch, num, off; } ubr[4];   /* v0.49 what a held button's release must send */
-static uni_latch_t uni_lat[UNI_LATCH_MAX];          /* latched notes: what each latched pad SENT (current page only) */
-static uint64_t uni_held;                           /* held pads whose release sends nothing (lit while held) */
-static int uni_ed, uni_ed_idx, uni_ed_layer, uni_ed_kpage;   /* on-Fire edit: uni_ed 0 none, 1 a pad, 2 a knob */
-static int uni_copy_src = -1;                       /* ALT + a pad held: tapping another pad copies it there */
-static int uni_last_knob = -1;                      /* the knob slot turned last (marked on the screen) */
-static struct {                                     /* a host page write (10 / 11 / 12) or clear (15) */
-    uint8_t state, page, ack;                       /* state 0 idle, 1 receiving chunks, 2 committing; ack = the command to answer */
-    bool gen;                                       /* the clear: the payload is the empty page */
-    uint16_t len, done, cbase, clen;                /* done = payload bytes in flash; the chunk in RAM covers cbase .. +clen */
-    uint32_t last_ms;
-    uint8_t chunk[UNI_CHUNK];
-} uw;
-static char *cat(char *o, const char *str);
-static bool compact_all(void);
-static void midi_sendn(const uint8_t *m, int n) { if (n && tud_midi_mounted()) tud_midi_stream_write(0, m, (uint32_t)n); }
-
-/* the stored page (0 = none, or a version this firmware doesn't know) */
-static const uint8_t *uni_base(int page, uint32_t *len)
+static bool midi_sendn(const uint8_t *data, int length)
 {
-    const uint8_t *r = store2_ptr(KIND_UNI(page), len);
-    if (r && uni_len_ok(*len) && r[0] == UNI_VER) return r;
-    *len = 0;
-    return 0;
-}
-static int uni_slot(int page, int key)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page && uni_ps[i].key == key) return i;
-    return -1;
-}
-static bool uni_has_slots(int page, unsigned mask)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page && (mask >> uni_ps[i].state & 1)) return true;
-    return false;
-}
-/* The entry that counts for (page, key): an edit not saved yet, else the stored page, by the index (O(1) for every key,
-   SHIFT ones too: the pads repaint every pass). The index follows the page asked for. */
-static const uint8_t *uni_entry(int page, int key)
-{
-    int s = uni_slot(page, key);
-    if (s >= 0) return uni_ps[s].del ? 0 : uni_ps[s].e;
-    uint32_t len;
-    const uint8_t *r = uni_base(page, &len);
-    if (!r || key < 0 || key >= UNI_KEYS) return 0;
-    if (page != uni_ix_page || r != uni_ix_rec || len != uni_ix_len || uni_gen != uni_ix_gen) {   /* (re)build the index */
-        uni_index(r, len, uni_ix);
-        uni_ix_page = page; uni_ix_rec = r; uni_ix_len = len; uni_ix_gen = uni_gen;
-    }
-    return uni_ix[key] == 255 ? 0 : r + UNI_HDR + UNI_ENT * (uint32_t)uni_ix[key];
-}
-/* a pad's assignment on a layer; a SHIFT press on a pad with no SHIFT assignment plays its base one (*layer = which) */
-static bool uni_pad_get(int page, int pad, int *layer, uni_pad_t *p)
-{
-    const uint8_t *e = *layer ? uni_entry(page, uni_pad_key(pad, UL_SHIFT)) : 0;
-    if (!e) { *layer = UL_BASE; e = uni_entry(page, uni_pad_key(pad, UL_BASE)); }
-    if (!e) return false;
-    *p = uni_pad_of(e);
-    return true;
-}
-static bool uni_knob_get(int page, int slot, uni_knob_t *k)
-{
-    const uint8_t *e = uni_entry(page, uni_knob_key(slot));
-    if (!e) return false;
-    *k = uni_knob_of(e);
-    return k->type != UK_NONE;
-}
-/* latched notes off: exactly what each latched pad sent (pad < 0: all of them) */
-static void uni_latch_off(int pad)
-{
-    uint8_t m[3 * UNI_LATCH_MAX];
-    int n = uni_latch_release(uni_lat, pad, m, sizeof m);
-    if (n) { midi_sendn(m, n); dirty = true; }
-}
-static void uni_values_reset(int page)              /* knobs to their start values, toggles off (a host rewrote the page) */
-{
-    for (int s = 0; s < UNI_KNOBS; s++) { uni_knob_t k; uni_kv[page][s] = uni_knob_get(page, s, &k) ? k.init : 64; }
-    uni_tog[page][0] = uni_tog[page][1] = 0; ubtn_tog[page][0] = ubtn_tog[page][1] = 0;
-}
-static void uni_touch(int page) { uni_pver[page]++; dirty = true; }   /* its cached numbers are redone when next asked */
-/* a page's length + checksum with its edits, and as stored: one pass (uni_patched_*), only when the page changed */
-static void uni_cached(int page)
-{
-    if (uni_cache[page].ok && uni_cache[page].ver == uni_pver[page]) return;
-    uint32_t bl;
-    const uint8_t *b = uni_base(page, &bl);
-    uni_cache[page].len = (uint16_t)uni_patched_len(b, bl, uni_ps, UNI_SLOTS, page, UNI_ALL);
-    uni_cache[page].sum = uni_patched_sum(b, bl, uni_ps, UNI_SLOTS, page, UNI_ALL);
-    uni_cache[page].stored = (uint16_t)bl;
-    uni_cache[page].ver = uni_pver[page]; uni_cache[page].ok = true;
-}
-/* bytes a page takes in the budget: the largest of what is stored, what it will be with its edits, and a host write of
-   it under way (a Fire edit elsewhere must not take the room that write was promised: review 2026-10-27) */
-static uint32_t uni_size(int page)
-{
-    uni_cached(page);
-    uint32_t s = uni_cache[page].stored;
-    if (s || uni_has_slots(page, UNI_ALL)) s = uni_cache[page].len > s ? uni_cache[page].len : s;
-    if (uw.state && uw.page == page && uw.len > s) s = uw.len;
-    return s;
-}
-static uint32_t uni_used_others(int page) { uint32_t u = 0; for (int p = 0; p < UNI_PAGES; p++) if (p != page) u += uni_size(p); return u; }
-static bool uni_dirty(void) { for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_PEND) return true; return false; }
-static bool uni_unsaved(void) { for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE) return true; return false; }
-static void uni_slots_state(int page, int from, int to)
-{
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == from && uni_ps[i].page == page) uni_ps[i].state = (uint8_t)to;
-    uni_touch(page);
-}
-static void save_soon(void);
-/* an edit to a page the saver is writing: that write never counts, its edits wait for the next save */
-static void uni_save_cancel(int page)
-{
-    if (saving_kind == KIND_UNI(page) && store2_busy_kind() == KIND_UNI(page)) { store2_cancel(); saving_kind = -1; save_run = false; }
-    uni_slots_state(page, US_SAVE, US_PEND);
-    if (!save_due) save_soon();
-}
-/* (page, key) = e, or removed (del), as an edit under way. false = no free slot, or the pages would not fit the budget.
-   A pad that changes ends its latched notes first (with what they sent). */
-static bool uni_set(int page, int key, const uint8_t *e, bool del)
-{
-    int s = uni_slot(page, key);
-    if (s >= 0 && uni_ps[s].state == US_SAVE) uni_save_cancel(page);
-    for (int i = 0; i < UNI_SLOTS && s < 0; i++) if (uni_ps[i].state == US_FREE) s = i;
-    if (s < 0) { cat(status_line, "save first"); dirty = true; return false; }   /* 8 edits waiting (AUTOSAVE off): SAVE NOW */
-    if (page == G.uni_page && (key < 2 * UNI_PADS || key >= 2 * UNI_BTN_VPAD)) uni_latch_off(key >> 1);   /* (v0.49: buttons too) */
-    uni_patch_t old = uni_ps[s];
-    uni_ps[s].page = (int8_t)page; uni_ps[s].key = (uint8_t)key; uni_ps[s].del = del; uni_ps[s].state = US_EDIT;
-    if (!del) memcpy(uni_ps[s].e, e, UNI_ENT);
-    uni_touch(page);
-    if (!del && uni_size(page) + uni_used_others(page) > UNI_BUDGET) {
-        uni_ps[s] = old;
-        uni_touch(page);
-        cat(status_line, "pages full"); dirty = true;
-        return false;
-    }
-    return true;
-}
-/* ALT let go (or the edit left): the edits are done, saved like any edit */
-static void uni_edit_end(void)
-{
-    bool any = false;
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_EDIT) { uni_ps[i].state = US_PEND; any = true; }
-    if (any) save_soon();
-    uni_ed = 0; uni_copy_src = -1; uni_ed_kpage = 0;
-    dirty = true;
-}
-/* v0.49 (public issue 5) THE MUTE BUTTONS IN UNIVERSAL: set up and played like pads (ALT + press = edit it; SHIFT =
-   its second assignment); button r is the virtual pad UNI_BTN_VPAD + r (uni.h). Lit green when set up, bright when on. */
-static void uni_btn_off(int r)
-{
-    ubr[r].on = 0;
-    midi_send3((uint8_t)((ubr[r].cc ? 0xB0 : 0x80) | ubr[r].ch), ubr[r].num, ubr[r].cc ? ubr[r].off : 0);
-}
-static void uni_button(int r, bool down)
-{
-    int vp = UNI_BTN_VPAD + r, pg = G.uni_page, ly = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-    dirty = true;
-    if (!down) { ubtn_held &= (uint8_t)~(1u << r); return; }
-    if (fire_held(UNI_EDIT_BTN)) { uni_ed = 1; uni_ed_idx = vp; uni_ed_layer = ly; uni_ed_kpage = 0; uni_copy_src = -1; }   /* (and it plays) */
-    uni_pad_t p; uint8_t m[3];
-    if (!uni_pad_get(pg, vp, &ly, &p)) return;
-    if (p.type == UT_LATCH) {
-        int nl = uni_latch_press(uni_lat, uni_pad_key(vp, ly), p, m);
-        if (!nl) cat(status_line, "16 latched");
-        midi_sendn(m, nl);
-    } else {
-        uint8_t tg = (uint8_t)(ubtn_tog[pg][ly] >> r & 1); int n, rel = uni_press(p, &tg, m, &n);
-        ubtn_tog[pg][ly] = (uint8_t)((ubtn_tog[pg][ly] & ~(1u << r)) | (unsigned)tg << r);
-        midi_sendn(m, n);
-        if (rel != UREL_NONE) { ubr[r].on = 1; ubr[r].cc = rel == UREL_CC; ubr[r].ch = p.ch; ubr[r].num = p.num; ubr[r].off = p.off; }
-    }
-    ubtn_held |= (uint8_t)(1u << r);
-}
-/* a page's unsaved Fire edits are thrown away (the host replaced the page, or they can no longer fit: USER_GUIDE) */
-static void uni_drop_edits(int page, const char *why)
-{
-    if (page == G.uni_page) { uni_latch_off(-1); uni_ed = 0; uni_copy_src = -1; }
-    bool any = false;
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state != US_FREE && uni_ps[i].page == page) { uni_ps[i].state = US_FREE; any = true; }
-    uni_touch(page);
-    if (any) cat(status_line, why);
+    if (!data || length <= 0 || !tud_midi_mounted()) return false;
+    return tud_midi_stream_write(0, data, (uint32_t)length) == (uint32_t)length;
 }
 
-/* host write / clear: the answer F0 7D 'ORC' <cmd> <result> <page> <done hi> <done lo> F7 */
-static void uni_ack(int cmd, int res, int page)
+static void sonicell_effect_param_invalidate(unsigned section)
 {
-    if (!tud_midi_mounted()) return;
-    const uint8_t m[11] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, (uint8_t)cmd, (uint8_t)res, (uint8_t)(page & 0x7F),
-                           (uint8_t)(uw.done >> 7 & 0x7F), (uint8_t)(uw.done & 0x7F), 0xF7};
-    tud_midi_stream_write(0, m, sizeof m);
-}
-static void uw_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n)
-{
-    (void)ctx;
-    for (uint32_t i = 0; i < n; i++, off++)
-        dst[i] = uw.gen ? (off < UNI_HDR ? UNI_EMPTY[off] : 0)
-                        : (off >= uw.cbase && off < (uint32_t)uw.cbase + uw.clen) ? uw.chunk[off - uw.cbase] : 0xFF;
-}
-/* claim the space for a page record; no room = compact first (stopped only: it stalls ~1-2 s), else UR_ROOM */
-static int uni_begin_write(int page, uint32_t len)
-{
-    if (store2_begin_src(KIND_UNI(page), len, uw_reader, 0)) return UR_OK;
-    if (playing || ext_playing) return UR_ROOM;
-    if (compact_all() && store2_begin_src(KIND_UNI(page), len, uw_reader, 0)) return UR_OK;
-    return UR_FAIL;
-}
-/* busy = a commit / clear under way, or the writer is someone else's: answered BUSY with nothing touched (review
-   2026-10-27: resetting first let a clear + a begin in one pass commit a 9-byte record of 0xFF) */
-static bool uni_host_busy(void) { return uw.state == 2 || (uw.state == 0 && store2_busy()); }
-static void uni_host_begin(int page, uint32_t len)  /* 10 */
-{
-    if (uni_host_busy()) { uni_ack(0x10, UR_BUSY, page); return; }
-    if (uw.state == 1) { store2_cancel(); uw.state = 0; }   /* a new begin restarts: the old write never counts */
-    uw.done = 0; uw.clen = 0; uw.gen = false;
-    int r = uni_begin_check(page, len, uni_used_others(page));
-    if (r == UR_OK) r = uni_begin_write(page, len);
-    if (r == UR_OK) { uw.state = 1; uw.page = (uint8_t)page; uw.len = (uint16_t)len; uw.cbase = 0; uw.ack = 0x10; uw.last_ms = ms_ticks; }
-    uni_ack(0x10, r, page);
-}
-static void uni_host_chunk(uint32_t off, const uint8_t *d, uint32_t n)   /* 11: answered once the chunk is in flash */
-{
-    int r = uw.state != 1 ? UR_ORDER : uw.clen ? UR_BUSY : uni_chunk_check(off, n, uw.done, uw.len);
-    if (r != UR_OK) { uni_ack(0x11, r, uw.state ? uw.page : 127); return; }
-    memcpy(uw.chunk, d, n); uw.cbase = uw.done; uw.clen = (uint16_t)n; uw.ack = 0x11; uw.last_ms = ms_ticks;
-}
-static void uni_host_commit(uint32_t sum)           /* 12: checked IN FLASH, then the commit word; answered when it counts */
-{
-    int r = (uw.state != 1 || uw.clen || uw.done != uw.len) ? UR_ORDER : UR_OK;
-    if (r == UR_OK) {
-        const uint8_t *pl = store2_busy_payload();
-        r = !pl ? UR_FAIL : uni_sum(pl, uw.len) != sum ? UR_SUM : uni_check(pl, uw.len);
-        if (r != UR_OK) { store2_cancel(); uw.state = 0; }   /* a bad page never counts */
+    if (section >= SONICELL_SECTION_COUNT) return;
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+        sonicell_effect_param_valid[section][p] = false;
+        sonicell_effect_param_requested[section][p] = false;
+        sonicell_effect_param_sent[section][p] = false;
     }
-    if (r != UR_OK) { uni_ack(0x12, r, uw.page); return; }
-    uw.state = 2; uw.ack = 0x12; uw.last_ms = ms_ticks;
 }
-static void uni_host_clear(int page)                /* 15: the empty page (9 bytes) */
+
+static void sonicell_effect_type_request(unsigned section)
 {
-    if (uni_host_busy()) { uni_ack(0x15, UR_BUSY, page); return; }
-    if (uw.state == 1) { store2_cancel(); uw.state = 0; }
-    uw.done = 0; uw.clen = 0; uw.gen = true;
-    int r = uni_begin_write(page, UNI_HDR);
-    if (r != UR_OK) { uw.gen = false; uni_ack(0x15, r, page); return; }
-    uw.state = 2; uw.page = (uint8_t)page; uw.len = UNI_HDR; uw.done = UNI_HDR; uw.ack = 0x15; uw.last_ms = ms_ticks;
+    if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
+    uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
+    if (n) {
+        midi_sendn(message, (int)n);
+        sonicell_effect_type_requested[section] = true;
+    }
 }
-/* the main loop: a few flash words per quiet moment (like the saver), never more than the host has sent */
-static void uni_poll(bool quiet)
+
+static void sonicell_effect_param_request_one(unsigned section, unsigned parameter)
 {
-    if (!uw.state) return;
-    if (!store2_busy()) {                           /* the commit word is in (state 2), or a flash write failed */
-        bool ok = uw.state == 2 && !store2_last_failed();
-        int p = uw.page;
-        uw.state = 0; uw.gen = false;
-        if (ok) {                                   /* the host's page replaces any edit made here (USER_GUIDE) */
-            uni_drop_edits(p, "edits replaced");
-            if (G.uni_page == p) uni_latch_off(-1);
-            uni_gen++;
-            uni_values_reset(p);
+    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
+        !sonicell_effect_type_valid[section] || sonicell_effect_param_valid[section][parameter] ||
+        sonicell_effect_param_requested[section][parameter]) return;
+    sonicell_mfx_param_info_t info;
+    if (!sonicell_effect_param_info(section,
+            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
+    /* Queue requests; the main loop transmits them gradually so the USB-MIDI
+       endpoint is not flooded when an effect exposes many parameters. */
+    sonicell_effect_param_requested[section][parameter] = true;
+}
+
+static void sonicell_effect_param_request_pump(uint32_t now_ms)
+{
+    if (!tud_midi_mounted() || (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
+    for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
+        for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+            if (!sonicell_effect_param_requested[section][parameter] ||
+                sonicell_effect_param_sent[section][parameter]) continue;
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, parameter);
+            if (n) {
+                midi_sendn(message, (int)n);
+                sonicell_effect_param_sent[section][parameter] = true;
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            }
+            return;
         }
-        uni_touch(p);
-        uni_ack(uw.ack, ok ? UR_OK : UR_FAIL, p);
-        return;
     }
-    if (uw.state == 1 && ms_ticks - uw.last_ms > 3000) { store2_cancel(); uw.state = 0; uni_touch(uw.page); return; }   /* the host went quiet */
-    if (!quiet) return;
-    uint32_t have = uw.clen ? (uint32_t)uw.cbase + uw.clen : uw.done;
-    uint32_t target = uw.state == 2 ? store2_words_total() : 8u + (have == uw.len ? (have + 3u) / 4u : have / 4u);
-    uint32_t wd = store2_words_done();
-    if (wd < target) store2_step(target - wd > 8 ? 8 : target - wd);
-    if (uw.state == 1 && uw.clen && store2_busy() && store2_words_done() >= target) {
-        uw.done = (uint16_t)(uw.cbase + uw.clen); uw.clen = 0;
-        uni_ack(0x11, UR_OK, uw.page);
+}
+
+static void sonicell_effect_param_request_bank(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section]) return;
+    unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
+    for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
+}
+
+/* Request the complete 16-slot parameter block in one Roland RQ1.
+   SonicCell stores each parameter as four consecutive 4-bit data bytes. */
+static void sonicell_effect_param_request_all(unsigned section)
+{
+    uint8_t address[4], message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    const uint8_t size[4] = {0u, 0u, 0u, 64u};
+    unsigned sum = 0u;
+    if (section >= SONICELL_SECTION_COUNT || !sonicell_effect_type_valid[section] ||
+        !sonicell_effect_param_address(section, 0u, address)) return;
+    message[0] = 0xf0u; message[1] = 0x41u; message[2] = 0x10u;
+    message[3] = 0x00u; message[4] = 0x00u; message[5] = 0x25u; message[6] = 0x11u;
+    for (unsigned i = 0; i < 4u; ++i) { message[7u + i] = address[i]; sum += address[i]; }
+    for (unsigned i = 0; i < 4u; ++i) { message[11u + i] = size[i]; sum += size[i]; }
+    message[15] = (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu);
+    message[16] = 0xf7u;
+    midi_sendn(message, (int)sizeof message);
+}
+
+static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
+{
+    unsigned section;
+    uint8_t type;
+    if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
+    sonicell_effect_types[section] = type;
+    sonicell_effect_type_valid[section] = true;
+    sonicell_effect_type_requested[section] = false;
+    sonicell_effect_param_invalidate(section);
+    sonicell_effect_param_request_all(section);
+    return true;
+}
+
+static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
+{
+    unsigned section, parameter;
+    int32_t value;
+    if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
+        message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
+        return false;
+
+    /* Bulk read: 16 parameters x four 4-bit bytes = 64 data bytes.
+       DT1 layout is header(7), address(4), data(64), checksum, F7. */
+    if (length == 77u) {
+        bool matched = false;
+        for (unsigned s = 0; s < SONICELL_SECTION_COUNT; ++s) {
+            uint8_t address[4];
+            if (!sonicell_effect_param_address(s, 0u, address) ||
+                memcmp(message + 7u, address, sizeof address) != 0) continue;
+            if (!sonicell_effect_type_valid[s]) return false;
+            matched = true;
+            unsigned sum = 0u;
+            for (unsigned i = 0; i < 4u; ++i) sum += address[i];
+            for (unsigned i = 0; i < 64u; ++i) {
+                if (message[11u + i] > 0x0fu) return false;
+                sum += message[11u + i];
+            }
+            if (message[75] != (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu)) return false;
+            for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+                unsigned o = 11u + p * 4u;
+                int32_t wire = ((int32_t)message[o] << 12) |
+                               ((int32_t)message[o + 1u] << 8) |
+                               ((int32_t)message[o + 2u] << 4) |
+                               (int32_t)message[o + 3u];
+                wire -= 32768;
+                sonicell_mfx_param_info_t info;
+                int32_t semantic;
+                if (!sonicell_effect_param_info(s,
+                        sonicell_effect_type_get(sonicell_effect_types, s), p, &info) ||
+                    !sonicell_mfx_param_decode_wire(&info, wire, &semantic) ||
+                    semantic < INT16_MIN || semantic > INT16_MAX) continue;
+                sonicell_effect_params[s][p] = (int16_t)semantic;
+                sonicell_effect_param_valid[s][p] = true;
+                sonicell_effect_param_requested[s][p] = false;
+                sonicell_effect_param_sent[s][p] = false;
+            }
+            return true;
+        }
+        return matched;
     }
+
+    if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value))
+        return false;
+    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
+        !sonicell_effect_type_valid[section]) return false;
+    sonicell_mfx_param_info_t info;
+    int32_t semantic_value;
+    if (!sonicell_effect_param_info(section,
+            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info) ||
+        !sonicell_mfx_param_decode_wire(&info, value, &semantic_value) ||
+        semantic_value < INT16_MIN || semantic_value > INT16_MAX) return false;
+    sonicell_effect_params[section][parameter] = (int16_t)semantic_value;
+    sonicell_effect_param_valid[section][parameter] = true;
+    sonicell_effect_param_requested[section][parameter] = false;
+    sonicell_effect_param_sent[section][parameter] = false;
+    return true;
 }
 
 static uint32_t step_us(void) { return 60000000u / (uint32_t)(BPM * 4); }
@@ -1393,34 +1367,8 @@ static int ext_late(void) { return (G.swing - 50) * 6 / 50; }   /* swung step: t
 static uint32_t cur_step_us(void) { return (ext_playing && ext_step_len) ? ext_step_len : step_us(); }
 static uint32_t cur_swing_us(void) { return (ext_playing && ext_step_len) ? ext_step_len * (uint32_t)ext_late() / 6 : swing_us(); }
 
-/* ---------- song ---------- */
-/* v0.46 (the owner): 8 songs. Song 1 lives where the one song always did; songs 2-8 are appended. */
-static inline uint8_t *song_pat_a(void) { int c = G.song_cur % 8; return c ? G.songx_pat[c - 1] : G.song_pat; }
-static inline uint8_t *song_rep_a(void) { int c = G.song_cur % 8; return c ? G.songx_rep[c - 1] : G.song_rep; }
-#define SONG_PAT (song_pat_a())
-#define SONG_REP (song_rep_a())
-
-static int song_len(void) { int n = 0; while (n < SLOTS && SONG_PAT[n]) n++; return n; }
-static int slot_reps(int i) { return SONG_REP[i] ? SONG_REP[i] : 1; }
-static bool song_active(void) { return G.song_on && song_len() > 0; }
-
-static void song_goto(int slot)
-{
-    int n = song_len();
-    if (!n) return;
-    song_slot = ((slot % n) + n) % n;
-    song_bar = 0;
-    CURPAT = (uint8_t)(SONG_PAT[song_slot] - 1);
-    touched_global();
-}
-
-/* Called on every 16-step bar boundary while playing (not on the very first step). */
-static void song_bar_end(void)
-{
-    if (queued_pat >= 0) { song_goto(queued_pat); queued_pat = -1; return; }   /* PATTERN up/down in song mode = jump */
-    if (++song_bar >= slot_reps(song_slot)) song_goto(song_slot + 1);
-}
-
+/* Song arrangements and their editor/playback state have been retired. Pattern
+   launch queues and MUTE-mode chains below remain the sole pattern progression logic. */
 /* A step's notes are collected and handed to USB in ONE write, so they leave in one packet.
    (One write per note let the first go out alone and the rest a USB frame later, 2-3 ms.) */
 static uint8_t batch[1024];                         /* up to 341 messages: 32 tracks x (lock + 3 notes + their offs + ends) = 30 bytes each */
@@ -1505,6 +1453,7 @@ static int pat_bars(int p)
 }
 static void mute_apply(uint32_t g);
 static int pattern_for_step(uint32_t g);
+static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
 
 /* STACK tracks layer with other tracks; they are not choked on note-on. */
 /* Run the whole event at its sounding time, including locks and gate handover. */
@@ -1512,16 +1461,41 @@ static void play_track(int rt, int pattern, uint32_t g, uint32_t gp, uint32_t no
 {
     uint32_t span = cur_step_us() - ((g & 1) ? cur_swing_us() : 0);
     int lv = v.b & 3;
-    if (rec_skip[rt] == (int32_t)g + 1) { rec_skip[rt] = 0; return; }
-    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM))) return;
-    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;
     uint8_t ch = (uint8_t)(rt_channel(rt) - 1), notes[4];
     int svel = ctl_step_vel(LEVEL_VEL[lv], v.vel);
+    /* CC tracks use the same condition, probability, microtiming and gate
+       model as T tracks. The step velocity is the CC value; an explicit lock
+       (including value zero) remains an optional override. */
     if (rt_is_cc(rt)) {
-        out_cc(ch, rt_note(rt), v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel);
+        bool fire_lock = rec_skip[rt] != (int32_t)g + 1 &&
+            cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM)) &&
+            (!step_prob(v.b) || rnd() % 100 < PROB_PCT[step_prob(v.b)]);
+        if (rec_skip[rt] == (int32_t)g + 1) rec_skip[rt] = 0;
+        if (fire_lock) {
+            int nr = step_ratchet(v.b);
+            uint32_t sub = span / (uint32_t)nr;
+            uint32_t gate = sub * (uint32_t)step_gate(v.b) / 100;
+            if (v.held && nr == 1) gate = units_us(v.held, cur_step_us());
+            uint32_t dly = v.off && !hold_of(v.cond) ? units_us(v.off, cur_step_us()) : 0;
+            uint8_t value = v.lock ? (uint8_t)(v.lock - 1) : (uint8_t)svel;
+            if (dly) {
+                cc_send_pending[rt] = true;
+                cc_send_at[rt] = now + dly;
+                cc_send_gate[rt] = gate;
+                cc_send_value[rt] = value;
+                cc_restore_pending[rt] = false;
+            } else {
+                out_cc(ch, rt_cc_number(rt), value);
+                cc_restore_pending[rt] = true;
+                cc_restore_at[rt] = now + gate;
+            }
+        }
         flash_ms[rt] = ms_ticks ? ms_ticks : 1;
         return;
     }
+    if (rec_skip[rt] == (int32_t)g + 1) { rec_skip[rt] = 0; return; }
+    if (!cond_ok(cond_of(v.cond), gp / (uint32_t)rt_tlen(pattern, rt), fire_held(IN_PERFORM))) return;
+    if (step_prob(v.b) && rnd() % 100 >= PROB_PCT[step_prob(v.b)]) return;
     bool melodic = rt_track_is_melodic(rt);
     uint8_t tvel = (uint8_t)ctl_trk_vel(svel, rt_track_level(rt));
     int nr = step_ratchet(v.b);
@@ -1564,6 +1538,21 @@ static void timing_add(int early, int t, uint32_t gp, uint32_t at, step_t v)
 static bool rec_held_rt(int rt, int pattern, int pos, uint32_t now);
 static void timing_poll(uint32_t now, bool boundary)
 {
+    /* CC values are held for the programmed gate duration, then return to
+       the fader baseline. Polling here gives sub-step gate lengths as well. */
+    for (int rt = 0; rt < RT_TRACKS; rt++) {
+        int ch = rt_channel(rt);
+        if (cc_send_pending[rt] && (int32_t)(now - cc_send_at[rt]) >= 0) {
+            out_cc((uint8_t)(ch - 1), rt_cc_number(rt), cc_send_value[rt]);
+            cc_send_pending[rt] = false;
+            cc_restore_pending[rt] = true;
+            cc_restore_at[rt] = now + cc_send_gate[rt];
+        }
+        if (!cc_restore_pending[rt] || (int32_t)(now - cc_restore_at[rt]) < 0) continue;
+        int f = pattern_fader_slot(ch, rt_cc_number(rt), false, 64);
+        out_cc((uint8_t)(ch - 1), rt_cc_number(rt), f >= 0 ? fad_val_get(f) : 64);
+        cc_restore_pending[rt] = false;
+    }
     for (int early = 0; early <= 1; early++) {
         uint32_t g = timing_grid + early;
         for (uint64_t bits = waiting[early]; bits; bits &= bits - 1) {
@@ -1592,7 +1581,6 @@ static void play_step(uint32_t g, uint32_t now)
     mute_apply(g);
     int was_pat = CURPAT;
     if (g % PAGE == 0 && g > 0 && skip_first_bar_transition) skip_first_bar_transition = false;
-    else if (g % PAGE == 0 && g > 0 && song_active()) song_bar_end();
     else if (g % PAGE == 0 && queued_pat >= 0) { CURPAT = (uint8_t)queued_pat; queued_pat = -1; touched_global(); }
     else if (g % PAGE == 0 && chain_n) {
         if (chain_left <= 0) { chain_i = (chain_i + 1) % chain_n; CURPAT = chain[chain_i]; chain_left = pat_bars(CURPAT); touched_global(); }
@@ -1632,7 +1620,7 @@ static void play_step(uint32_t g, uint32_t now)
     batch_flush();
     if (bar_msgs && tud_midi_mounted()) {
         uint8_t bm[CTL_BAR_LEN];
-        if (ctl_bar_msg(bm, g, PAGE, CURPAT, song_active() ? song_slot : CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
+        if (ctl_bar_msg(bm, g, PAGE, CURPAT, CTL_NO_SLOT)) tud_midi_stream_write(0, bm, sizeof bm);
     }
     has_played = true;
     first_step_pending = false;
@@ -1669,10 +1657,8 @@ static void start(uint32_t now)
 {
     count_in_active = false;
     if (G.clock_out) midi_send1(gstep == 0 ? 0xFA : 0xFB);
-    if (gstep == 0 && song_active()) song_goto(0);  /* after a rewind the song starts from the top */
     if (gstep == 0 && play_start_page) {
         gstep = (uint32_t)play_start_page * PAGE;
-        if (song_active()) song_bar = play_start_page;
         skip_first_bar_transition = true;
     }
     first_step_pending = (gstep == 0 || skip_first_bar_transition);
@@ -1687,181 +1673,8 @@ static void start(uint32_t now)
 
 /* ---------- LEDs ---------- */
 
-static void paint_song_editor(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int R = 0, Gn = 0, B = 0;
-            if (r == 0) {                           /* slots: coloured by their pattern, selected = white */
-                int pt = SONG_PAT[c];
-                if (c == song_sel) R = Gn = B = 7;
-                else if (pt) pat_rgb(pt - 1, 5, &R, &Gn, &B);
-                else if (c == song_len()) R = Gn = B = 1;       /* where the next slot would go */
-                if (song_active() && (playing || ext_playing) && c == song_slot && c != song_sel && ((ms_ticks / 200) & 1)) R = Gn = B = 7;
-            } else if (r == 1 || r == 2) {          /* patterns 1-16 / 17-32 for the selected slot */
-                int p = (r - 1) * 16 + c;
-                pat_rgb(p, SONG_PAT[song_sel] == p + 1 ? 7 : 2, &R, &Gn, &B);
-            } else if (c < 8) {                     /* bottom row: bars 1-8 */
-                int reps = SONG_PAT[song_sel] ? slot_reps(song_sel) : 0;
-                Gn = (c < reps) ? (c == reps - 1 ? 7 : 3) : 1;
-            } else {                                /* v0.46 pads 9-16: songs 1-8: the current one white, songs with slots cyan, empty dim */
-                int sg = c - 8, has = sg ? G.songx_pat[sg - 1][0] : G.song_pat[0];
-                if (sg == G.song_cur % 8) R = Gn = B = 7; else if (has) { Gn = 3; B = 3; } else B = 1;
-            }
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-}
-
-/* NOTE mode: rows a fourth apart, bottom row lowest. */
-/* v0.40 the key (hold NOTE): root 0-11 + scale, and NOTE mode's layout (v0.40d: chromatic / scale + an overlap each) */
-static inline int key_sc(void) { return G.key_scale ? (G.key_scale - 1) % KEY_SCALES : KEY_DEFAULT_SCALE; }
-static inline int key_root(void) { return G.key_root % 12; }
-/* "G Major": the key, into o */
-static void cat_key(char *o) { o = cat(o, ROOT_NAME[key_root()]); o = cat(o, " "); cat(o, KEY_NAME[key_sc()]); }
-/* the note on NOTE mode's pad (r, c), -1 = none (past note 127) */
-static int kb_note(int r, int c)
-{
-    return key_grid_note(0, 4, kb_base(), key_root(), key_sc(), r, c, VIEW_ROWS);   /* v0.44: chromatic, rows a 4th apart (bass strings), from the key's root */
-}
-/* a pad in the key's colours = NOTE mode's look before v0.40, with the key in place of C major (the owner, 2026-11-30:
-   "the way it was originally with the light blue octaves and white scale keys"): the root light blue, the scale's other
-   notes dim white, the rest dark (out_dim: a faint blue, so the key page's piano and CHORD's keyboards stay readable) */
-static void key_rgb(int note, bool out_dim, int *R, int *Gn, int *B)
-{
-    int k = key_class(key_root(), key_sc(), note);
-    if (k == 2) { *R = 0; *Gn = 3; *B = 7; }      /* (= the old C) */
-    else if (k == 1) { *R = *Gn = *B = 1; }        /* (= the old white keys) */
-    else { *R = *Gn = 0; *B = out_dim ? 1 : 0; }
-}
-
-static void paint_keys(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int n = kb_note(r, c), R = 0, Gn = 0, B = 0;
-            if (n < 0) {}                            /* (no note here) */
-            else if (notes_held[n]) Gn = 7;
-            else key_rgb(n, false, &R, &Gn, &B);    /* v0.40: the key's colours (was: C blue, white keys dim) */
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
-}
-
-static const int8_t PIANO_BLACK[8] = {-1, 1, 3, -1, 6, 8, 10, -1};   /* CHORD's piano: C# D# over C-D, F# G# A# over F-A */
-static const int8_t PIANO_WHITE[8] = {0, 2, 4, 5, 7, 9, 11, 0};      /* C D E F G A B, then the high C */
-
-/* ---- v0.44 CHORD mode (NOTE pressed again), the owner's design 2026-12-01 (USER_GUIDE "CHORD mode").
-   LEFT half, top to bottom: the piano (black keys over white, one octave + the high C) = the key's ROOT, live; SHIFT held =
-   those 16 pads are the 16 scales. The black row's gaps: top-left = the chord pads an octave down, top-right = up (yellow,
-   brighter the further), the middle one = the next inversion (light green -> darker). Then 8 chord SLOTS (hold one + play
-   up to 4 keys = saved; SHIFT + tap = cleared; dark purple empty, teal saved), then the key's TRIADS I-VII + I an octave
-   up (amber major, blue minor, dusty rose diminished). Chord pads play on NOTE's track. RIGHT half: 4 KEYBOARDS, one
-   per row, each the scale's notes 8 pads wide (a short scale carries on into the next octave), on its own track + octave.
-   v0.48 (the owner): ALT + tap a pad PICKS a section (a keyboard key = that keyboard, a left-half pad = the chord pads;
-   nothing plays, as in DRUM mode); it stays picked when ALT is let go: SELECT = its channel, GRID = its octave, a push
-   on SELECT = done (pick_on). The mute buttons do nothing. ---- */
-#define CROWS 4                                     /* v0.48: four one-row keyboards again (v0.45-v0.47: two of two rows) */
-static const uint8_t CROW_OCT_DEF[4] = {5, 4, 3, 2};   /* C5 on top .. C2 at the bottom (as v0.44) */
-static int cpick;                                   /* v0.48 ALT + tap: 0 = the chord pads, 1-4 = keyboard 1-4 (kept) */
-static int slot_held = -1;                          /* a slot held (8-15): keys played now are saved into it */
-static uint8_t slot_cap[4]; static int slot_cap_n;   /* (v0.43: 4 notes) */
-static int crow_base(int r) { int o = G.crow_oct[r] ? G.crow_oct[r] - 1 : CROW_OCT_DEF[r]; if (o > 8) o = 8; return 12 * (o + 1); }
-/* v0.46: a keyboard set to "default" (0) plays the melodic track after NOTE's (keyboard 1), two after (keyboard 2) ..., so
-   the chords and the keyboards go to their own places out of the box (each track has its own channel); 1-8 = M1-M8 */
-static int crow_track(int r) { return G.crow_trk[r] ? DTRACKS + (G.crow_trk[r] - 1) % MTRACKS : DTRACKS + (G.kb_track + 1 + r) % MTRACKS; }
-static int ch_oct(void) { return G.ch_oct ? (int)G.ch_oct - 8 : 0; }
-static void mchan_step(int t, int d) { int c = tchan(t) + d; set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c)); }
-static void ch_oct_step(int d) { int o = ch_oct() + d; G.ch_oct = (uint8_t)((o < -3 ? -3 : o > 3 ? 3 : o) + 8); }
-static void kbd_oct_step(int kb, int d) { int o = (G.crow_oct[kb] ? G.crow_oct[kb] - 1 : CROW_OCT_DEF[kb]) + d; G.crow_oct[kb] = (uint8_t)((o < 0 ? 0 : o > 8 ? 8 : o) + 1); }
-static bool in_key(int pc, int sc) { for (int i = 0; i < key_len(sc); i++) if (key_iv(sc, i) == pc) return true; return false; }
-/* keyboard k's degree d (0-7, its row's pads left to right): the scale's degree d from the key's root in its octave */
-static int kbd_note(int k, int d) { return key_deg_note(key_base(key_root(), crow_base(k) + 11), key_sc(), d); }
-static inline int kbd_deg(int c) { return c - 8; }   /* pad (r, c >= 8) -> its keyboard's (row r's) degree */
-/* the chord pads' notes: their octave, the high C, then the inversion (the lowest note up an octave, ch_inv times) */
-static int chord_pad_notes(int p, uint8_t out[4])
-{
-    int n;
-    if (p < CH_DIATONIC) {
-        int sc = key_sc(), len = key_len(sc), base = key_base(key_root(), 59) + 12 * ch_oct() + (G.root_hi ? 12 : 0);   /* the root around C3 */
-        if (p > len || (p == len && len > 7)) return 0;   /* v0.45: pads 1..len = the scale's chords, the next = I an octave up, past it dark */
-        key_triad(base, sc, p, out);                 /* (p == len: degree len = I an octave up) */
-        n = 3;
-    } else {
-        int i = (p - CH_DIATONIC) % CH_SLOTS;
-        uint8_t s4[4] = {G.cslot[i][0], G.cslot[i][1], G.cslot[i][2], G.cslot4[i]};   /* v0.43: the 4th note lives in cslot4 */
-        n = cslot_notes(s4, out);
-        for (int k = 0; k < n; k++) { int v = out[k] + 12 * ch_oct(); out[k] = (uint8_t)(v < 0 ? 0 : v > 127 ? 127 : v); }
-    }
-    for (int k = 0; k < (n > 1 ? G.ch_inv % 4 : 0); k++) {   /* inversion: the lowest note goes up an octave */
-        int lo = 0;
-        for (int j = 1; j < n; j++) if (out[j] < out[lo]) lo = j;
-        if (out[lo] + 12 <= 127) out[lo] = (uint8_t)(out[lo] + 12);
-    }
-    return n;
-}
-static void paint_chord(void)
-{
-    bool blink = (ms_ticks / 300) & 1, sh = fire_held(IN_SHIFT), alt = fire_held(IN_ALT) || pick_on;
-    int sc = key_sc(), len = key_len(sc), off = ch_oct();
-    for (int r = 0; r < VIEW_ROWS; r++)
-        for (int c = 0; c < PAGE; c++) {
-            int pad = r * 16 + c, R = 0, Gn = 0, B = 0;
-            if (c >= 8) {                           /* a keyboard: its track's colour, the root brighter, a held key green */
-                if (live[pad].on) Gn = 7;           /* (ALT held: only the picked keyboard shows its roots) */
-                else { const uint8_t *g = TRACK_RGB[crow_track(r) % 8]; int k = kbd_deg(c) % len == 0 && !(alt && cpick != r + 1) ? 5 : 1; R = (g[0] * k + 6) / 7; Gn = (g[1] * k + 6) / 7; B = (g[2] * k + 6) / 7; }
-            } else if (r < 2 && sh) {               /* SHIFT: the 16 scales (bottom row 1-8, top 9-16), the current one bright */
-                int i = r == 1 ? c : 8 + c;
-                if (i == sc) R = Gn = B = 7; else { Gn = 2; B = 2; }
-            } else if (r == 0 && (c == 0 || c == 7)) {   /* the octave pads: cyan, brighter per octave moved their way (v0.49b: were
-                                                       yellow at 1 = the same as keyboard 1's keys beside them; the owner: "confusing and garish") */
-                int k = (c == 7 && off > 0) || (c == 0 && off < 0) ? 3 + 2 * (off < 0 ? -off : off) : 2;
-                Gn = B = k > 7 ? 7 : k;
-            } else if (r == 0 && c == 3) {          /* the inversion: light green, darker each step */
-                static const uint8_t IG[4][2] = {{7, 3}, {6, 1}, {4, 0}, {2, 0}};
-                Gn = IG[G.ch_inv % 4][0]; R = B = IG[G.ch_inv % 4][1];
-            } else if (r < 2) {                     /* the piano: the root bright white, the key's notes dim, the rest dimmer */
-                int pc = r == 0 ? PIANO_BLACK[c] : PIANO_WHITE[c];
-                bool hi = r == 1 && c == 7, root = pc == key_root() && (key_root() != 0 || hi == (G.root_hi != 0));
-                if (root) R = Gn = B = 7;
-                else if (in_key((pc - key_root() + 12) % 12, sc)) R = Gn = B = 2; else R = Gn = B = 1;
-            } else if (r == 2) {                    /* the slots: dark purple empty, teal saved, held white */
-                int p = CH_DIATONIC + c;
-                if (slot_held == p) R = Gn = B = blink ? 7 : 1;
-                else if (G.cslot[c][0]) { int k = live[pad].on ? 7 : 4; Gn = k; B = (k * 5 + 6) / 7; }
-                else { R = 1; B = 2; }
-            } else {                                /* the triads: amber major, blue minor, dusty rose diminished; none = dark */
-                uint8_t nt[4];
-                if (!chord_pad_notes(c, nt)) { led_set(led_pad(r, c, 0), 0); led_set(led_pad(r, c, 1), 0); led_set(led_pad(r, c, 2), 0); continue; }
-                int q = key_quality(nt), k = live[pad].on ? 7 : 3;
-                if (q == KQ_MAJ) { R = k; Gn = (k + 1) / 2; } else if (q == KQ_MIN) { B = k; Gn = k / 3; } else { R = k; Gn = k / 3; B = k / 3; }
-            }
-            led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
-        }
-    for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }   /* v0.48: the mute buttons do nothing here */
-}
-
 /* MUTE ALT + track pad toggles global STACK membership; STACK tracks layer with their column peers. */
 static bool in_chain(int p) { for (int k = 0; k < chain_n; k++) if (chain[k] == p) return true; return false; }
-static void track_length_step(int t, int dir)
-{
-    if (t < 0 || t >= TRACKS || !dir) return;
-    int old = tlen(CURPAT, t), next;
-    if (old % 16) next = dir > 0 ? ((old / 16) + 1) * 16 : (old / 16) * 16;
-    else next = old + (dir > 0 ? 16 : -16);
-    if (next < 16) next = 16;
-    if (next > MAXSTEPS) next = MAXSTEPS;
-    if (next == old) return;
-    undo_begin(CURPAT, false);
-    steps_len[CURPAT][t] = (uint8_t)next;
-    edited_pattern(CURPAT);
-    dirty = true;
-}
-
 static const uint8_t MUTE56_COLUMN_RGB[14][3] = {
     {7,0,0}, {7,3,0}, {7,7,0}, {5,2,7}, {3,7,0}, {0,7,0}, {0,7,4},
     {0,7,7}, {4,0,7}, {7,0,4}, {2,0,7}, {7,0,7}, {0,4,7}, {0,0,7}
@@ -1883,7 +1696,6 @@ static void rt_track_length_step(int rt, int dir)
     if (next < 16) next = 16;
     if (next > MAXSTEPS) next = MAXSTEPS;
     if (next == old) return;
-    undo_begin(CURPAT, false);
     steps_len[CURPAT][rt] = (uint8_t)next;
     edited_pattern(CURPAT);
     dirty = true;
@@ -1911,11 +1723,14 @@ static void paint_mute(void)
                 bool used = steps_track_used(CURPAT, rt);
                 bool stacked = stack56_get(G.mgrp, rt);
                 bool muted_now = ((G.pat_mute[CURPAT] ^ pend_flip[CURPAT]) >> rt) & 1u;
-                bool queued = ((pend_flip[CURPAT] >> rt) & 1u) != 0;
-                if (used && queued && !muted_now) {
-                    /* A newly queued launch is white. A currently playing track
-                       queued to mute keeps its own colour until the boundary. */
-                    R = Gn = B = blink ? 7 : 0;
+                bool queued_colour_blink = ((mute_blink_mask[CURPAT] >> rt) & 1u) != 0;
+                bool queued_white_blink = ((mute_white_mask[CURPAT] >> rt) & 1u) != 0;
+                if (used && queued_white_blink) {
+                    /* New exclusive destination and directly queued mutes flash white. */
+                    if (blink) R = Gn = B = 7;
+                } else if (used && queued_colour_blink) {
+                    /* The previously active pad flashes in its own column colour. */
+                    if (blink) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
                 } else if (alt) {
                     /* STACK view only illuminates populated tracks. STACK members
                        take their own column colour so membership is scannable. */
@@ -1925,7 +1740,7 @@ static void paint_mute(void)
                         B = (rgb[2] * 3 + 6) / 7;
                     } else if (used) R = Gn = B = 1;
                 } else if (used) {
-                    if (muted_now && !queued) R = Gn = B = 1; /* muted but populated: very dim grey */
+                    if (muted_now && !queued_white_blink) R = Gn = B = 1; /* muted but populated: very dim grey */
                     else {
                         int k = (playing || ext_playing) ? (blink ? 7 : 2) : 7;
                         R = (rgb[0] * k + 6) / 7;
@@ -1938,7 +1753,7 @@ static void paint_mute(void)
                 p += mute_pat_page * 8;
                 if (pat_empty(p)) R = Gn = B = 0;
                 else if (p == CURPAT) R = Gn = B = 7;
-                else if (!song_active() && p == queued_pat && blink) R = Gn = B = 5;
+                else if (p == queued_pat && blink) R = Gn = B = 5;
                 else pat_rgb(p, in_chain(p) ? 4 : 1, &R, &Gn, &B);
             }
             led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
@@ -1950,107 +1765,22 @@ static void paint_mute(void)
     led_set(LED_ROWSIDE_G[3], tm == MT_BEAT || tm == MT_PATTERN ? 7 : 0);
     led_set(LED_ROWSIDE_R[3], tm == MT_BAR || tm == MT_PATTERN ? 7 : 0);
 }
-static const uint8_t MR_GREY[3] = {3, 3, 3};       /* UNIVERSAL's grey (was the MPC remote's, removed in v0.40) */
-
-/* UNIVERSAL: each assigned pad dim in its colour (its base assignment's), bright while held or while a latch / toggle is
-   on (SHIFT held: the SHIFT layer's state); the pad being edited blinks white; unassigned pads dark. */
-static void paint_uni(void)
-{
-    int pg = G.uni_page, want = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-    bool blink = (ms_ticks / 200) & 1;
-    for (int pad = 0; pad < 64; pad++) {
-        int r = pad / 16, c = pad % 16, R = 0, Gn = 0, B = 0, ly = want;
-        uni_pad_t p;
-        if (uni_pad_get(pg, pad, &ly, &p)) {
-            const uint8_t *be = uni_entry(pg, uni_pad_key(pad, UL_BASE));
-            int col = be ? uni_pad_of(be).col : UNI_COL_GREY;
-            const uint8_t *rgb = col < 16 ? FAD_RGB[col] : MR_GREY;
-            bool on = live[pad].on || (uni_held >> pad & 1) || (p.type == UT_LATCH && uni_latch_on(uni_lat, uni_pad_key(pad, ly)))
-                      || (p.type == UT_TOGGLE && (uni_tog[pg][ly] >> pad & 1));
-            int k = on ? 7 : 2;
-            R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-        }
-        if (uni_ed == 1 && uni_ed_idx == pad && blink) R = Gn = B = 7;
-        led_set(led_pad(r, c, 0), R); led_set(led_pad(r, c, 1), Gn); led_set(led_pad(r, c, 2), B);
-    }
-    for (int r = 0; r < VIEW_ROWS; r++) {           /* v0.49 the mute buttons: set up = dim, on = bright, being edited = blinks */
-        int vp = UNI_BTN_VPAD + r, ly = want, k = 0;
-        uni_pad_t p;
-        if (uni_pad_get(pg, vp, &ly, &p))
-            k = ubr[r].on || (ubtn_held >> r & 1) || (p.type == UT_LATCH && uni_latch_on(uni_lat, uni_pad_key(vp, ly)))
-                || (p.type == UT_TOGGLE && (ubtn_tog[pg][ly] >> r & 1)) ? 7 : 1;
-        if (uni_ed == 1 && uni_ed_idx == vp) k = blink ? 7 : 0;
-        led_set(LED_ROW_G[r], k); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
-/* FADERS: each row a fader in its colour, lit up to its level, dim beyond. The row after the last
-   fader (if there's room) shows a dim mark: its row button adds a fader. */
-/* beat / bar mark colours: which channels light (at level 1, or 2 for "both"'s bar mark) */
+/* Beat / bar mark colours retained for the shared STEP status indicators. */
 #define MARK_N 7
 static const uint8_t MARK_RGB[MARK_N][3] = {{0, 0, 1}, {1, 1, 1}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {1, 0, 1}, {0, 1, 1}};
 static const char *const NM_MARKCOL[MARK_N] = {"blue", "white", "red", "green", "yellow", "purple", "cyan"};
 
-/* the set on screen (fset): the saved FADERS or (v0.31d) the DAW page */
-static void paint_faders(void)
-{
-    fset_t s = fset();
-    for (int r = 0; r < VIEW_ROWS; r++) {
-        int f = *s.top + r;
-        bool add = !s.daw && f == s.n;              /* FADERS' "+ add" row (the DAW page has none) */
-        for (int c = 0; c < PAGE; c++) {
-            int R = 0, Gn = 0, B = 0;
-            if (f < s.n) {
-                const uint8_t *rgb = s.daw ? daw.rgb[f] : FAD_RGB[G.fad_col[f] & 15];
-                int pst = ctl_fader_pad(c, s.val[f]);           /* bright up to the level's tip pad, the tip dim, dark above */
-                if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
-                else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
-            } else if (add && c == 0) R = Gn = B = 1;   /* "+": add a fader here */
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-        led_set(LED_ROW_G[r], !s.daw && held_row == r ? 7 : (f < s.n ? 3 : add ? 1 : 0));
-        led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
-/* STEP pressed again (v0.23): one volume fader per track, 4 rows at a time. Each row is lit up to the track's level in the
-   track's own colour; the row buttons still mute (same lights as the step view). */
-static void paint_trkvol(void)
-{
-    for (int r = 0; r < VIEW_ROWS; r++) {
-        int t = step_view_track(r);
-        const uint8_t *rgb = rt_track_rgb(t);
-        int tl = rt_track_level(t);
-        for (int c = 0; c < PAGE; c++) {
-            int R, Gn, B, pst = ctl_fader_pad(c, tl);       /* bright up to the level's tip pad, the tip dim, dark above */
-            if (pst == 2) { R = rgb[0]; Gn = rgb[1]; B = rgb[2]; }
-            else if (pst == 1) { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
-            else { R = Gn = B = 0; }
-            if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
-            led_set(led_pad(r, c, 0), R);
-            led_set(led_pad(r, c, 1), Gn);
-            led_set(led_pad(r, c, 2), B);
-        }
-        led_set(LED_ROW_G[r], held_row == r ? 7 : (step_view_muted(t) ? 0 : 3));
-        led_set(LED_ROWSIDE_R[r], step_view_muted(t) ? 7 : 0);
-        led_set(LED_ROWSIDE_G[r], 0);
-    }
-}
-
-/* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = the current one (or, in
-   song mode, the one picked for recolouring), blinking = queued, grey = empty. */
+/* Hold PATTERN: patterns 1-16 on the top row, 17-32 on the second. Bright = current, blinking = queued. */
 static void paint_picker(void)
 {
-    int cur = song_active() ? picker_sel : CURPAT;
+    int cur = CURPAT;
     bool blink = (ms_ticks / 150) & 1;
     for (int r = 0; r < VIEW_ROWS; r++)
         for (int c = 0; c < PAGE; c++) {
             int R = 0, Gn = 0, B = 0;
             if (r < 2) {
                 int p = r * 16 + c;
-                int k = p == cur ? 7 : (!song_active() && p == queued_pat) ? (blink ? 7 : 2) : 2;
+                int k = p == cur ? 7 : p == queued_pat ? (blink ? 7 : 2) : 2;
                 pat_rgb(p, k, &R, &Gn, &B);
             }
             led_set(led_pad(r, c, 0), R);
@@ -2060,17 +1790,39 @@ static void paint_picker(void)
     for (int r = 0; r < VIEW_ROWS; r++) { led_set(LED_ROW_G[r], 0); led_set(LED_ROWSIDE_R[r], 0); led_set(LED_ROWSIDE_G[r], 0); }
 }
 
+/* DRUM routing matrix: columns are Parts 1-16; rows are L/R, MFX1, MFX2, MFX3. */
+static void paint_drum(void)
+{
+    /* Physical rows top-to-bottom: L/R white, MFX3 blue, MFX2 green, MFX1 red. */
+    static const uint8_t route_rgb[SONICELL_ROUTE_COUNT][3] = {
+        {7, 7, 7}, {7, 0, 0}, {0, 7, 0}, {0, 0, 7}
+    };
+    for (int part = 0; part < SONICELL_PART_COUNT; ++part) {
+        int selected = sonicell_part_route_get(G.sonicell_part_route, (unsigned)part);
+        for (int route = 0; route < SONICELL_ROUTE_COUNT; ++route) {
+            int k = route == selected ? 7 : 0;
+            const uint8_t *rgb = route_rgb[route];
+            int physical_row = route == SONICELL_ROUTE_LR ? 0 : 4 - route;
+            led_set(led_pad(physical_row, part, 0), (rgb[0] * k + 6) / 7);
+            led_set(led_pad(physical_row, part, 1), (rgb[1] * k + 6) / 7);
+            led_set(led_pad(physical_row, part, 2), (rgb[2] * k + 6) / 7);
+        }
+    }
+    for (int r = 0; r < VIEW_ROWS; ++r) {
+        bool selected_section = sonicell_section_get(sonicell_selected_section) == (sonicell_section_t)r;
+        /* Light the physical MUTE/SOLO side button itself as well as its adjacent indicator. */
+        led_set(LED_ROW_G[r], selected_section ? 7 : 0);
+        led_set(LED_ROWSIDE_R[r], 0);
+        led_set(LED_ROWSIDE_G[r], selected_section ? 7 : 0);
+    }
+}
+
 static void __attribute__((noinline)) paint(void)
 {
     bool run = playing || ext_playing;
     if (picker_on()) paint_picker();
-     else if (fader_mode()) paint_faders();        /* FADERS or the DAW page */
-    else if (mode == MODE_UNI) paint_uni();
-    else if (mode == MODE_NOTE) paint_keys();
-    else if (mode == MODE_CHORD) paint_chord();
     else if (mode == MODE_MUTE) paint_mute();
-    else if (song_edit) paint_song_editor();
-    else if (trkvol) paint_trkvol();
+    else if (mode == MODE_DRUM) paint_drum();
     else {
     uint32_t last = gstep ? gstep - 1 : 0;
     bool arm_blink = (ms_ticks / 200) & 1;
@@ -2090,8 +1842,8 @@ static void __attribute__((noinline)) paint(void)
                     bool special = step_prob(sb) || step_ratchet(sb) > 1 || (sb >> 6) || sv.cond || sv.lock || sv.ch2 || sv.ch3 || sv.ch4;
                     if (special && ((ms_ticks / 300) & 1)) k = k > 2 ? k - 2 : 1;   /* gentle pulse: the step has settings */
                     R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7;
-                    if (step_view_muted(t)) { R = R ? 1 : 0; Gn = Gn ? 1 : 0; B = B ? 1 : 0; }
-                    if (is_head) R = Gn = B = 7;
+                    if (step_view_muted(t)) R = Gn = B = 1; /* muted MIDI steps are neutral dim grey, not dimmed track colour */
+                    if (is_head && !step_view_muted(t)) R = Gn = B = 7;
                 } else {
                     /* T1-T32 explicit gate length: show the occupied span as dim continuation cells.
                        The trigger step keeps its velocity colour; following empty cells use a clearly visible dim level. */
@@ -2105,7 +1857,8 @@ static void __attribute__((noinline)) paint(void)
                         }
                     }
                     if (gate_tail) {
-                        R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0;
+                        if (step_view_muted(t)) R = Gn = B = 1;
+                        else { R = rgb[0] ? 1 : 0; Gn = rgb[1] ? 1 : 0; B = rgb[2] ? 1 : 0; }
                     } else if (is_head) {
                         R = Gn = B = 2;
                     } else if (!G.mark_off && (G.mark_space == 1 ? s % 16 == 0 : s % 4 == 0)) {
@@ -2126,8 +1879,8 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_ROWSIDE_G[r], armed_track == t ? (arm_blink ? 7 : 1) : 0);
     }
     }
-    led_set(LED_PATSONG_G, G.song_on ? 7 : 0);       /* song mode */
-    led_set(LED_PATSONG_Y, song_edit ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_MUTE ? 7 : 0);   /* v0.45: the launcher lit, the song editor blinks */
+    led_set(LED_PATSONG_G, 0);                       /* retired Song-mode indicator */
+    led_set(LED_PATSONG_Y, mode == MODE_MUTE ? 7 : 0);
     led_set(LED_SHIFT_Y, fire_held(IN_SHIFT) ? 7 : 1);
     led_set(LED_ALT_Y, fire_held(IN_ALT) ? 7 : row_clear_ok() ? (((ms_ticks / 300) & 1) ? 7 : 1) : 1);   /* v0.40f: blinks = ALT clears the held row */
     /* The four lights beside KNOB MODE (CHANNEL / MIXER / USER 1 / USER 2): only the selected one is lit. The other three
@@ -2137,11 +1890,8 @@ static void __attribute__((noinline)) paint(void)
     if (held_t >= 0 && held_row < 0) {             /* a step held: which page its knobs are on (CHANNEL = 1, MIXER = 2) */
         led_set(LED_CHANNEL, knob_page == 0 ? 5 : 0); led_set(LED_MIXER, knob_page == 1 ? 5 : 0);
         led_set(LED_USER1, 0); led_set(LED_USER2, 0);
-    } else if (mode == MODE_UNI && uni_ed == 1) {  /* editing a pad: which knob page (CHANNEL = 1, MIXER = 2) */
-        led_set(LED_CHANNEL, uni_ed_kpage == 0 ? 5 : 0); led_set(LED_MIXER, uni_ed_kpage == 1 ? 5 : 0);
-        led_set(LED_USER1, 0); led_set(LED_USER2, 0);
-    } else {                                        /* otherwise: the free-knob bank, 1-4 (UNIVERSAL: its own) */
-        int kb = (mode == MODE_UNI ? G.uni_bank : *kc_bank(kctx())) & 3;
+    } else {
+        int kb = (mode == MODE_DRUM ? sonicell_effect_param_banks[sonicell_section_get(sonicell_selected_section)] : *kc_bank(kctx())) & 3;
         led_set(LED_CHANNEL, kb == 0 ? 5 : 0); led_set(LED_MIXER, kb == 1 ? 5 : 0);
         led_set(LED_USER1, kb == 2 ? 5 : 0); led_set(LED_USER2, kb == 3 ? 5 : 0);
     }
@@ -2149,26 +1899,20 @@ static void __attribute__((noinline)) paint(void)
     led_set(LED_BROWSER, menu_on ? 7 : 1);   /* the menu button: lit while the menu is open */
     /* v0.49b: each light is written ONCE per paint. TIM4 shows led_level as it is at any moment, so a light set to one
        value and then overwritten later in the same paint flickers on every repaint (the owner 2026-12-12: GRID < > while
-       hitting DRUM pads; NOTE / DRUM while scrolling DAW faders). */
+       hitting DRUM pads; NOTE / DRUM while scrolling faders). */
     {
         led_set(LED_PLAY_G, run ? 7 : 0);
         led_set(LED_PLAY_Y, run ? 0 : 2);
         led_set(LED_STOP_Y, run ? 2 : 0);
-        led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0)   /* v0.45: accent mode = a fast blink, in every mode */
-                          : mode == MODE_STEP ? (trkvol && ((ms_ticks / 300) & 1) ? 2 : 7) : 1);   /* blinks while the track faders are up */
-        led_set(LED_NOTE_Y, mode == MODE_NOTE ? 7 : mode == MODE_CHORD ? (((ms_ticks / 300) & 1) ? 7 : 2) : mode == MODE_STEP && audition_on ? 4 : 1);   /* v0.40: its 2nd (CHORD) blinks */
-        led_set(LED_DRUM_Y, 1);
+        led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0) : mode == MODE_STEP ? 7 : 1);
+        led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
+        led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
         led_set(LED_REC_Y, rec_arm ? 7 : 0);
-        led_set(LED_PERFORM_Y, mode == MODE_FADER ? 7 : mode == MODE_UNI ? (((ms_ticks / 300) & 1) ? 7 : 2) : 1);   /* v0.38: faders lit, its 2nd (the DAW page) blinks */
-        if (mode == MODE_NOTE) {                        /* GRID = octave */
-            led_set(LED_GRID_L, kb_base() > 1 ? 2 : 0);
-            led_set(LED_GRID_R, kb_base() < 96 ? 2 : 0);
-        } else if (mode == MODE_UNI) {                 /* GRID = page 1-8 */
-            led_set(LED_GRID_L, G.uni_page > 0 ? 2 : 0);
-            led_set(LED_GRID_R, G.uni_page < UNI_PAGES - 1 ? 2 : 0);
-        } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+        if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
+        } else if (mode == MODE_DRUM) {
+            led_set(LED_GRID_L, 0); led_set(LED_GRID_R, 0);
         } else if (mode == MODE_MUTE) {
             int last_bar = pat_bars(CURPAT) - 1;
             if (last_bar < 0) last_bar = 0;
@@ -2214,13 +1958,13 @@ static void kb_fn_step(int c, int b, int k, int d, int big);
 enum { KC_STEP, KC_NOTE, KC_MPC, KC_PATTERN, KC_N };
 static const char *const NM_KCTX[KC_N] = {"step", "note", "remote", "Pattern"};
 /* KC_MPC retains the former remote bank's saved slot; it is not a live performance mode. */
-static int kctx(void) { return mode == MODE_NOTE || mode == MODE_CHORD ? KC_NOTE : mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
+static int kctx(void) { return mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
 static uint8_t *kc_abs(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_abs[c - 1][b & 3][k & 3] : &G.kb_abs[b & 3][k & 3]; }
 static uint8_t kb_val[KC_N][4][4];                  /* absolute knobs' values (64 at boot: main) */
-static int pattern_fader_slot(int ch, int cc, bool create, int fallback);
+
 static int kb_fn(int c, int b, int k)
 {
     int f = *kc_fn(c, b, k);
@@ -2263,12 +2007,12 @@ static void clock_out_toggle(void)
 }
 
 enum { MK_ENUM, MK_ACT, MK_SUB,
-       MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
+       MK_PROJECT_NAME, MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
        MK_TEMPO, MK_SWING, MK_CLOCK,                /* Playing: the same values SHIFT + SELECT, knob 1, SHIFT + PLAY change */
        MK_PADVEL,                                   /* v0.42 Playing: the live pads' velocity */
        MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE, MK_KBANKS, /* Knobs: section, bank, knob, function, channel, mode, active banks */
        MK_ROOM,                                         /* Memory (v0.26): read-only, n = 0 drum steps left, 1 note steps left, 2 % used */
-       MK_ROOT, MK_ABOUT };                             /* About (v0.35): read-only, n = ABOUT_* (crash.h crash_about_value) */
+       MK_ROOT, MK_ABOUT, MK_USER_SLOT };                             /* About (v0.35): read-only, n = ABOUT_* (crash.h crash_about_value) */
 /* grp = the menu page the item is on (0 = the top); a MK_SUB item opens page n. */
 /* MK_ENUM and MK_ACT never need both pointers. Keep each row at 16 bytes on the Fire. */
 typedef struct {
@@ -2281,11 +2025,9 @@ typedef struct {
 static crash_info_t crash_boot;                     /* (defined with the crash code below; the About page reads it) */
 static void menu_save_now(void);
 static void set_mode(int m);
-static void menu_edit_done(const mitem_t *m);       /* v0.39f (Start as) */
 static int menu_knob;                               /* Knobs page: the knob being set up (0-3) */
 static int menu_kc;                                 /* Knobs page: the section being set up (the one the pads were in when the menu opened) */
 static const char *const NM_AUTOSAVE[2] = {"on", "off"};   /* autosave_off = 0 means ON */
-static const char *const NM_STARTAS[2] = {"FLAME", "FL Studio"};   /* v0.39f: = USB_FLAME / USB_FL */
 static const char *const NM_MARKS[2] = {"on", "off"};   /* mark_off 0 = marks on */
 static const char *const NM_SPACING[3] = {"every beat", "every bar", "beat+bar"};
 static const char *const NM_KMODE[2] = {"relative", "absolute"};
@@ -2294,6 +2036,8 @@ static const char *const NM_QUANT[2] = {"on", "off"};   /* v0.49: rec_loose 0 = 
 static const char *const NM_MIDI_IN[17] = {"16","1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16"};
 static const char *const NM_PADHOLD[6] = {"off", "10 ms", "20 ms", "30 ms", "40 ms", "60 ms"};   /* = PAD_HOLD_MS */
 static uint8_t map_root;                            /* temporary, zero-based menu index for MIDI notes 1..127 */
+static projects_name_state_t project_name_state;
+static bool project_name_initialized;
 static void map_chromatic(void);
 static void map_major(void);
 static const mitem_t MENU[] = {
@@ -2302,7 +2046,6 @@ static const mitem_t MENU[] = {
     {"MIDI In ch",   0, MK_ENUM,  17, &G.midi_in_ch, .names = NM_MIDI_IN},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
     {"Save now",    0, MK_ACT,    0, 0, .act = menu_save_now},
-    {"Start as",    0, MK_ENUM,   2, &G.start_as, .names = NM_STARTAS},   /* v0.39f: FLAME, or a stock Fire for FL Studio (restarts) */
     {"Playing",     0, MK_SUB,    2, 0, {0}},
     {"Note Map",    0, MK_SUB,    1, 0, {0}},
     {"Knobs",       0, MK_SUB,    3, 0, {0}},
@@ -2310,6 +2053,7 @@ static const mitem_t MENU[] = {
     {"Memory",      0, MK_SUB,    16, 0, {0}},
     {"Shortcuts",   0, MK_SUB,    5, 0, {0}},
     {"About",       0, MK_SUB,    17, 0, {0}},     /* v0.35: version + the crash on record, for a tester's photo */
+    {"Projects",     0, MK_SUB,    18, 0, {0}},
     /* page 1: track note mapping */
     {"Root Note",   1, MK_ROOT,   127, &map_root, {0}},
     {"Map Chromatic", 1, MK_ACT,  0, 0, .act = map_chromatic},
@@ -2355,6 +2099,12 @@ static const mitem_t MENU[] = {
     {"PC",       17, MK_ABOUT, ABOUT_PC, 0, {0}},      {"LR",       17, MK_ABOUT, ABOUT_LR, 0, {0}},
     {"Crashes",  17, MK_ABOUT, ABOUT_TOTAL, 0, {0}},   {"Uptime",   17, MK_ABOUT, ABOUT_UPTIME, 0, {0}},
     {"Misreads", 17, MK_ABOUT, ABOUT_MISREADS, 0, {0}},
+    /* page 18: project tools */
+    {"Name Setup", 18, MK_SUB, 19, 0, {0}},
+    {"Load Slots", 18, MK_SUB, 20, 0, {0}},
+    /* page 19: editable name; physical knobs 1-3 set YY/MM/DD, knob 4 cycles the word */
+    {"Name", 19, MK_PROJECT_NAME, 0, 0, {0}},
+    /* page 20: eight visible rows per page; SELECT scrolls through all 32 USER slots. */
 };
 /* Each shortcut page is a list of NUL-terminated rows. The compiler adds
    the final empty row. This saves a pointer and page number per line. */
@@ -2387,7 +2137,7 @@ static const char *const help_pages[] = {
     "PLAY: start/stop\0" "STOP: stop, rewind\0" "SH+SELECT: tempo\0"
     "SH+ALT+SELECT: x10\0" "SH+PLAY: clock out\0" "SH+DRUM: tap tempo\0"
     "SH+STEP: accent\0" "REC: record live\0" "STEP again: levels\0"
-    "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "SH+REC: undo/redo\0"
+    "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "                \0"
     "KNOB: next bank\0",
     /* page 12 */
     "GRID: octave\0" "SELECT: track M1-8\0" "ALT+SEL: channel\0"
@@ -2401,7 +2151,7 @@ static const char *const help_pages[] = {
     /* page 14 */
     "Tap PERFORM: open\0" "Tap column: level\0" "1A-1D: fine tune\0"
     "SELECT: scroll\0" "Empty mute: add\0" "SH+mute: remove\0"
-    "Mute+1A-C: CC/ch/c\0" "x2 UNIV, x3 DAW pg\0",
+    "Mute+1A-C: CC/ch/c\0" "x2 UNIV\0",
     /* page 15 */
     "KNOB MODE: bank 1-4\0" "  tap; hold = roll\0" "Lit light: bank\0"
     "Own banks per mode\0" "BROWSER>Knobs: edit\0",
@@ -2409,15 +2159,16 @@ static const char *const help_pages[] = {
 static const char *help_page(int g) { return g >= 6 && g <= 15 ? help_pages[g - 6] : ""; }
 static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it handed out last */
 #define MENU_ALL ((int)(sizeof MENU / sizeof MENU[0]))
-#define MENU_PAGES 18
+#define MENU_PAGES 21
 #define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
 static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
     "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About"};   /* <= 10 characters: room before "BRW=back" */
-static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0};   /* where BROWSER goes back to */
+    "About", "Projects", "Project", "USER slots"};   /* <= 10 characters: room before "BRW=back" */
+static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
 
 static int menu_count(void)                         /* items on the open page */
 {
+    if (menu_grp == 20) return 8;
     int n = 0;
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp) n++;
     for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1) n++;
@@ -2425,6 +2176,17 @@ static int menu_count(void)                         /* items on the open page */
 }
 static const mitem_t *menu_it(int i)                /* the i-th item of the open page */
 {
+    static mitem_t user_slot_item;
+    static char user_slot_label[9];
+    if (menu_grp == 20 && i >= 0 && i < 8) {
+        unsigned slot = (unsigned)user_performance_page * SONICELL_USER_PERFORMANCE_PAGE_SIZE + (unsigned)i;
+        user_slot_label[0] = 'U'; user_slot_label[1] = 'S'; user_slot_label[2] = 'E'; user_slot_label[3] = 'R'; user_slot_label[4] = ' ';
+        user_slot_label[5] = (char)('0' + (slot + 1u) / 10u);
+        user_slot_label[6] = (char)('0' + (slot + 1u) % 10u); user_slot_label[7] = 0;
+        user_slot_item.name = user_slot_label; user_slot_item.grp = 20; user_slot_item.kind = MK_USER_SLOT;
+        user_slot_item.n = (uint8_t)slot; user_slot_item.v = 0; user_slot_item.names = 0;
+        return &user_slot_item;
+    }
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp && i-- == 0) return &MENU[k];
     for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1)
         if (i-- == 0) { info_it.name = p; info_it.grp = menu_grp; return &info_it; }
@@ -2435,6 +2197,13 @@ static void menu_toast_set(const char *s) { cat(menu_toast, s); menu_toast_ms = 
 
 /* Work in display order. CC tracks keep their slots in the scale. Validate
    every destination before changing any of the global track assignments. */
+static int major_degree_note(int base, int degree)
+{
+    static const uint8_t major_iv[7] = {0, 2, 4, 5, 7, 9, 11};
+    if (degree < 0) degree = 0;
+    return base + 12 * (degree / 7) + major_iv[degree % 7];
+}
+
 static void map_tracks(bool major)
 {
     uint8_t notes[RT_DRUM_TRACKS] = {0};
@@ -2442,7 +2211,7 @@ static void map_tracks(bool major)
     bool any = false;
     for (int rt = 0; rt < RT_DRUM_TRACKS; rt++) {
         if (rt_is_cc(rt)) continue;
-        int note = major ? key_deg_note(root, KEY_DEFAULT_SCALE, rt) : root + rt;
+        int note = major ? major_degree_note(root, rt) : root + rt;
         if (note > 127) { menu_toast_set("Root too high"); return; }
         notes[rt] = (uint8_t)note;
         any = true;
@@ -2459,18 +2228,30 @@ static void map_major(void) { map_tracks(true); }
 
 static void menu_save_now(void)
 {
-    bool any = global_dirty || (pat_dirty & ~pat_stuck) || uni_dirty();
+    bool any = global_dirty || (pat_dirty & ~pat_stuck);
     if (save_run || store2_busy()) menu_toast_set("busy, retry");
     else if (!any) menu_toast_set("nothing new");
     else { save_force = true; saver_start(); menu_toast_set("saving..."); }
 }
 
-/* (v0.36b: BROWSER > DAW page is gone: PERFORM's third tap reaches the Pi's DAW page, and only once the Pi set one up) */
 static void menu_value(const mitem_t *m, char *o)
 {
     *o = 0;
     switch (m->kind) {
     case MK_SUB: cat(o, ">"); break;
+    case MK_USER_SLOT: {
+        unsigned slot = (unsigned)m->n;
+        if (user_performance_name_valid & ((uint32_t)1u << slot)) cat(o, user_performance_names[slot]);
+        else if (user_performance_name_timeout & ((uint32_t)1u << slot)) cat(o, "No reply");
+        else cat(o, user_performance_scan_active ? "Reading..." : "-- empty --");
+        break;
+    }
+    case MK_PROJECT_NAME: {
+        char name[PROJECT_NAME_LENGTH + 1u];
+        if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+        if (projects_name_format(&project_name_state, name)) cat(o, name);
+        break;
+    }
     case MK_ROOT: cat(o, note_name(map_root + 1)); break;
     case MK_ENUM: cat(o, m->names[*m->v < m->n ? *m->v : 0]); break;
     case MK_TEMPO: o = cat_int(o, BPM); cat(o, " bpm"); break;
@@ -2505,12 +2286,26 @@ static void menu_value(const mitem_t *m, char *o)
 static void menu_turn(int d)
 {
     if (!menu_edit) {
+        if (menu_grp == 20) {
+            unsigned page = user_performance_page, row = (unsigned)menu_sel;
+            if (sonicell_user_performance_cursor_move(&page, &row, d)) {
+                user_performance_page = (uint8_t)page;
+                menu_sel = (int)row;
+            }
+            return;
+        }
         menu_sel += d > 0 ? 1 : -1;
         if (menu_sel < 0) menu_sel = 0;
         if (menu_sel > menu_count() - 1) menu_sel = menu_count() - 1;
         return;
     }
     const mitem_t *m = menu_it(menu_sel);
+    if (m->kind == MK_PROJECT_NAME) {
+        if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+        projects_name_adjust_date(&project_name_state, 0u, d);
+        dirty = true;
+        return;
+    }
     int b = *kc_bank(menu_kc) & 3, big = fire_held(IN_SHIFT) ? 10 : 1;   /* SHIFT = steps of 10 (tempo, CC numbers) */
     switch (m->kind) {
     case MK_TEMPO: { int t = (int)BPM + (d > 0 ? big : -big); BPM = (uint16_t)(t < 40 ? 40 : t > 300 ? 300 : t); touched_global(); return; }
@@ -2535,37 +2330,68 @@ static void menu_turn(int d)
     else edited_global();
 }
 
+static void project_name_apply_temporary(void)
+{
+    char name[PROJECT_NAME_LENGTH + 1u];
+    uint8_t message[PROJECTS_NAME_SYSEX_MESSAGE_MAX];
+    if (!project_name_initialized) {
+        projects_name_defaults(&project_name_state);
+        project_name_initialized = true;
+    }
+    if (!projects_name_format(&project_name_state, name)) {
+        menu_toast_set("bad project name");
+        return;
+    }
+    size_t n = projects_name_sysex_build(message, sizeof message, 0x10u, name);
+    if (!n) {
+        menu_toast_set("name build error");
+        return;
+    }
+    if (!tud_midi_mounted()) {
+        menu_toast_set("MIDI not ready");
+        return;
+    }
+    midi_sendn(message, (int)n);
+    menu_toast_set("Temp name sent");
+}
+
 static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
+    if (m->kind == MK_USER_SLOT) {
+        /* SonicCell Performance selection is global: use channel 1 and the USER bank. */
+        uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
+        if (!tud_midi_mounted()) {
+            menu_toast_set("MIDI not ready");
+            return;
+        }
+        if (!sonicell_user_performance_select_build(select, sizeof select, 1u, m->n)) {
+            menu_toast_set("bad USER slot");
+            return;
+        }
+        midi_sendn(select, (int)sizeof select);
+        char msg[20]; char *o = cat(msg, "USER "); cat_int(o, (int)m->n + 1);
+        menu_toast_set(msg);
+        return;
+    }
     if (m->kind == MK_ACT) m->act();
-    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; }
+    else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_name_timeout = 0u; user_performance_scan_slot = 0u; user_performance_page = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
+    else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
     else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
-    else { menu_edit = !menu_edit; if (!menu_edit) menu_edit_done(m); }
-}
-
-static bool flm;                                    /* v0.39f: this power-up is FL Studio mode (see "FL Studio mode" below) */
-static uint8_t start_as_boot;                       /* G.start_as as saved (loaded at power-up, updated when the menu saves a new one) */
-static bool ident_restart;                          /* the menu changed Start as: restart once the setting is saved */
-/* v0.39f: an edit of Start as just ended. A new default is saved; a choice that is not what is RUNNING now restarts the
-   Fire as it (the main loop resets once nothing is left unsaved). v0.39g: compared with usb_ident, not the saved
-   default: after BROWSER at plug-in borrowed FLAME, picking the saved FL Studio again must still switch (the owner
-   2026-11-30: "i couldn't go back"). Turning the knob alone never restarts: only finishing the edit. */
-static void menu_edit_done(const mitem_t *m)
-{
-    if (m->v != &G.start_as) return;
-    G.start_as &= 1;
-    if (G.start_as != start_as_boot) { save_force = true; edited_global(); start_as_boot = G.start_as; }   /* a new default (saved even
-                                                       with AUTOSAVE off: the restart waits for it) */
-    ident_restart = G.start_as != usb_ident;        /* not what is running now: restart as it */
-    if (ident_restart) menu_toast_set(G.start_as == USB_FL ? "restart: FL Studio" : "restart: FLAME");
+    else menu_edit = !menu_edit;
 }
 
 static void menu_back(void)                         /* BROWSER: finish an edit, else up a page, else close */
 {
-    if (menu_edit) { menu_edit = false; menu_edit_done(menu_it(menu_sel)); }
+    if (menu_edit) { if (menu_it(menu_sel)->kind == MK_PROJECT_NAME) project_name_apply_temporary(); menu_edit = false; }
     else if (menu_grp) {
         int from = menu_grp;
+        /* Leaving the USER slot page cancels its background scan. Do not keep
+           issuing 32 SysEx name requests after the browser has been closed. */
+        if (from == 20) {
+            user_performance_scan_active = false;
+            user_performance_scan_waiting = false;
+        }
         menu_grp = MENU_PARENT[from < MENU_PAGES ? from : 0]; menu_sel = 0;
         for (int i = 0; i < menu_count(); i++) { const mitem_t *m = menu_it(i); if (m->kind == MK_SUB && m->n == from) menu_sel = i; }
     } else menu_on = false;
@@ -2593,7 +2419,7 @@ static bool overlay_event(int idx, int pad)
 /* unsaved changes: a save pending / running, or (with AUTOSAVE off) anything waiting for SAVE NOW */
 static bool unsaved(void)
 {
-    return save_due || save_lazy_due || save_run || save_waiting_compact || uni_unsaved() || (G.autosave_off && (global_dirty || (pat_dirty & ~pat_stuck)));
+    return save_due || save_lazy_due || save_run || save_waiting_compact || (G.autosave_off && (global_dirty || (pat_dirty & ~pat_stuck)));
 }
 
 static void __attribute__((noinline)) draw_menu(void)
@@ -2607,84 +2433,361 @@ static void __attribute__((noinline)) draw_menu(void)
         menu_value(m, vals[i]);
         rows[i].name = m->name; rows[i].value = vals[i];
     }
+    char page_note[14];
     const char *note = (menu_toast_ms && ms_ticks - menu_toast_ms < 2000) ? menu_toast : menu_edit ? "SEL=set" : "BRW=back";
+    if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
+        char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/"); cat_int(o, SONICELL_USER_PERFORMANCE_PAGE_COUNT); note = page_note;
+    }
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
+}
+
+
+/* ---------- MUTE patch browser (ranges generated from the supplied patch CSV) ---------- */
+typedef struct { uint8_t msb, lsb, pc; } patch_value_t;
+static const uint8_t patch_synth_categories[36] = {
+    0,1,2,3,4,6,7,8,9,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38
+};
+static const uint8_t patch_rhythm_categories[3] = {5,10,11};
+static int patch_category(void)
+{
+    if (patch_rhythm_active) return patch_rhythm_categories[patch_rhythm_sel % 3];
+    return patch_synth_sel ? patch_synth_categories[patch_synth_sel - 1] : -1;
+}
+static int patch_count(void)
+{
+    int c = patch_category();
+    if (c < 0) {
+        int n = 0;
+        for (int i = 0; i < PATCH_TOTAL; i++) if (G.patch_favourites[i >> 3] & (1u << (i & 7))) n++;
+        return n;
+    }
+    return patch_category_count[c];
+}
+static bool patch_lookup(int cat_id, int index, patch_value_t *out)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int left = index;
+    for (int i = 0; i < PATCH_RANGE_N; i++) {
+        const patch_range_t *r = &patch_ranges[i];
+        if (r->category != cat_id) continue;
+        int n = (int)r->pc_end - r->pc_start + 1;
+        if (left > n) { left -= n; continue; }
+        out->msb = r->msb; out->lsb = r->lsb;
+        out->pc = (uint8_t)(r->pc_start + left - 1);
+        return true;
+    }
+    return false;
+}
+static bool patch_favourite(int cat_id, int index)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int bit = patch_category_base[cat_id] + index - 1;
+    return (G.patch_favourites[bit >> 3] & (1u << (bit & 7))) != 0;
+}
+static bool patch_favourite_set(int cat_id, int index, bool on)
+{
+    if (cat_id < 0 || cat_id >= PATCH_CAT_N || index < 1 || index > patch_category_count[cat_id]) return false;
+    int bit = patch_category_base[cat_id] + index - 1;
+    uint8_t mask = (uint8_t)(1u << (bit & 7));
+    bool old = (G.patch_favourites[bit >> 3] & mask) != 0;
+    if (old == on) return false;
+    if (on) G.patch_favourites[bit >> 3] |= mask;
+    else G.patch_favourites[bit >> 3] &= (uint8_t)~mask;
+    return true;
+}
+static bool patch_favourite_at(int position, int *cat_id, int *index, patch_value_t *value)
+{
+    if (position < 0) return false;
+    for (int c = 0; c < PATCH_CAT_N; c++) {
+        for (int i = 1; i <= patch_category_count[c]; i++) {
+            if (!patch_favourite(c, i)) continue;
+            if (position-- == 0) {
+                *cat_id = c; *index = i;
+                return patch_lookup(c, i, value);
+            }
+        }
+    }
+    return false;
+}
+static bool patch_selected(int *cat_id, int *index, patch_value_t *value)
+{
+    int c = patch_category();
+    if (c < 0) return patch_favourite_at((int)patch_index - 1, cat_id, index, value);
+    *cat_id = c; *index = patch_index;
+    return patch_lookup(c, patch_index, value);
+}
+static const char *patch_name_find(uint8_t msb, uint8_t lsb, uint8_t pc)
+{
+    for (unsigned i = 0; i < PATCH_NAME_CACHE_COUNT; ++i)
+        if (patch_name_cache[i].valid && patch_name_cache[i].msb == msb &&
+            patch_name_cache[i].lsb == lsb && patch_name_cache[i].pc == pc)
+            return patch_name_cache[i].name;
+    return NULL;
+}
+static void patch_name_store(uint8_t msb, uint8_t lsb, uint8_t pc, const char *name)
+{
+    patch_name_cache_t *entry = &patch_name_cache[patch_name_cache_next++ % PATCH_NAME_CACHE_COUNT];
+    entry->msb = msb; entry->lsb = lsb; entry->pc = pc;
+    memcpy(entry->name, name, sizeof entry->name);
+    entry->name[12] = 0; entry->valid = true;
+}
+static void patch_name_schedule(uint8_t part, const patch_value_t *v)
+{
+    patch_name_part = part; patch_name_msb = v->msb; patch_name_lsb = v->lsb; patch_name_pc = v->pc;
+    patch_name_request_pending = true; patch_name_response_pending = false;
+    patch_name_request_due = ms_ticks + 60u;
+}
+static void patch_name_request_pump(uint32_t now_ms)
+{
+    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
+        patch_name_response_pending = false;
+    if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
+    uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
+    size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
+    patch_name_request_pending = false;
+    if (n) {
+        if (midi_sendn(message, (int)n)) {
+            patch_name_response_pending = true;
+            patch_name_response_deadline = now_ms + 500u;
+        } else {
+            /* Do not wait for a reply to a request that was not fully queued. */
+            patch_name_request_pending = true;
+            patch_name_request_due = now_ms + 25u;
+        }
+    }
+}
+static void user_performance_scan_pump(uint32_t now_ms)
+{
+    if (!user_performance_scan_active || !tud_midi_mounted()) return;
+    if (user_performance_scan_waiting) {
+        if ((int32_t)(now_ms - user_performance_scan_deadline) < 0) return;
+        user_performance_scan_waiting = false;
+        user_performance_name_timeout |= (uint32_t)1u << user_performance_scan_slot;
+        user_performance_scan_slot++;
+        user_performance_scan_due = now_ms + 25u;
+    }
+    if (user_performance_scan_slot >= SONICELL_USER_PERFORMANCE_COUNT) {
+        user_performance_scan_active = false;
+        dirty = true;
+        return;
+    }
+    if ((int32_t)(now_ms - user_performance_scan_due) < 0) return;
+    uint8_t message[SONICELL_USER_PERFORMANCE_REQUEST_MAX];
+    size_t n = sonicell_user_performance_request_build(message, sizeof message, 0x10u, user_performance_scan_slot);
+    if (!n) { user_performance_scan_active = false; return; }
+    if (midi_sendn(message, (int)n)) {
+        user_performance_scan_waiting = true;
+        user_performance_scan_deadline = now_ms + 500u;
+    } else {
+        /* Retry after back-pressure; an unsent request must not become a false timeout. */
+        user_performance_scan_due = now_ms + 25u;
+    }
+}
+static bool user_performance_name_receive(const uint8_t *message, size_t length)
+{
+    unsigned slot;
+    char name[SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
+    if (!user_performance_scan_active || !user_performance_scan_waiting ||
+        !sonicell_user_performance_response_parse(message, length, &slot, name) ||
+        slot != user_performance_scan_slot) return false;
+    memcpy(user_performance_names[slot], name, sizeof name);
+    user_performance_name_timeout &= ~((uint32_t)1u << slot);
+    user_performance_name_valid |= (uint32_t)1u << slot;
+    user_performance_scan_waiting = false;
+    user_performance_scan_slot++;
+    user_performance_scan_due = ms_ticks + 25u;
+    dirty = true;
+    return true;
+}
+
+static bool patch_name_receive(const uint8_t *message, size_t length)
+{
+    unsigned part;
+    char name[SONICELL_PATCH_NAME_LENGTH + 1u];
+    if (!patch_name_response_pending ||
+        !sonicell_patch_name_response_parse(message, length, &part, name) ||
+        part != patch_name_part) return false;
+    patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, name);
+    patch_name_response_pending = false;
+    dirty = true;
+    return true;
+}
+static void patch_send_selected(void)
+{
+    int cat_id, index;
+    patch_value_t v;
+    if (patch_target_track < 0 || patch_target_track >= RT_TRACKS ||
+        !patch_selected(&cat_id, &index, &v)) return;
+    uint8_t ch = (uint8_t)(rt_channel(patch_target_track) - 1);
+    midi_send3((uint8_t)(0xB0 | ch), 0, v.msb);
+    midi_send3((uint8_t)(0xB0 | ch), 32, v.lsb);
+    midi_send2((uint8_t)(0xC0 | ch), v.pc);
+    /* SonicCell Performance defaults to Part N receiving MIDI channel N.
+       Read that part's temporary Patch Common name after the Program Change settles. */
+    patch_name_schedule(ch, &v);
+}
+static void patch_scroll(int delta)
+{
+    int n = patch_count();
+    if (n <= 0 || !delta) return;
+    int dir = delta > 0 ? 1 : -1;
+    int ticks = delta > 0 ? delta : -delta;
+    while (ticks--) {
+        int next = (int)patch_index + dir;
+        if (next < 1 || next > n) break;
+        patch_index = (uint16_t)next;
+        patch_send_selected();
+    }
+    dirty = true;
+}
+static void patch_category_turn(bool rhythm, int delta)
+{
+    int max = rhythm ? 3 : 37;                      /* SAVED + 36 synthesis groups */
+    int cur = rhythm ? patch_rhythm_sel : patch_synth_sel;
+    int ticks = delta > 0 ? delta : -delta, dir = delta > 0 ? 1 : -1;
+    while (ticks--) {
+        int next = cur + dir;
+        if (next < 0) next = 0;
+        if (next >= max) next = max - 1;
+        cur = next;
+    }
+    if (rhythm) { patch_rhythm_sel = (uint8_t)cur; patch_rhythm_active = true; }
+    else { patch_synth_sel = (uint8_t)cur; patch_rhythm_active = false; }
+    patch_index = 1;
+    dirty = true;
+}
+static void patch_favourite_turn(int delta)
+{
+    int cat_id, index;
+    patch_value_t value;
+    if (!patch_selected(&cat_id, &index, &value)) { status_brief("no saved patches"); return; }
+    bool add = delta > 0;
+    if (patch_favourite_set(cat_id, index, add)) {
+        edited_global();
+        status_brief(add ? "favourite added" : "favourite removed");
+        if (!add && patch_category() < 0) {
+            int n = patch_count();
+            if (!n) patch_index = 0;
+            else if (patch_index > n) patch_index = (uint16_t)n;
+        }
+    } else status_brief(add ? "already saved" : "not saved");
+    dirty = true;
+}
+static void draw_patch_view(void)
+{
+    char ctx[20], status[20], lines_buf[4][24];
+    const char *lines[4] = {lines_buf[0], lines_buf[1], lines_buf[2], lines_buf[3]};
+    int selected_cat = patch_category(), n = patch_count();
+    if (selected_cat < 0) strcpy(ctx, "SAVED");
+    else strcpy(ctx, patch_category_name_at(selected_cat));
+    char *o;
+    if (patch_target_track >= 0 && patch_target_track < RT_TRACKS) {
+        o = cat(status, "CH "); cat_int(o, rt_channel(patch_target_track));
+    } else strcpy(status, "NO TRACK");
+    int first = patch_index > 1 ? (int)patch_index - 1 : 1;
+    int selected_row = patch_index ? (int)patch_index - first : 0;
+    for (int row = 0; row < 4; row++) {
+        int ix = first + row;
+        lines_buf[row][0] = 0;
+        if (ix > n || n <= 0) continue;
+        int c, ci;
+        patch_value_t v;
+        bool ok;
+        if (selected_cat < 0) {
+            ok = patch_favourite_at(ix - 1, &c, &ci, &v);
+            if (ok) {
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                if (name) { o = cat(lines_buf[row], name); cat(o, "*"); }
+                else { o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*"); }
+            }
+        } else {
+            c = selected_cat; ci = ix; ok = patch_lookup(c, ci, &v);
+            if (ok) {
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                if (name) {
+                    o = cat(lines_buf[row], name);
+                    if (patch_favourite(c, ci)) cat(o, "*");
+                } else {
+                    o = cat(lines_buf[row], "#"); o = cat_int(o, ci);
+                    if (patch_favourite(c, ci)) o = cat(o, "*");
+                    o = cat(o, " "); o = cat_int(o, v.msb); o = cat(o, "/"); o = cat_int(o, v.lsb);
+                    o = cat(o, "/"); cat_int(o, v.pc);
+                }
+            }
+        }
+    }
+    if (n <= 0) strcpy(lines_buf[0], "No favourites yet");
+    scr_head_t hd = {"PATCHES", (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0,
+                     playing || ext_playing, unsaved(), ctx, status};
+    scr_header(&hd, false);
+    scr_lines_invert(lines, (uint8_t)(1u << (selected_row > 3 ? 3 : selected_row)));
 }
 
 static void __attribute__((noinline)) render(void)
 {
     char buf[24], *o;
     draw_clear();
+    if (patch_view) { draw_patch_view(); return; }
     if (menu_on) { draw_menu(); return; }
+    /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
+    if (mode == MODE_DRUM) {
+        unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+        unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
+        static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
+        char heading[24] = {0}, value[16];
+        char *h = cat(heading, section == SONICELL_SECTION_CHORUS ? "CHORUS - " : section == SONICELL_SECTION_MFX1 ? "MFX1 - " : section == SONICELL_SECTION_MFX2 ? "MFX2 - " : "MFX3 - ");
+        if (sonicell_effect_type_valid[section]) {
+            unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
+            if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
+            else if (type < 66u) {
+                if (type < 10u) h = cat(h, "0");
+                h = cat_int(h, (int)type);
+                h = cat(h, ": ");
+                h = cat(h, sonicell_mfx_name(type));
+            } else h = cat(h, "UNKNOWN");
+        } else cat(h, "Reading...");
+        draw_text(0, 1, heading, 1);
+        draw_hline(0, 127, 12);
+        for (unsigned k = 0; k < 4u; ++k) {
+            unsigned parameter = bank * 4u + k;
+            int y = 17 + (int)k * 11;
+            const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
+            sonicell_mfx_param_info_t info;
+            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
+            if (!label[0] || !native) continue; /* only catalogued Roland parameters are editable */
+            draw_text(0, y, label, 1);
+            if (sonicell_effect_param_valid[section][parameter]) {
+                int raw = sonicell_effect_params[section][parameter];
+                (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
+            } else strcpy(value, "--");
+            draw_text(78, y, value, 1);
+        }
+        return;
+    }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
         if (pop_kind == 1) scr_popup("Tempo", BPM, "bpm", BPM, 40, 300, unsaved());
         else if (pop_kind == 2) scr_popup("Swing", G.swing, "%", G.swing, 50, 75, unsaved());
-        else {                                      /* v0.49 (a tester's ask): which UNIVERSAL page, big */
-            char t[16] = "Page  "; uint32_t ln; const uint8_t *r = uni_base(G.uni_page, &ln);
-            for (int i = 1; r && i <= UNI_NAME; i++) t[5 + i] = (char)r[i];
-            scr_popup(t, G.uni_page + 1, "of 8", G.uni_page, 0, UNI_PAGES - 1, unsaved());
-        }
         return;
     }
     pop_kind = 0;
     char left[24], ctx[16], stat[24];
-    if (song_active()) {                            /* S<slot>/<len> P<pattern> <bar>/<bars> */
-        o = cat(left, "S"); o = cat_int(o, song_slot + 1); o = cat(o, "/"); o = cat_int(o, song_len());
-        o = cat(o, " P"); o = cat_int(o, CURPAT + 1); o = cat(o, " "); o = cat_int(o, song_bar + 1);
-        o = cat(o, "/"); o = cat_int(o, slot_reps(song_slot));
-        if (queued_pat >= 0) { o = cat(o, ">S"); cat_int(o, queued_pat + 1); }
-    } else {
-        o = cat(left, "PAT "); o = cat_int(o, CURPAT + 1);
-        if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
-        if (G.song_on) cat(o, " nosong");
-    }
+    o = cat(left, "PAT "); o = cat_int(o, CURPAT + 1);
+    if (queued_pat >= 0) { o = cat(o, ">"); o = cat_int(o, queued_pat + 1); }
     bool step_held = held_t >= 0 && hold.n && held_row < 0 && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && (steps_get(CURPAT, held_t, held_s) & 3);
     ctx[0] = stat[0] = 0;
     cat(stat, status_line);
     if (picker_on()) cat(ctx, "Patterns");
-         else if (fader_mode()) {                        /* FADERS, or (v0.31d) the DAW page: "DAW F1-4/9" */
-        if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) { cat(ctx, "Fader"); stat[0] = 0; }
-        else {
-            fset_t s = fset();
-            int rows = s.n + (!s.daw && s.n < MAXFADERS ? 1 : 0), top = *s.top;
-            cat(ctx, s.daw ? "DAW" : "Faders");
-            o = cat(stat, "F"); o = cat_int(o, top + 1); o = cat(o, "-"); o = cat_int(o, top + VIEW_ROWS < rows ? top + VIEW_ROWS : rows);
-            o = cat(o, "/"); cat_int(o, s.n);
-        }
-    }
-    else if (mode == MODE_UNI) {                    /* v0.31: "Univ P3/8 name", or what is being edited */
-        cat(ctx, uni_ed ? "Edit" : "Univ");
-        if (uni_ed == 1) {
-            if (uni_ed_idx >= UNI_BTN_VPAD) { o = cat(stat, "mute btn "); o = cat_int(o, uni_ed_idx - UNI_BTN_VPAD + 1); }   /* v0.49 */
-            else { o = cat(stat, "pad "); o = cat_int(o, uni_ed_idx / 16 + 1); o = cat(o, "-"); o = cat_int(o, uni_ed_idx % 16 + 1); }
-            if (uni_ed_layer) cat(o, " SHIFT");
-        } else if (uni_ed == 2) {
-            if (uni_ed_idx == UNI_SEL_SLOT) cat(stat, "SELECT");   /* v0.49 */
-            else { o = cat(stat, "knob "); *o++ = (char)('1' + (uni_ed_idx >> 2)); *o++ = (char)('A' + (uni_ed_idx & 3)); *o = 0; }
-        } else if (!status_line[0]) {
-            o = cat(stat, "P"); o = cat_int(o, G.uni_page + 1); o = cat(o, "/8 ");
-            if (fire_held(UNI_LAYER_BTN)) o = cat(o, "SHIFT ");
-            uint32_t ln; const uint8_t *r = uni_base(G.uni_page, &ln);
-            int n = UNI_NAME;
-            while (r && n > 0 && r[n] == ' ') n--;  /* (name bytes 1-8, trailing spaces off) */
-            for (int i = 1; r && i <= n; i++) *o++ = (char)r[i];
-            *o = 0;
-        }
-    }
-    else if (mode == MODE_NOTE) cat(ctx, "NOTE");
-    else if (mode == MODE_CHORD) cat(ctx, "CHORD");
     else if (mode == MODE_MUTE) {
         cat(ctx, solo_v ? "MUTE solo" : "MUTE");
-        if (!status_line[0]) {
-            if (fire_held(IN_ALT)) {
-                o = cat(stat, "Bank "); *o++ = (char)('A' + (mute_pat_page & 3)); *o = 0;
-            } else {
-                o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
-            }
+        if (fire_held(IN_ALT)) {
+            o = cat(stat, "Bank "); *o++ = (char)('A' + (mute_pat_page & 3)); *o = 0;
+        } else {
+            /* Keep the playback/bar position in its stable header field;
+               transient status messages and CC feedback use the right overlay. */
+            o = cat(stat, "Bar "); cat_int(o, (int)play_start_page + 1);
         }
     }
-    else if (song_edit) cat(ctx, "Song");
-    else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
+     else if (step_held) {                           /* "T1 #5" + "v100 pg1"; several held: "3 sel" + "v60-127 pg1" */
         int lo = 127, hi = 1;
         for (int i = 0; i < hold.n; i++) {
             step_t hv;
@@ -2700,10 +2803,6 @@ static void __attribute__((noinline)) render(void)
         cat(o, knob_page ? " pg2" : " pg1");
     }
     else if (held_row >= 0) { cat(ctx, "Track "); cat(ctx, mode == MODE_STEP ? track_name_rt(held_row_t) : track_name(held_row_t)); stat[0] = 0; }
-    else if (trkvol) {                              /* v0.23: the track volume faders; which tracks are on the rows */
-        cat(ctx, "Volume");
-        o = cat(stat, track_name(vtrack(view_top))); o = cat(o, "-"); cat(o, track_name(vtrack(view_top + VIEW_ROWS - 1)));
-    }
     else { o = cat(ctx, "P"); o = cat_int(o, page + 1); o = cat(o, "/"); cat_int(o, PAGES); }
     int inspect_track = armed_track;
     bool inspect_peek = false;
@@ -2718,7 +2817,30 @@ static void __attribute__((noinline)) render(void)
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
-        if ((inspect_peek || (mode == MODE_MUTE && armed_track >= 0)) && pat_live_cc >= 0) {
+        if (mode == MODE_MUTE) {
+            /* Replace the textual Bar N status with a compact pattern-length
+               timeline. Filled = current playback bar; outlined = other bars. */
+            int bars = pat_bars(CURPAT);
+            if (bars < 1) bars = 1;
+            if (bars > 8) bars = 8;
+            int active = (playing || ext_playing)
+                       ? (int)(((gstep ? gstep - 1u : 0u) / PAGE) % (uint32_t)bars)
+                       : (int)play_start_page;
+            if (active < 0) active = 0;
+            if (active >= bars) active = bars - 1;
+            /* Use the entire top header row for the bar timeline. Each bar
+               gets an equal-width block; the active block is filled. */
+            draw_fill(0, 0, 127, 8, 0);
+            int gap = 2, total_gap = (bars - 1) * gap;
+            int block_w = (128 - total_gap) / bars;
+            for (int b = 0; b < bars; b++) {
+                int x = b * (block_w + gap);
+                int x2 = (b == bars - 1) ? 127 : x + block_w - 1;
+                if (b == active) draw_fill(x, 1, x2, 7, 1);
+                else draw_rect(x, 1, x2, 7);
+            }
+        }
+        if (mode == MODE_MUTE && pat_live_cc >= 0 && (uint32_t)(ms_ticks - pat_live_cc_ms) < 900u) {
             char ccbuf[16];
             o = cat(ccbuf, "CC"); o = cat_int(o, pat_live_cc); o = cat(o, ":"); cat_int(o, pat_live_value);
             draw_fill(78, 0, 127, 8, 0);
@@ -2732,7 +2854,7 @@ static void __attribute__((noinline)) render(void)
             draw_text(90, 0, bank, 1);
         }
     }
-    if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !(mode == MODE_MUTE && mute_cc_view)) {
         char L0[24], L1[24], L2[24], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
@@ -2744,126 +2866,78 @@ static void __attribute__((noinline)) render(void)
         const char *lp[4] = {L0, L1, L2, L3};
         scr_lines(lp);
     } else if (picker_on()) {                       /* the pattern picker */
-        int p = song_active() ? picker_sel : CURPAT;
+        int p = CURPAT;
         draw_text(0, 28, "Patterns: tap one", 1);
         o = cat(buf, "P"); o = cat_int(o, p + 1); o = cat(o, pat_empty(p) ? " (empty)" : "");
         draw_text(0, 37, buf, 1);
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
-        if (song_active()) draw_text(0, 55, "song on: tap = pick", 1);
-    } else if (mode == MODE_CHORD) {                /* v0.44 CHORD mode */
-        draw_text(0, 28, "CHRD", 2);
-        cat_key(buf);
-        draw_text(50, 28, buf, 1);
-        if (rec_arm) draw_text(104, 37, "REC", 1);
-        if (cpick) {                                /* v0.48 the picked keyboard: its track, channel and octave */
-            int kb = cpick - 1, t = crow_track(kb);
-            o = cat(buf, "kbd"); o = cat_int(o, kb + 1); o = cat(o, " "); o = cat(o, track_name(t));
-            o = cat(o, " ch"); o = cat_int(o, tchan(t)); o = cat(o, " "); cat(o, note_name((uint8_t)crow_base(kb)));
-        } else {                                    /* the chord pads picked: their track, octave, inversion */
-            o = cat(buf, "chords "); o = cat(o, track_name(kb_track())); o = cat(o, " ch"); o = cat_int(o, tchan(kb_track()));
-            if (ch_oct() || G.root_hi) { o = cat(o, ch_oct() + (G.root_hi ? 1 : 0) > 0 ? " +" : " "); o = cat_int(o, ch_oct() + (G.root_hi ? 1 : 0)); }
-            if (G.ch_inv % 4) { o = cat(o, " i"); cat_int(o, G.ch_inv % 4); }
-        }
-        draw_text(0, 46, buf, 1);                   /* v0.46: full width (a channel above 9 ran off the edge at x 50) */
-        draw_text(0, 55, slot_held >= 0 ? "play keys = save" : fire_held(IN_SHIFT) ? "piano = scales" : fire_held(IN_ALT) || pick_on ? "SEL/GRID, push=ok" : "ALT+pad: pick", 1);
-    } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
-        /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
-        static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
-        char tl[20]; cat(cat(tl, "4 timing: "), TM[G.mute_timing % MT_N]);
-        static char cl[20];                         /* v0.41: the chain, or how to make one */
-        if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
-        else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
-        const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};
-        if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
-            L[0] = "STACK mode";
-            L[1] = "ALT+track: stack on/off";
-            L[2] = "lit = STACK enabled";
-            L[3] = "STACK tracks layer";
-        }
-        scr_lines(L);
-    } else if (mode == MODE_FADER && held_row >= 0 && held_row_t < G.fad_n) {   /* setting up a fader */
-        int f = held_row_t;
-        o = cat(buf, "Fader "); cat_int(o, f + 1);
-        draw_text(0, 28, buf, 1);
-        o = cat(buf, "1A CC "); cat_int(o, G.fad_cc[f]);
-        draw_text(0, 37, buf, 1);
-        o = cat(buf, "1B ch "); cat_int(o, G.fad_ch[f]);
-        draw_text(0, 46, buf, 1);
-        o = cat(buf, "1C "); cat(o, FAD_COL_NAME[G.fad_col[f] & 15]);
-        draw_text(0, 55, buf, 1);
-        draw_text(50, 28, "SH+row=del", 1);
-    } else if (fader_mode()) {                      /* the 4 visible faders, as bars (the DAW page: the host's names) */
-        fset_t s = fset();
-        scr_fader_t fl[4];
-        const char *nm[4];
-        for (int r = 0; r < VIEW_ROWS; r++) {
-            int f = *s.top + r;
-            fl[r].used = f < s.n ? 1 : !s.daw && f == s.n ? 0 : -1;
-            fl[r].num = f + 1; fl[r].cc = f < s.n && !s.daw ? G.fad_cc[f] : 0; fl[r].val = f < s.n ? s.val[f] : 0;
-            nm[r] = f < s.n && s.daw ? daw.name[f] : 0;
-        }
-        scr_fader_rows(fl, s.daw ? nm : 0);
-    } else if (mode == MODE_UNI && uni_ed) {        /* v0.31: editing a pad / a knob on the Fire */
-        char L[4][20];
-        if (uni_ed == 1) {
-            const uint8_t *e = uni_entry(G.uni_page, uni_pad_key(uni_ed_idx, uni_ed_layer));
-            uni_pad_lines(e ? uni_pad_of(e) : uni_pad_blank(), uni_ed_kpage, uni_ed_layer, L);
+     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
+        if (mute_cc_view) {
+            int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
+                     held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+            int bank = 0;                         /* MUTE has one fixed CC bank */
+            draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
+            if (rt >= 0) {
+                char heading[24];
+                o = cat(heading, track_name_rt(rt));
+                o = cat(o, "  CC BANK "); cat_int(o, bank + 1);
+                draw_text(2, 1, heading, 1);
+                draw_hline(0, 127, 10);
+                for (int k = 0; k < 4; k++) {
+                    int x = k * 32;
+                    int cc = kb_fn(KC_PATTERN, bank, k);
+                    int slot = pattern_fader_slot(rt_channel(rt), cc, false, 64);
+                    int value = slot >= 0 ? fad_val_get(slot) : 64;
+                    char label[12];
+                    o = cat(label, "CC"); cat_int(o, cc);
+                    int tw = (int)strlen(label) * 6;
+                    draw_text(x + (32 - tw) / 2, 17, label, 1);
+                    /* Three large seven-segment digits fit each 32 px column. */
+                    static const uint8_t segs[10] = {63,6,91,79,102,109,125,7,127,111};
+                    int digits[3] = {value / 100, (value / 10) % 10, value % 10};
+                    for (int d = 0; d < 3; d++) {
+                        int dx = x + 3 + d * 9, y = 38;
+                        uint8_t s = segs[digits[d]];
+                        if (s & 1)  draw_fill(dx + 1, y,     dx + 5, y + 1, 1);
+                        if (s & 2)  draw_fill(dx + 6, y + 1, dx + 7, y + 6, 1);
+                        if (s & 4)  draw_fill(dx + 6, y + 8, dx + 7, y + 13, 1);
+                        if (s & 8)  draw_fill(dx + 1, y + 14,dx + 5, y + 15, 1);
+                        if (s & 16) draw_fill(dx,     y + 8, dx + 1, y + 13, 1);
+                        if (s & 32) draw_fill(dx,     y + 1, dx + 1, y + 6, 1);
+                        if (s & 64) draw_fill(dx + 1, y + 7, dx + 5, y + 8, 1);
+                    }
+                    if (k < 3) draw_vline(x + 31, 14, 60);
+                }
+            } else {
+                draw_text(2, 1, "NO TRACK ARMED", 1);
+                draw_hline(0, 127, 10);
+                draw_text(2, 27, "Arm a track or hold", 1);
+                draw_text(2, 38, "a MUTE pad to view", 1);
+                draw_text(2, 49, "its four CC values", 1);
+            }
         } else {
-            const uint8_t *e = uni_entry(G.uni_page, uni_knob_key(uni_ed_idx));
-            uni_knob_lines(e ? uni_knob_of(e) : uni_knob_blank(), L);
+            /* v0.40d: one line per row button, top to bottom, beside them (the header already says MUTE / MUTE solo) */
+            static const char *const TM[MT_N] = {"once", "beat", "bar", "pattern"};
+            char tl[20]; cat(cat(tl, "4 timing: "), TM[G.mute_timing % MT_N]);
+            static char cl[20];                         /* v0.41: the chain, or how to make one */
+            if (chain_n) { o = cat(cl, "chain"); for (int k = 0; k < chain_n && o - cl < 16; k++) { o = cat(o, k ? ">" : " "); o = cat_int(o, chain[k] + 1); } }
+            else cat(cl, "PAT/SONG+pat: chain");   /* v0.48: was "SH+pattern" (SHIFT until v0.44) */
+            const char *L[4] = {"1 snapshot recall", "2 snapshot save", cl, tl};
+            if (fire_held(IN_ALT)) {                    /* ALT: STACK membership */
+                L[0] = "STACK mode";
+                L[1] = "ALT+track: stack on/off";
+                L[2] = "lit = STACK enabled";
+                L[3] = "STACK tracks layer";
+            }
+            scr_lines_invert(L, (uint8_t)(((mute_snapshot_recall_pending || (int32_t)(mute_snapshot_recall_until - ms_ticks) > 0) ? 1u : 0u) | ((int32_t)(mute_snapshot_save_until - ms_ticks) > 0 ? 2u : 0u)));
         }
-        const char *const lp[4] = {L[0], L[1], L[2], L[3]};
-        scr_lines(lp);
-    } else if (mode == MODE_UNI) {                  /* v0.31: the knob bank's 4 knobs */
-        char lab[4][20];
-        const char *lp[4];
-        int val[4], used[4], any = 0;
-        for (int k = 0; k < 4; k++) {
-            int slot = (G.uni_bank & 3) * 4 + k;
-            uni_knob_t kn;
-            used[k] = uni_knob_get(G.uni_page, slot, &kn);
-            if (!used[k]) kn = uni_knob_blank();
-            uni_knob_row(kn, slot, lab[k]);
-            val[k] = uni_kv[G.uni_page][slot];
-            lp[k] = lab[k];
-            any |= used[k];
-        }
-        uint32_t ln;
-        if (!any && !uni_base(G.uni_page, &ln) && !uni_has_slots(G.uni_page, UNI_ALL)) {
-            static const char *const EMPTY[4] = {"(empty page)", "set up on the ORC", "or ALT + tap a pad", "GRID < > = page"};
-            scr_lines(EMPTY);
-        } else {
-            int mark = -1;
-            if (uni_last_knob >= 0 && uni_last_knob >> 2 == (G.uni_bank & 3)) mark = uni_last_knob & 3;
-            scr_uni_knobs(lp, val, used, mark);
-        }
-    } else if (mode == MODE_NOTE) {                        /* keyboard */
-        draw_text(0, 28, "NOTE", 2);
-        o = cat(buf, track_name(kb_track())); o = cat(o, " ch"); cat_int(o, tchan(kb_track()));
-        draw_text(56, 28, buf, 1);
-        if (rec_arm) draw_text(104, 28, "REC", 1);
-        cat_key(buf);   /* v0.40: the key */
-        draw_text(50, 37, buf, 1);
-        { int lo = kb_note(VIEW_ROWS - 1, 0), hi = kb_note(0, 15);   /* v0.40d: "C3-G5 chrom" / "C3-D7 scale" */
-          o = cat(buf, note_name((uint8_t)lo)); if (hi >= 0) { o = cat(o, "-"); o = cat(o, note_name((uint8_t)hi)); }
-          cat(o, " bass"); }
-        draw_text(0, 46, buf, 1);
-        draw_text(0, 55, "key: NOTE x2 piano", 1);
-    } else if (song_edit) {                         /* song editor help */
-        o = cat(buf, "Song "); o = cat_int(o, G.song_cur % 8 + 1); o = cat(o, "  slot "); cat_int(o, song_sel + 1);
-        draw_text(0, 28, buf, 1);
-        if (SONG_PAT[song_sel]) { o = cat(buf, "pattern "); o = cat_int(o, SONG_PAT[song_sel]); o = cat(o, "  bars "); cat_int(o, slot_reps(song_sel)); }
-        else cat(buf, "(empty)");
-        draw_text(0, 37, buf, 1);
-        draw_text(0, 46, "1:slot 2-3:pat 4:bars", 1);
-        draw_text(0, 55, "pads 9-16: songs 1-8", 1);
-    } else if (step_held) {                         /* step settings (the header names the step and the page) */
+     } else if (step_held) {                         /* step settings (the header names the step and the page) */
         step_t sv; steps_read(CURPAT, held_t, held_s, &sv);
         uint8_t b = sv.b;
         if (!rt_track_is_melodic(held_t)) {       /* T1-T32 dedicated 1A-1D / 2A-2D editor */
             if (knob_page == 0) {
-                o = cat(buf, "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
+                o = cat(buf, rt_is_cc(held_t) ? "1A CC value " : "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
                 draw_text(0, SCR_BODY_Y, buf, 1);
                 o = cat(buf, "1B "); cat(o, COND_NAME[cond_of(sv.cond)]);
                 draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
@@ -2882,6 +2956,13 @@ static void __attribute__((noinline)) render(void)
                 o = cat(buf, "2D "); cat(o, hm == H_TIE ? "TIE" : hm == H_SLIDE ? "SLIDE" : "OFF");
                 draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
             }
+        } else if (knob_page == 0 && rt_is_cc(held_t)) {
+            o = cat(buf, "1A CC value "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
+            draw_text(0, SCR_BODY_Y, buf, 1);
+            o = cat(buf, "1B chance "); cat_int(o, PROB_PCT[step_prob(b)]); cat(o, "%");
+            draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
+            o = cat(buf, "1C note-off"); draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
+            o = cat(buf, "1D timing"); draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
         } else if (knob_page == 0) {
             scr_step_t ss = {step_ratchet(b), PROB_PCT[step_prob(b)], true, "", step_offset(&sv)};
             char nb[16];
@@ -2929,16 +3010,6 @@ static void __attribute__((noinline)) render(void)
         if (is_cc(t)) cat(buf, "2B on a step: value");
         else if (lcc) { o = cat(buf, "1C lock CC "); cat_int(o, lcc); } else cat(buf, "1C lock CC: none");
         draw_text(0, 55, buf, 1);
-    } else if (trkvol) {                            /* v0.23: one volume bar per track */
-        char nm[4][6];
-        const char *names[4];
-        uint8_t val[4], mu[4];
-        for (int r = 0; r < VIEW_ROWS; r++) {
-            int t = vtrack(view_top + r);
-            strcpy(nm[r], track_name(t)); names[r] = nm[r];
-            val[r] = (uint8_t)trk_level(t); mu[r] = muted(t);
-        }
-        scr_levels(names, val, mu);
     } else {                                        /* the step view: dots per step, a playhead per track */
         char nm[4][6];
         const char *names[4];
@@ -2958,83 +3029,34 @@ static void __attribute__((noinline)) render(void)
     }
 }
 
-/* ---------- faders ---------- */
-
-static int fad_max_top(void) { fset_t s = fset(); return ctl_fset_max_top(s.n, !s.daw, MAXFADERS, VIEW_ROWS); }
-/* v0.31f: 1E <dir> <count> = the user turned SELECT on the DAW page: the host moves the list (one track per detent) */
-/* scroll the set on screen. v0.31f: the DAW page never scrolls itself: every detent asks the host to move its list
-   (the owner, 2026-11-09: tracks then MASTER as one list, one track at a time, instead of banks of 8 + MASTER) */
-static void scroll_faders(int d)
-{
-    fset_t s = fset();
-    (void)ctl_fset_scroll(s.top, d, fad_max_top());
-    dirty = true;
-}
-static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (G.fad_ch[f] - 1)), G.fad_cc[f], G.fad_val[f]); }
-/* a new level from the Fire (tap / knob) for row f of the set on screen: FADERS sends its CC (the level rides along with
-   the next save), the DAW page sends 1D to the host (RAM only). Nothing is sent when the level did not change. */
-/* v0.31f: a DAW row's 14-bit level from the Fire (tap / knob): stored, sent as 1D, never saved */
-static void daw_set_fine(int f, int fine)
-{
-    if (!ctl_daw_level(&daw, f, fine)) return;
-    uint8_t m[CTL_DAW_LEVEL_LEN];
-    midi_sendn(m, ctl_daw_level_msg(m, f, daw.fine[f]));
-    dirty = true;
-}
-/* v0.31f: knob k turned v detents on DAW row `row`: full resolution, faster turns take bigger steps */
-static void daw_knob(int k, int row, int v)
-{
-    static uint32_t last[4];
-    uint32_t now = ms_ticks;
-    int step = ctl_daw_knob_step(now - last[k & 3]);
-    last[k & 3] = now;
-    daw_set_fine(row, daw.fine[row] + v * step);
-}
-static void fader_set(int f, int v)
-{
-    fset_t s = fset();
-    if (!ctl_fset_set(s.val, f, v)) return;
-    fader_send(f); touched_global();
-    dirty = true;
-}
-/* v0.31d: a host change to DAW row `row` repaints only when the DAW page is on screen and that row is visible */
+static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (fad_ch_get(f) - 1)), fad_cc_get(f), fad_val_get(f)); }
 /* v0.31c: a CC FROM THE HOST sets every fader on its channel + CC (e.g. REAPER's faders through the Pi). The host is the
    one telling us, so nothing is sent back, and it is not a save of its own: the level rides along with the next save.
-   Only a repaint, and only when a changed fader is on screen (paint is coalesced: one per main-loop pass at most). */
+   MUTE-mode feedback is retained; there is no longer a dedicated FADERS screen to repaint. */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
-    uint32_t m = ctl_fader_follow(G.fad_val, G.fad_ch, G.fad_cc, G.fad_n, st, num, val);
-    if (m && mode == MODE_FADER && (m >> fad_top & ((1u << VIEW_ROWS) - 1u))) dirty = true;
+    bool changed = false;
+    uint8_t ch = (uint8_t)((st & 15) + 1), cc = (uint8_t)(num & 127), v = (uint8_t)(val & 127);
+    for (int i = 0; i < G.fad_n; i++) {
+        if (fad_ch_get(i) != ch || fad_cc_get(i) != cc || fad_val_get(i) == v) continue;
+        fad_val_set(i, v);
+        changed = true;
+    }
+    /* External controller changes are authoritative: update state, never echo the CC back. */
+    if (changed && mode == MODE_MUTE && (cc == 7 || cc == 2)) {
+        pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
+        dirty = true;
+    }
 }
 static int pattern_fader_slot(int ch, int cc, bool create, int fallback)
 {
-    for (int i = 0; i < G.fad_n; i++) if (G.fad_ch[i] == ch && G.fad_cc[i] == cc) return i;
+    for (int i = 0; i < G.fad_n; i++) if (fad_ch_get(i) == ch && fad_cc_get(i) == cc) return i;
     if (!create || G.fad_n >= MAXFADERS) return -1;
     int i = G.fad_n++;
-    G.fad_ch[i] = (uint8_t)ch; G.fad_cc[i] = (uint8_t)cc;
-    G.fad_col[i] = (uint8_t)(i % 16); G.fad_val[i] = (uint8_t)fallback;
+    fad_ch_set(i, (uint8_t)ch); fad_cc_set(i, (uint8_t)cc);
+    fad_val_set(i, (uint8_t)fallback);
     edited_global(); return i;
 }
-static void fader_add(void)                         /* a new fader at the end: next channel, CC 7, next colour */
-{
-    if (G.fad_n >= MAXFADERS) return;
-    int f = G.fad_n, prev = f ? f - 1 : -1;
-    G.fad_cc[f] = 7;
-    G.fad_ch[f] = (uint8_t)(prev >= 0 ? G.fad_ch[prev] % 16 + 1 : 1);
-    G.fad_col[f] = (uint8_t)(prev >= 0 ? (G.fad_col[prev] + 1) % 16 : 0);
-    G.fad_val[f] = 100;
-    G.fad_n++;
-    edited_global();
-}
-static void fader_remove(int f)                     /* the faders below move up */
-{
-    if (f < 0 || f >= G.fad_n) return;
-    for (int i = f; i < G.fad_n - 1; i++) { G.fad_cc[i] = G.fad_cc[i + 1]; G.fad_ch[i] = G.fad_ch[i + 1]; G.fad_col[i] = G.fad_col[i + 1]; G.fad_val[i] = G.fad_val[i + 1]; }
-    G.fad_n--;
-    scroll_faders(0);
-    edited_global();
-}
-
 /* ---------- inputs ---------- */
 
 /* v0.47 (the owner, a tester's note): hold STEP + SELECT. STEP decides on release, so a hold can be a modifier. */
@@ -3055,7 +3077,6 @@ static int bank_view(int b) { int v = G.bank_view[b & 3] ? G.bank_view[b & 3] - 
 static void bank_view_apply(void) { view_top = bank_view(G.knob_bank); dirty = true; }
 static void scroll_tracks(int d)
 {
-    if (fader_mode()) { scroll_faders(d); return; }
     view_top += d;
     if (view_top < 0) view_top = 0;
     if (view_top > RT_TRACKS - VIEW_ROWS) view_top = RT_TRACKS - VIEW_ROWS;
@@ -3063,48 +3084,13 @@ static void scroll_tracks(int d)
     dirty = true;
 }
 
-/* DRUM mode + REC while playing: write the hit into the current pattern at the nearest step.
-   The hit is matched and assigned in storage-native T1-T32 order, independent of the legacy engine order. */
-static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key);
 static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key);
-
-/* The drum track set to this note + channel, or -1. Returns a storage-native T1-T32 index. */
-static int drum_track_for(uint8_t note, uint8_t chan1)
-{
-    for (int rt = 0; rt < RT_DRUM_TRACKS; rt++) {
-        bool configured = rt_track_note(rt) != 0;
-        if (!rt_is_cc(rt) && rt_note(rt) == note && rt_channel(rt) == chan1 &&
-            (rt < DTRACKS || !steps_track_empty(rt) || configured)) return rt;
-    }
-    return -1;
-}
-
-static void record_hit(uint8_t note, uint8_t chan1, int lv, uint8_t vel, uint32_t now)
-{
-    if (!(playing || ext_playing)) return;
-    int rt = drum_track_for(note, chan1);
-    if (rt < 0) {
-        for (int i = 0; i < RT_DRUM_TRACKS && rt < 0; i++)
-            if (!rt_is_cc(i) && steps_track_empty(i)) rt = i;
-        if (rt < 0) { cat(status_line, "no track"); return; }
-        rt_set_track_note(rt, note);
-        rt_set_track_channel(rt, chan1);
-        G.pat_mute[CURPAT] &= ~(UINT64_C(1) << rt);
-        edited_global();
-        char *o = cat(status_line, "rec>"); cat(o, track_name_rt(rt));
-    }
-    record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(chan1 - 1, note));
-}
 
 /* Write a live note into track t at the nearest step (melodic tracks also keep its note). */
 /* The pattern that will be playing on step g (g at most one step ahead: a bar start may switch). */
 static int pattern_for_step(uint32_t g)
 {
     if (g < gstep || g % PAGE || g == 0) return CURPAT;
-    if (song_active()) {
-        int slot = queued_pat >= 0 ? queued_pat : (song_bar + 1 >= slot_reps(song_slot) ? (song_slot + 1) % song_len() : song_slot);
-        return SONG_PAT[slot] - 1;
-    }
     if (queued_pat >= 0) return queued_pat;
     if (chain_n && chain_left <= 0) return chain[(chain_i + 1) % chain_n];   /* v0.42 (a v0.41 miss): a chain's next entry */
     return CURPAT;
@@ -3172,7 +3158,6 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
     if (g >= gstep || (playing && pending >= 0 && (uint32_t)pending == g))
         rec_skip[rt] = (int32_t)g + 1;               /* that step hasn't played yet: don't play it twice */
     int P = pattern_for_step(g);                    /* a hit just before a bar that switches pattern goes into the NEW one */
-    undo_begin(P, true);                            /* the whole REC take is one edit (the gesture stays open while REC records) */
     int s = (int)(g % (uint32_t)rt_tlen(P, rt));
     uint8_t old = steps_get(P, rt, s);
     bool ok = true;
@@ -3207,11 +3192,6 @@ static void record_step_rt(int rt, uint8_t note, int lv, uint8_t vel, uint32_t n
     touched_pattern(P);                             /* a live hit: saved with the next save / at STOP */
 }
 
-static void record_step(int t, uint8_t note, int lv, uint8_t vel, uint32_t now, uint16_t key)
-{
-    record_step_rt(engine_step_track(t), note, lv, vel, now, key);
-}
-
 /* v0.39m: MIDI IN recording (GitHub issue 3). A note-on arriving on "FLAME seq" while REC records goes where the same
    note played on the pads would: a drum track already set to that note + channel; else a melodic track on that channel
    (the NOTE keyboard's track first), as melody / chord; else the first unused drum track takes the note + channel
@@ -3244,11 +3224,7 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
         if (!rt_is_cc(d) && rt_note(d) == note && rt_channel(d) == channel &&
             (d < DTRACKS || !steps_track_empty(d) || configured)) rt = d;
     }
-    /* The selected NOTE keyboard track is preferred, then all 24 melodic tracks. */
-    if (rt < 0) {
-        int kb = engine_step_track(kb_track());
-        if (kb >= RT_DRUM_TRACKS && rt_channel(kb) == channel) rt = kb;
-    }
+    /* Prefer the first melodic track configured for the incoming MIDI channel. */
     for (int m = RT_DRUM_TRACKS; m < RT_TRACKS && rt < 0; m++)
         if (rt_channel(m) == channel) rt = m;
 
@@ -3265,33 +3241,6 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     record_step_rt(rt, note, lv, vel, now, REC_KEY_MIDI(ch0, note));
     dirty = true;
 }
-/* SHIFT + REC: back to the undo point (the state there now becomes the redo). */
-static void undo_do(void)
-{
-    undo_open = false;                              /* a running gesture (a REC take) ends here: its next change is a new edit */
-    static char undo_msg[12];                       /* v0.40g: the undo messages are brief (they go by themselves) */
-    if (undo_pat < 0 || !undo_len[undo_cur]) { status_brief(undo_big ? "undo: too big" : "no undo"); return; }
-    int p = undo_pat, spare = undo_cur ^ 1;
-    bool keep = undo_take(p, spare);                /* what is there now: the redo */
-    undo_col[spare] = G.pat_col[p];
-    undo_note_valid[spare] = undo_note_valid[undo_cur];
-    if (undo_note_valid[spare]) {
-        undo_note_track[spare] = undo_note_track[undo_cur];
-        undo_note_value[spare] = rt_track_note(undo_note_track[undo_cur]);
-    }
-    cancel_save_of(KIND_PAT(p));                    /* a save of p reads the live steps: it must not see them change */
-    if (!steps_record_load(p, undo_buf[undo_cur], undo_len[undo_cur])) { pool_full(); return; }   /* (refused = nothing changed) */
-    G.pat_col[p] = undo_col[undo_cur];               /* pattern copies also undo / redo their copied colour */
-    if (undo_note_valid[undo_cur]) rt_set_track_note(undo_note_track[undo_cur], undo_note_value[undo_cur]);
-    edited_pattern(p);                              /* saved like any edit (undo_open is off: not an undo point of its own) */
-    edited_global();
-    char *o = cat(undo_msg, undo_redo ? "redo P" : "undo P"); cat_int(o, p + 1);
-    status_brief(undo_msg);
-    undo_redo = !undo_redo;
-    if (keep) undo_cur = spare; else undo_pat = -1;
-    dirty = true;
-}
-
 /* v0.40 mutes + solo, with MUTE mode's timing: while playing, "beat" / "bar" queue the change for that boundary (the
    pads blink until it lands), like the MPC5000 / MPC X mute quantise; stopped, it lands at once. */
 static bool mutes_wait(void) { return (playing || ext_playing) && G.mute_timing % MT_N != MT_NOW; }
@@ -3302,12 +3251,6 @@ static void mute_flip(int t)
     if (mutes_wait()) { pend_flip[CURPAT] ^= UINT64_C(1) << rt; dirty = true; return; }
     toggle_mute(t); touched_global(); dirty = true;
 }
-static void mute_set(int t, bool on)
-{
-    int rt = engine_step_track(t);
-    if (rt < 0 || rt >= RT_TRACKS) return;
-    if ((((G.pat_mute[CURPAT] >> rt) & 1u) ^ ((pend_flip[CURPAT] >> rt) & 1u)) != (uint64_t)on) mute_flip(t);
-}   /* (as it will be) */
 static void rt_mute_set(int rt, bool on)
 {
     if (rt < 0 || rt >= RT_TRACKS) return;
@@ -3335,11 +3278,34 @@ static void mute_trigger_rt(int rt)
     uint64_t target = mute56_trigger_mask(rt, current, stack);
     uint64_t change = current ^ target;
     if (!change) return;
-    if (mutes_wait()) pend_flip[CURPAT] ^= change;
-    else { G.pat_mute[CURPAT] = target; touched_global(); }
+    bool queued = mutes_wait();
+    uint64_t bit = UINT64_C(1) << rt;
+    if (queued) {
+        pend_flip[CURPAT] ^= change;
+        mute_blink_mask[CURPAT] &= ~change;
+        mute_white_mask[CURPAT] &= ~change;
+        if (mode == MODE_MUTE) {
+            uint64_t newly_muted = change & target;
+            uint64_t newly_unmuted = change & ~target;
+            if (newly_muted && newly_unmuted) {
+                /* Exclusive column switch: old active pad keeps its colour;
+                   the newly selected destination flashes white until launch. */
+                mute_blink_mask[CURPAT] |= newly_muted;
+                mute_white_mask[CURPAT] |= newly_unmuted;
+            } else if ((current & bit) != (target & bit)) {
+                /* A directly queued mute OR unmute flashes the pressed pad white
+                   until the selected quantisation boundary applies the change. */
+                mute_white_mask[CURPAT] |= bit;
+            }
+        }
+    } else {
+        mute_blink_mask[CURPAT] &= ~change;
+        mute_white_mask[CURPAT] &= ~change;
+        G.pat_mute[CURPAT] = target;
+        touched_global();
+    }
     dirty = true;
 }
-static void mute_trigger(int t) { mute_trigger_rt(engine_step_track(t)); }
 static uint64_t solo_next(void);
 static void solo_to(uint64_t v);
 static void step_row_mute_or_solo(int rt, bool solo)
@@ -3364,8 +3330,7 @@ static void solo_to(uint64_t v)
    position carries on: every track plays where the shared step counter says, in the new pattern). Song mode goes off. */
 static void launch(int p, int how)
 {
-    if (song_active()) { G.song_on = false; queued_pat = -1; status_brief("song off"); }   /* (the launcher plays patterns, not the song) */
-    bool run = playing || ext_playing;
+     bool run = playing || ext_playing;
     if (how == 1) {
         if (chain_n >= (int)sizeof chain) { status_brief("chain full"); return; }
         chain[chain_n++] = (uint8_t)p; queued_pat = -1;
@@ -3389,9 +3354,10 @@ static void mute_snapshot_save(void)
     int p = CURPAT;
     G.mute_snapshot_pat[p] = G.pat_mute[p] ^ pend_flip[p];
     G.mute_snapshot_pattern_fad_n[p] = G.fad_n;
-    memcpy(G.mute_snapshot_pattern_fad_val[p], G.fad_val, sizeof G.fad_val);
+    for (int f = 0; f < G.fad_n; f++) { if (f < 32) G.mute_snapshot_pattern_fad_val[p][f] = fad_val_get(f); else G.mute_snapshot_pattern_fad_val_ext[p][f - 32] = fad_val_get(f); }
     G.mute_snapshot_pattern_valid |= UINT32_C(1) << p;
     touched_global();
+    mute_snapshot_save_until = ms_ticks + 650u;
     status_brief("snapshot saved");
 }
 static void mute_snapshot_recall(void)
@@ -3402,8 +3368,24 @@ static void mute_snapshot_recall(void)
 
     /* Replace any pending mute target with this pattern's captured target. The
        normal MUTE scheduler applies it at the selected beat/bar/pattern boundary. */
-    if (mutes_wait()) pend_flip[p] = G.pat_mute[p] ^ G.mute_snapshot_pat[p];
-    else { G.pat_mute[p] = G.mute_snapshot_pat[p]; pend_flip[p] = 0; }
+    /* Classify the snapshot delta exactly like an exclusive queued MUTE switch:
+       tracks that stop playing keep blinking in their column colour; destinations
+       blink white until the selected quantisation boundary applies the snapshot. */
+    mute_blink_mask[p] = 0; mute_white_mask[p] = 0;
+    if (mutes_wait()) {
+        uint64_t current = G.pat_mute[p];
+        uint64_t target = G.mute_snapshot_pat[p];
+        uint64_t change = current ^ target;
+        pend_flip[p] = change;
+        mute_blink_mask[p] = change & target;       /* newly muted: still playing until the cue */
+        mute_white_mask[p] = change & ~target;      /* newly unmuted: queued destination */
+        mute_snapshot_recall_pending = change != 0;
+    } else {
+        G.pat_mute[p] = G.mute_snapshot_pat[p];
+        pend_flip[p] = 0;
+        mute_snapshot_recall_pending = false;
+        mute_snapshot_recall_until = ms_ticks + 450u;
+    }
     pend_solo_set = false; pend_solo = 0;
     solo_v = 0; mom_v = 0;
 
@@ -3411,7 +3393,7 @@ static void mute_snapshot_recall(void)
     int n = G.fad_n < G.mute_snapshot_pattern_fad_n[p] ? G.fad_n : G.mute_snapshot_pattern_fad_n[p];
     if (n > MAXFADERS) n = MAXFADERS;
     for (int f = 0; f < n; f++) {
-        G.fad_val[f] = G.mute_snapshot_pattern_fad_val[p][f];
+        fad_val_set(f, f < 32 ? G.mute_snapshot_pattern_fad_val[p][f] : G.mute_snapshot_pattern_fad_val_ext[p][f - 32]);
         fader_send(f);
     }
     touched_global();
@@ -3427,17 +3409,20 @@ static void mute_apply(uint32_t g)
         for (int p = 0; p < PATTERNS; p++) if (pend_flip[p]) {
             G.pat_mute[p] ^= pend_flip[p];
             pend_flip[p] = 0;
+            mute_blink_mask[p] = 0;
+            mute_white_mask[p] = 0;
         }
         touched_global();
     }
     if (pend_solo_set) { solo_v = pend_solo; pend_solo_set = false; }
+    if (mute_snapshot_recall_pending) { mute_snapshot_recall_pending = false; mute_snapshot_recall_until = ms_ticks + 450u; }
     dirty = true;
 }
 
 static void set_mode(int m)
 {
     if (m == mode) return;
-    if (mode == MODE_STEP) trkvol_last = trkvol;    /* v0.49b: each mode button reopens the view it was left on */
+    if (m != MODE_MUTE) mute_cc_view = false;
     if (mode == MODE_MUTE && m != MODE_MUTE) {
         /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
         mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
@@ -3446,15 +3431,10 @@ static void set_mode(int m)
         mute_pat_recolour_used = false;
     }
     mode = m;
-    if (m == MODE_FADER || m == MODE_UNI) perf_last = m;
-    if (m == MODE_NOTE || m == MODE_CHORD) note_last = m;
     hold_clear();            /* a held step pad no longer means anything */
     pick_on = false;                                /* v0.48: nor does a DRUM / CHORD pick */
     row_consumed = 0;                               /* nor does a pending chord of row buttons */
-    if (m != MODE_STEP) { song_edit = false; trkvol = false; } else trkvol = trkvol_last;
-    if (m != MODE_CHORD) slot_held = -1;
     if (m != MODE_MUTE) mom_v = 0;                  /* v0.41: no track stays held through a mode change */
-    if (m != MODE_UNI) { if (uni_ed || uni_copy_src >= 0 || uni_unsaved()) uni_edit_end(); uni_held = 0; uni_latch_off(-1); }   /* v0.31: latched notes end too */
     dirty = true;
 }
 
@@ -3462,26 +3442,14 @@ static void set_mode(int m)
 static void pattern_step(int dir, bool copy)
 {
     if (!copy) chain_n = 0;                         /* v0.41: a pattern picked another way ends a chain */
-    if (song_active() && !copy) {                   /* song mode: PATTERN = next / previous slot */
-        int base = queued_pat >= 0 ? queued_pat : song_slot;
-        int to = (base + (dir > 0 ? 1 : song_len() - 1)) % song_len();
-        if (playing || ext_playing) queued_pat = to; else song_goto(to);
-        dirty = true;
-        return;
-    }
-    int base = (queued_pat >= 0 && !song_active()) ? queued_pat : CURPAT;   /* (song mode queues slots) */
+    int base = queued_pat >= 0 ? queued_pat : CURPAT;
     int to = (base + (dir > 0 ? 1 : PATTERNS - 1)) % PATTERNS;
     if (copy) {
-        undo_begin(to, false);                      /* undo = the pattern copied into, as it was */
         cancel_save_of(KIND_PAT(to));
         if (!steps_copy_pattern(CURPAT, to)) { pool_full(); return; }
         G.pat_col[to] = (uint8_t)(pat_col_idx(CURPAT) + 1);   /* the copy takes the colour too */
         edited_pattern(to); edited_global();
-        if (song_active()) {                        /* song mode: copy only; the song decides what plays */
-            char *o = cat(status_line, "copy>P"); cat_int(o, to + 1);
-            dirty = true; return;
-        }
-    }
+     }
     if (playing || ext_playing) queued_pat = to;
     else { CURPAT = (uint8_t)to; queued_pat = -1; }
     dirty = true; touched_global();
@@ -3492,7 +3460,7 @@ static void pattern_step(int dir, bool copy)
    or a knob can't edit some other step. */
 static void check_hold(void)
 {
-    if (held_t >= 0 && (view_top != hold_view || page != hold_page || CURPAT != hold_pat || song_edit != hold_songed)) {
+    if (held_t >= 0 && (view_top != hold_view || page != hold_page || CURPAT != hold_pat)) {
         hold_clear(); dirty = true;
     }
 }
@@ -3540,7 +3508,23 @@ static int step_knob(int t, int s, int k, int v, bool newest)
                 sv.held = 0;
             } else return 0;                        /* 2C intentionally unassigned for T tracks */
         }
-    } else if (knob_page == 0) {                    /* M33-M56: melodic step layout */
+    } else if (knob_page == 0 && rt_is_cc(t)) { /* M33-M56 CC tracks use the T-track step layout */
+        if (k == 0) {
+            int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
+            sv.vel = (uint8_t)ctl_vel_turn(old, v);  /* 1A: per-step CC value */
+        } else if (k == 1) {
+            int c = cond_of(sv.cond) + v;
+            c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c;
+            sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
+        } else if (k == 2) {
+            if (!step_nudge(&sv, v)) return 1;
+        } else {
+            int n = sv.held ? (sv.held + 127) / 128 : 1;
+            n += v; n = n < 1 ? 1 : n > ST_MAXSTEPS ? ST_MAXSTEPS : n;
+            sv.held = (uint16_t)(n * 128);
+            sv.cond &= 0x3F;
+        }
+    } else if (knob_page == 0) {                    /* M33-M56 melodic step layout */
         if (k == 0) { int r = step_ratchet(st) + v; r = r < 1 ? 1 : r > 4 ? 4 : r; sv.b = (uint8_t)((st & ~0x30) | ((r - 1) << 4)); }
         else if (k == 1) { int pr = step_prob(st) - v; pr = pr < 0 ? 0 : pr > 3 ? 3 : pr; sv.b = (uint8_t)((st & ~0x0C) | (pr << 2)); }
         else if (k == 2) {
@@ -3555,8 +3539,12 @@ static int step_knob(int t, int s, int k, int v, bool newest)
         else if (k == 1) {
             if (!*rt_track_lock_cc_p(t) && !rt_is_cc(t)) return 1;
             int l = sv.lock;
-            if (!l && v > 0) l = 65 + (v - 1); else l += v;
-            sv.lock = (uint8_t)(l < 0 ? 0 : l > 128 ? 128 : l);
+            /* CC lock storage is value + 1: 1 is an explicit MIDI CC value of 0,
+               while 0 means no per-step lock. Start an unset lock at the track's
+               neutral value (64), then allow either direction, including zero. */
+            if (!l) l = 65 + (v > 0 ? v - 1 : v);
+            else l += v;
+            sv.lock = (uint8_t)(l < 1 ? 1 : l > 128 ? 128 : l);
         } else if (k == 2) {
             int ci = chord_index(sv.ch2, sv.ch3, sv.ch4);
             if (ci < 0) ci = 0;
@@ -3602,7 +3590,6 @@ static void step_move_held(int d)
        obstacles: skip over them to the next free cell, never swap identities. */
     while (to >= 0 && to < len && steps_read(CURPAT, t, to, &occupied)) to += dir;
     if (to < 0 || to >= len) { status_brief("step edge"); return; }
-    undo_begin(CURPAT, false);
     if (!steps_write(CURPAT, t, to, &sv)) { pool_full(); return; }
     if (!steps_set(CURPAT, t, from, 0, 0)) {
         steps_set(CURPAT, t, to, 0, 0);
@@ -3622,22 +3609,15 @@ static void live_release(int pad)
     live[pad].on = false;
     dirty = true;
     rec_release((uint16_t)(pad + 1), us_now());     /* v0.49: a recorded note's length */
-    if (live[pad].cc) {                             /* an MPC panel pad (off 0) / a UNIVERSAL CC hold pad: its off value */
+    if (live[pad].cc) {
         live[pad].cc = false;
         midi_send3((uint8_t)(0xB0 | live[pad].chan), live[pad].note, live[pad].off);
         return;
     }
-    if (live[pad].keys && notes_held[live[pad].note]) notes_held[live[pad].note]--;
-    int ns[4] = {live[pad].note, live[pad].n2 - 1, live[pad].n3 - 1, live[pad].n4 - 1};   /* v0.40: a chord pad ends all its notes (v0.43: 4) */
-    live[pad].n2 = live[pad].n3 = live[pad].n4 = 0;
-    for (int i = 0; i < 4; i++) {
-        if (ns[i] < 0) continue;
-        bool other = false;                         /* another pad still holding the same NOTE + channel? (a held CC or surface pad with that number is not one: v0.28) */
-        for (int q = 0; q < 64; q++)
-            if (live[q].on && !live[q].cc && live[q].chan == live[pad].chan
-                && (live[q].note == ns[i] || live[q].n2 == ns[i] + 1 || live[q].n3 == ns[i] + 1 || live[q].n4 == ns[i] + 1)) other = true;
-        if (!other) midi_send3((uint8_t)(0x80 | live[pad].chan), (uint8_t)ns[i], 0);
-    }
+    bool other = false;
+    for (int q = 0; q < 64; q++)
+        if (q != pad && live[q].on && !live[q].cc && live[q].chan == live[pad].chan && live[q].note == live[pad].note) other = true;
+    if (!other) midi_send3((uint8_t)(0x80 | live[pad].chan), live[pad].note, 0);
 }
 
 /* v0.28 pad release hold-off (the owner: drum pads "retrigger too easily"). The pad contacts are only debounced for
@@ -3660,59 +3640,7 @@ static void pads_up_due(void)
         }
 }
 
-/* ---------- FL Studio mode (v0.39f, hostm.h) ----------
-   Selected at power-up (G.start_as, or the alternate identity while BROWSER is held during plug-in),
-   the Fire presents itself as Akai firmware does (usb_descriptors.c) and speaks its protocol so FL Studio's
-   native Fire script can control it. Fire controls are sent as Akai notes / CCs; pad, screen and button
-   feedback comes from FL Studio. The sequencer remains stopped and does not process clock, transport or
-   MIDI-in recording in this mode. Read-only / test SysEx commands remain available via flm_host_ok. */
-static bool flm_flush;                               /* FL Studio changed the screen: send fb when the OLED is free */
-static void flm_send3(uint8_t a, uint8_t b, uint8_t c)
-{
-    if (!tud_midi_mounted()) return;
-    uint8_t m[3] = {a, b, c};
-    tud_midi_stream_write(0, m, sizeof m);
-}
-static void flm_begin(void)
-{
-    led_dual = 1;                                   /* FL Studio pad colours use the calibrated curve on both LED slots */
-    leds_clear();
-    hm_reset();
-    draw_clear();
-    draw_text(0, 0, "FL Studio", 2);
-    draw_text(0, 22, "waiting for FL Studio", 1);
-    draw_text(0, 38, "FLAME: hold BROWSER", 1);
-    draw_text(0, 47, "while you plug the", 1);
-    draw_text(0, 56, "Fire in", 1);
-    flm_flush = true;
-}
-/* our SysEx in FL Studio mode: reading and testing only, nothing that takes the Fire */
-static bool flm_host_ok(uint8_t cmd)
-{
-    return cmd == HC_HELLO || cmd == HC_CRASH || cmd == HC_STATUS || cmd == HC_STACK || cmd == HC_PEEK || cmd == HC_INPUT;
-}
-
-/* FL Studio mode: forward Fire controls using Akai's native input protocol. */
-static void __attribute__((noinline)) akai_events(void)
-{
-    rin_tick(&rin, ms_ticks);                       /* remote input (20) remains available in FL Studio mode */
-    int e;
-    uint8_t m[3];
-    while ((e = fire_event()) >= 0) {
-        if (hm_fl_input(e, m)) flm_send3(m[0], m[1], m[2]);
-    }
-    int d = fire_encoder_take();
-    if (d) flm_send3(0xB0, HM_FL_SELECT_CC, hm_rel(d));
-    for (int k = 0; k < 4; k++) {
-        d = fire_knob_take(k);
-        if (d) flm_send3(0xB0, (uint8_t)(HM_FL_KNOB_CC + k), hm_rel(d));
-    }
-    /* Keep the FL Studio LED timing calibrated to the measured short-slot duration. */
-    if (t4_gap_us) { int w = (int)((t4_gap_us * 256u + 250u) / 500u); if (w != hm_weight()) hm_set_weight(w); }
-}
-
-
-/* a knob function's name, and the menu's list of them (swing, tempo, pad velocity, CC 1-127) */
+/* a knob function's name, and the menu's list of them (swing, tempo, pad velocity, CC 1-127) *//* a knob function's name, and the menu's list of them (swing, tempo, pad velocity, CC 1-127) */
 static void kb_fn_name(char *o, int f)
 {
     if (f == KB_SWING) cat(o, "swing"); else if (f == KB_TEMPO) cat(o, "tempo"); else if (f == KB_PADVEL) cat(o, "pad velocity");
@@ -3743,7 +3671,6 @@ static void row_nudge_rt(int p, int rt, int d)
         d = step_offset(&v) - old;
     }
     if (!any) return;
-    undo_begin(p, false);
     for (int s = 0; s < ST_MAXSTEPS; s++)
         if (steps_read(p, rt, s, &v) && step_nudge(&v, d)) steps_write(p, rt, s, &v);
     row_delta += d;
@@ -3755,7 +3682,6 @@ static void row_clear_rt(int p, int rt)
 {
     static char msg[16];
     if (rt < 0 || rt >= RT_TRACKS) return;
-    undo_begin(p, false);
     if (held_notes[rt].n) { play_release(&held_notes[rt], &OUT); batch_flush(); }
     for (int s = 0; s < ST_MAXSTEPS; s++) if (steps_get(p, rt, s) & 3) steps_set(p, rt, s, 0, 0);
     edited_pattern(p);
@@ -3766,7 +3692,6 @@ static void row_clear_rt(int p, int rt)
 static void __attribute__((noinline)) handle_events(uint32_t now)
 {
     static bool knob_key;                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
-    rin_tick(&rin, ms_ticks);                       /* v0.31r: the host's remote input went quiet: its held inputs are released (events below) */
     check_hold();
     pads_up_due();
     /* v0.29c: a knob turned while a row button is held counts as "turned" BEFORE the events below, which can include that
@@ -3785,22 +3710,25 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         int idx = e & 0x7F;
         bool down = e & 0x80;
         int pad = pad_of_input(idx);
+        if (patch_view) {
+            if (pad >= 0) {
+                if (!down && held_mute_track == patch_target_track) {
+                    held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
+                }
+                continue;
+            }
+            if (idx == IN_SELECT && down) {
+                patch_view = false; patch_target_track = -1;
+                status_brief("patches closed"); dirty = true;
+            }
+            continue;
+        }
         if (pad >= 0 && (up_wait >> pad & 1)) {     /* a pad inside its release hold-off */
             if (down) up_wait &= ~((uint64_t)1 << pad);   /* back down: the same hit goes on, nothing sent */
             else up_ms[pad] = ms_ticks;
             continue;
         }
         if (down && overlay_event(idx, pad)) continue;   /* the menu, or lights showing: BROWSER, and the wake-up touch */
-        if (pad >= 0 && !down && mode == MODE_CHORD && slot_held >= 0 && pad == 2 * 16 + (slot_held - CH_DIATONIC)) {   /* v0.40 a user slot let go */
-            if (slot_cap_n) {
-                uint8_t s4[4]; int si = slot_held - CH_DIATONIC;
-                cslot_make(slot_cap, slot_cap_n, s4);
-                memcpy(G.cslot[si], s4, 3); G.cslot4[si] = s4[3]; edited_global();
-                char *so = cat(status_line, "slot "); so = cat_int(so, slot_held - CH_DIATONIC + 1); cat(so, " saved");
-            }
-            slot_held = -1; dirty = true;
-            if (!live[pad].on) continue;
-        }
         if (pad >= 0 && !down && live[pad].on) {    /* a live pad let go: its release counts once it stays up (above) */
             if (pad_hold_ms()) { up_wait |= (uint64_t)1 << pad; up_ms[pad] = ms_ticks; }
             else live_release(pad);
@@ -3811,16 +3739,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (pad >= 32) continue;
             int p = pad;                            /* row 0 = 1-16, row 1 = 17-32 */
             picker_sel = p; picker_used = true; chain_n = 0;   /* (v0.41: ends a chain) */
-            if (!song_active()) {
-                if (playing || ext_playing) queued_pat = p == CURPAT ? -1 : p;
-                else { CURPAT = (uint8_t)p; queued_pat = -1; }
-                touched_global();
-            }
+            if (playing || ext_playing) queued_pat = p == CURPAT ? -1 : p;
+            else { CURPAT = (uint8_t)p; queued_pat = -1; }
+            touched_global();
             dirty = true;
-            continue;
-        }
-        if (pad >= 0 && mode == MODE_STEP && trkvol) {   /* tap a column: that track's volume (0 left .. full right) */
-            if (down) rt_trk_level_set(step_view_track(pad / 16), ctl_trk_pad_level(pad % 16));
             continue;
         }
         /* MUTE: hold the third row button and tap a track to focus its STEP lane. */
@@ -3829,7 +3751,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (display >= 0) {
                 int rt = mute56_track_id(display);
                 mode = MODE_STEP;
-                trkvol = false;
                 view_top = (rt / VIEW_ROWS) * VIEW_ROWS;
                 status_brief("STEP focus");
                 mute_pat_pending = -1; mute_copy_pat_src = -1;
@@ -3837,6 +3758,26 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 dirty = true;
                 continue;
             }
+        }
+        if (pad >= 0 && mode == MODE_DRUM) {
+            if (down) {
+                unsigned part = (unsigned)(pad % 16);
+                unsigned physical_row = (unsigned)(pad / 16);
+                sonicell_route_t route = (sonicell_route_t)(physical_row == 0 ? SONICELL_ROUTE_LR : 4u - physical_row);
+                if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
+                    edited_global();
+                    uint8_t route_sysex[SONICELL_PART_ROUTE_MAX];
+                    size_t route_n = sonicell_part_route_build(route_sysex, sizeof route_sysex,
+                                                                0x10u, part, route);
+                    if (route_n) midi_sendn(route_sysex, (int)route_n);
+                    char *o = cat(status_line, "Part "); o = cat_int(o, (int)part + 1);
+                    o = cat(o, " -> ");
+                    static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};
+                    cat(o, names[route]);
+                    dirty = true;
+                }
+            }
+            continue;
         }
         if (pad >= 0 && mode == MODE_MUTE) {
             int r = pad / 16, c = pad % 16, display = mute56_track_pad(r, c), p = mute56_pattern_slot(r, c);
@@ -3853,9 +3794,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     if (!held_mute_used && legacy >= 0 && (mom_v >> legacy & 1)) { mom_v &= ~(UINT64_C(1) << legacy); dirty = true; }
                     if (held_mute_pending && !held_mute_used && !ctl_held_long(held_mute_ms, ms_ticks)) {
                         uint64_t stack = 0; for (int u = 0; u < RT_TRACKS; u++) if (stack56_get(G.mgrp, u)) stack |= UINT64_C(1) << u;
-                        uint64_t cur = G.pat_mute[CURPAT] ^ pend_flip[CURPAT];
-                        uint64_t target = mute56_trigger_mask(held_mute_track, cur, stack), change = cur ^ target;
-                        if (change) { if (mutes_wait()) pend_flip[CURPAT] ^= change; else { G.pat_mute[CURPAT] = target; touched_global(); } dirty = true; }
+                        mute_trigger_rt(held_mute_track);
                     }
                     held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
                     continue;
@@ -3888,10 +3827,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     mute_copy_pat_src = -1; mute_pat_pending = -1; mute_copy_pat_ms = 0;
                     mute_pat_recolour_used = false;
                     if (src != p) {
-                        undo_begin(p, false);
                         cancel_save_of(KIND_PAT(p));
                         if (steps_copy_pattern(src, p)) {
                             G.pat_col[p] = (uint8_t)(pat_col_idx(src) + 1);
+                            /* Pattern duplication includes its MUTE state, not just MIDI data. */
+                            G.pat_mute[p] = G.pat_mute[src];
+                            pend_flip[p] = 0;
+                            mute_blink_mask[p] = 0;
+                            mute_white_mask[p] = 0;
                             edited_pattern(p); edited_global();
                             status_brief("pattern copied");
                         } else pool_full();
@@ -3899,7 +3842,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     dirty = true; continue;
                 }
                 if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) { /* delete the selected pattern */
-                    undo_begin(p, false);
                     cancel_save_of(KIND_PAT(p));
                     steps_clear_pattern(p);
                     G.pat_col[p] = 0;                   /* deleted patterns return to the unassigned empty/white state */
@@ -3926,7 +3868,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                    must not leave a stale source armed for the next pad press. */
                 mute_copy_track_src = mute_copy_track_src_pat = mute_copy_track_dst_pat = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
-                undo_begin(dstp, false);
                 cancel_save_of(KIND_PAT(dstp));
                 if (copy_track_runtime(srcp, src, dstp, t)) {
                     edited_pattern(dstp); status_brief("track copied to pattern");
@@ -3940,7 +3881,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                    starts clean, whether the sparse copy succeeds or runs out of pool. */
                 mute_copy_track_src = -1;
                 held_mute_track = -1; held_mute_used = false; held_mute_pending = false;
-                undo_begin(CURPAT, false);
                 if (copy_track_runtime(CURPAT, src, CURPAT, t)) {
                     edited_pattern(CURPAT); status_brief("track copied");
                 } else pool_full();
@@ -3948,7 +3888,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_SHIFT) && fire_held(IN_ALT)) {
                 held_mute_track = t; held_mute_used = true; held_mute_pending = false;
-                undo_begin(CURPAT, false);
                 for (int s = 0; s < ST_MAXSTEPS; s++) steps_set_byte(CURPAT, t, s, 0);
                 steps_len[CURPAT][t] = 0; edited_pattern(CURPAT); dirty = true; continue;
             }
@@ -3965,145 +3904,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (pad >= 0 && mode == MODE_CHORD) {       /* v0.40 CHORD mode (a live pad's release was handled above) */
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            uint8_t vel = accent_on ? LIVE_ACCENT : LIVE_VEL, nt[4];
-            int lv = vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, n = 0, t;
-            if (fire_held(IN_ALT)) { cpick = c >= 8 ? r + 1 : 0; pick_on = true; dirty = true; continue; }   /* v0.48 ALT + tap: pick a keyboard / the chords (nothing plays) */
-            if (c >= 8) {                           /* a keyboard key (the right half: keyboard r + 1) */
-                int nn = kbd_note(r, kbd_deg(c));
-                if (nn < 0 || nn > 127) continue;
-                nt[0] = (uint8_t)nn; n = 1; t = crow_track(r);
-                if (slot_held >= 0 && slot_cap_n < 4) slot_cap[slot_cap_n++] = nt[0];   /* saving a slot: collect */
-            } else if (r < 2 && fire_held(IN_SHIFT)) {   /* SHIFT + the piano = the scales */
-                int i = r == 1 ? c : 8 + c;
-                if (i < KEY_SCALES) { G.key_scale = (uint8_t)(i + 1); touched_global(); dirty = true; }
-                continue;
-            } else if (r == 0 && (c == 0 || c == 7)) {   /* the chord pads an octave down / up */
-                int o2 = ch_oct() + (c == 7 ? 1 : -1);
-                G.ch_oct = (uint8_t)((o2 < -3 ? -3 : o2 > 3 ? 3 : o2) + 8); touched_global();
-                static char om[16]; char *oo = cat(om, "chords "); if (ch_oct() > 0) oo = cat(oo, "+"); cat_int(oo, ch_oct());
-                status_brief(om); continue;
-            } else if (r == 0 && c == 3) {          /* the next inversion */
-                G.ch_inv = (uint8_t)((G.ch_inv + 1) % 4); touched_global();
-                static char im[8]; char *io = cat(im, "inv "); cat_int(io, G.ch_inv);
-                status_brief(im); continue;
-            } else if (r < 2) {                     /* a piano key: the key's root (the high C: chord pads an octave up) */
-                int pc = r == 0 ? PIANO_BLACK[c] : PIANO_WHITE[c];
-                if (pc < 0) continue;
-                G.key_root = (uint8_t)pc; G.root_hi = (uint8_t)(r == 1 && c == 7); touched_global(); dirty = true;
-                continue;
-            } else {                                /* a chord pad: row 3 = slots 1-8, row 4 = the triads */
-                int pc2 = r == 2 ? CH_DIATONIC + c : c;
-                if (pc2 >= CH_DIATONIC && fire_held(IN_SHIFT)) {   /* SHIFT + a slot: cleared */
-                    memset(G.cslot[c], 0, 3); G.cslot4[c] = 0; edited_global();
-                    static char slot_msg[16];       /* v0.40e: a brief message (it stayed on screen for hours) */
-                    char *so = cat(slot_msg, "slot "); so = cat_int(so, c + 1); cat(so, " cleared");
-                    status_brief(slot_msg); continue;
-                }
-                if (pc2 >= CH_DIATONIC) { slot_held = pc2; slot_cap_n = 0; }
-                n = chord_pad_notes(pc2, nt); t = kb_track();
-            }
-            dirty = true;
-            if (!n) continue;
-            uint8_t ch = (uint8_t)(tchan(t) - 1);
-            for (int i = 0; i < n; i++) midi_send3((uint8_t)(0x90 | ch), nt[i], vel);
-            m_cur[mel_cur_index(t)] = nt[0];             /* steps lit by hand on this track get the root */
-            if (rec_arm) for (int i = 0; i < n; i++) record_step(t, nt[i], lv, 0, now, (uint16_t)(pad + 1));   /* one step: the chord (record_step merges) */
-            live[pad].note = nt[0]; live[pad].chan = ch; live[pad].keys = false; live[pad].cc = false;
-            live[pad].n2 = (uint8_t)(n > 1 ? nt[1] + 1 : 0); live[pad].n3 = (uint8_t)(n > 2 ? nt[2] + 1 : 0); live[pad].n4 = (uint8_t)(n > 3 ? nt[3] + 1 : 0); live[pad].on = true;
-            continue;
-        }
-        if (pad >= 0 && mode == MODE_UNI) {         /* v0.31 UNIVERSAL: the page's pads (a live pad's release was handled above) */
-            uint64_t bit = (uint64_t)1 << pad;
-            if (!down) { uni_held &= ~bit; dirty = true; continue; }
-            int pg = G.uni_page;
-            if (fire_held(UNI_EDIT_BTN)) {                  /* ALT held (v0.42: or PATTERN/SONG mapping): edit */
-                int src = uni_copy_src;
-                if (src >= 0 && src != pad && fire_held(pad_of_input(src))) {   /* ALT + hold A, tap B: B = A (pad_of_input is its own inverse) */
-                    const uint8_t *se = uni_entry(pg, uni_pad_key(src, uni_ed_layer));
-                    uint8_t e[UNI_ENT] = {0};
-                    if (se) { memcpy(e, se, UNI_ENT); e[0] = (uint8_t)pad; }
-                    if (uni_set(pg, uni_pad_key(pad, uni_ed_layer), e, !se)) { char *o = cat(status_line, "copy > "); o = cat_int(o, pad / 16 + 1); o = cat(o, "-"); cat_int(o, pad % 16 + 1); }
-                    dirty = true;
-                    continue;
-                }
-                uni_ed = 1; uni_ed_idx = pad; uni_ed_layer = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE; uni_ed_kpage = 0;
-                uni_copy_src = pad;                 /* (and it plays below, so you hear what it does) */
-            }
-            int ly = fire_held(UNI_LAYER_BTN) ? UL_SHIFT : UL_BASE;
-            uni_pad_t p;
-            if (!uni_pad_get(pg, pad, &ly, &p)) { dirty = true; continue; }
-            uint8_t m[3], tg = (uint8_t)(uni_tog[pg][ly] >> pad & 1);
-            if (p.type == UT_LATCH) {               /* a note latch: on, or exactly the note it sent off (uni_latch_press) */
-                int nl = uni_latch_press(uni_lat, uni_pad_key(pad, ly), p, m);
-                if (!nl) cat(status_line, "16 latched");
-                midi_sendn(m, nl);
-                uni_held |= bit;
-                dirty = true;
-                continue;
-            }
-            int n, rel = uni_press(p, &tg, m, &n);
-            uni_tog[pg][ly] = (uni_tog[pg][ly] & ~bit) | ((uint64_t)tg << pad);
-            midi_sendn(m, n);
-            if (rel != UREL_NONE) {                 /* a note / CC hold: its release ends it (live_release), whatever happens meanwhile */
-                live[pad].note = p.num; live[pad].chan = p.ch; live[pad].keys = false; live[pad].n2 = live[pad].n3 = live[pad].n4 = 0;
-                live[pad].cc = rel == UREL_CC; live[pad].off = p.off; live[pad].on = true;
-            } else uni_held |= bit;
-            dirty = true;
-            continue;
-        }
-        if (pad >= 0 && fader_mode()) {             /* tap a column: that fader's level (0 left .. 127 right); FADERS or the DAW page */
-            if (!down) continue;
-            fset_t s = fset();
-            int f = *s.top + pad / 16;
-            if (f < s.n) fader_set(f, ((pad % 16) * 127 + 7) / 15);
-            continue;
-        }
-        if (pad >= 0 && mode != MODE_STEP) {
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            uint8_t vel = accent_on ? LIVE_ACCENT : LIVE_VEL, note, ch;
-            if (mode == MODE_NOTE) {
-                int kn = kb_note(r, c);
-                if (kn < 0) continue;                /* v0.40: a scale layout past note 127 */
-                note = (uint8_t)kn; ch = (uint8_t)(tchan(kb_track()) - 1);
-                notes_held[note]++;
-                m_cur[mel_cur_index(kb_track())] = note;     /* steps lit by hand on this track get this note */
-                if (rec_arm) record_step(kb_track(), note, vel == LIVE_ACCENT ? LV_ACCENT : LV_NORMAL, 0, now, (uint16_t)(pad + 1));
-            } else continue;
-            midi_send3((uint8_t)(0x90 | ch), note, vel);
-            live[pad].note = note; live[pad].chan = ch; live[pad].keys = mode == MODE_NOTE; live[pad].cc = false; live[pad].n2 = live[pad].n3 = live[pad].n4 = 0; live[pad].on = true;
-            dirty = true;
-            continue;
-        }
-        if (pad >= 0 && song_edit) {                /* song editor */
-            if (!down) continue;
-            int r = pad / 16, c = pad % 16;
-            if (r == 0) {
-                if (fire_held(IN_SHIFT)) {          /* SHIFT + slot: clear it (later slots move up) */
-                    for (int i = c; i < SLOTS - 1; i++) { SONG_PAT[i] = SONG_PAT[i + 1]; SONG_REP[i] = SONG_REP[i + 1]; }
-                    SONG_PAT[SLOTS - 1] = 0; SONG_REP[SLOTS - 1] = 0;
-                    if (song_slot >= song_len()) song_slot = 0;
-                    edited_global();
-                }
-                song_sel = c > song_len() ? song_len() : c;   /* no gaps: at most one past the end */
-                if (song_sel >= SLOTS) song_sel = SLOTS - 1;
-            } else if (r == 1 || r == 2) {          /* pattern 1-32 for the selected slot */
-                SONG_PAT[song_sel] = (uint8_t)((r - 1) * 16 + c + 1);
-                edited_global();
-            } else if (c >= 8) {                    /* v0.46 bottom row pads 9-16: songs 1-8 (play + edit that one) */
-                G.song_cur = (uint8_t)(c - 8); song_sel = 0; touched_global();
-                if (song_active()) { if (playing || ext_playing) queued_pat = 0; else song_goto(0); }   /* (the new song from its first slot, at the bar) */
-                static char sm[8]; char *so = cat(sm, "song "); cat_int(so, c - 7); status_brief(sm);
-            } else if (SONG_PAT[song_sel]) {        /* bottom row pads 1-8: bars for the selected slot */
-                SONG_REP[song_sel] = (uint8_t)(c + 1);
-                edited_global();
-            }
-            dirty = true;
-            continue;
-        }
         if (pad >= 0) {
             int r = pad / 16, c = pad % 16, t = step_view_track(r), s = page * PAGE + c;
             uint8_t st = steps_get(CURPAT, t, s);
@@ -4114,7 +3914,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (tap >= 0) { hold_sync(); dirty = true; }
                 continue;
             }
-            undo_begin(CURPAT, false);              /* a press starts an edit (it only becomes the undo point if it changes something) */
             if (fire_held(IN_ALT)) {                /* ALT + pad: track length */
                 steps_len[CURPAT][t] = (uint8_t)(s + 1);
                 char *o = cat(status_line, "len "); cat_int(o, s + 1);
@@ -4135,7 +3934,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int hi = ctl_hold_add(&hold, pad, t, s, was_lit);
                 if (hi >= 0) {                      /* v0.40: joins the pads already held (all full: lit, not held) */
                     hold.e[hi].at = ms_ticks;       /* v0.49a: held CTL_TAP_MS = a look, its release keeps the step */
-                    hold_view = view_top; hold_page = page; hold_pat = CURPAT; hold_songed = song_edit;
+                    hold_view = view_top; hold_page = page; hold_pat = CURPAT;
                     hold_sync();
                 }
                 if (was_lit) { dirty = true; continue; }
@@ -4145,23 +3944,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         int row = -1;
         for (int r = 0; r < VIEW_ROWS; r++) if (idx == IN_ROWBTN[r]) row = r;
-        if (row >= 0 && !down && ubr[row].on) uni_btn_off(row);   /* v0.49: a held UNIVERSAL button ends wherever its release lands */
-        if (row >= 0 && mode == MODE_UNI) { uni_button(row, down); continue; }   /* v0.49 (a tester's ask): mappable, like pads */
-        if (row >= 0 && mode == MODE_FADER) {       /* hold = set it up (knobs), tap = add (empty row), SHIFT + tap = remove */
-            if (down) { held_row = row; held_row_t = fad_top + row; held_row_turned = false; held_row_ms = ms_ticks; }
-            else if (held_row == row) {
-                int f = held_row_t;
-                if (!held_row_turned) {
-                    if (fire_held(IN_SHIFT)) fader_remove(f);
-                    else if (f == G.fad_n) { fader_add(); scroll_faders(1); }   /* keep the next "+" in view */
-                    else if (f < G.fad_n) fader_send(f);   /* tap: send its level again */
-                }
-                held_row = -1;
+        if (row >= 0 && mode == MODE_DRUM) {
+            if (down && sonicell_section_select(&sonicell_selected_section, (unsigned)row)) {
+                static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1", "MFX2", "MFX3", "Chorus"};
+                char *o = cat(status_line, "Focus: "); cat(o, section_names[sonicell_selected_section]);
+                sonicell_effect_param_request_bank(sonicell_selected_section);
+                dirty = true;
             }
-            dirty = true;
             continue;
         }
-        if (row >= 0 && (mode == MODE_NOTE || mode == MODE_CHORD)) continue;   /* v0.40: no mute you cannot see (NOTE, DRUM rows 2-4); v0.48 CHORD: nothing */
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_snapshot_recall();
@@ -4196,27 +3987,26 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             continue;
         }
-        if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next knob bank */
+        if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next bank, or MUTE's CC monitor */
             knob_key = false;
-            if (mode == MODE_UNI && uni_ed == 1) uni_ed_kpage ^= 1;   /* v0.31: editing a pad: its knob page 1 / 2 */
-            else if (mode == MODE_UNI) { G.uni_bank = (uint8_t)((G.uni_bank + 1) & 3); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, G.uni_bank + 1); }
+            if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
+            else if (mode == MODE_DRUM) {
+                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
+                unsigned banks=section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                sonicell_effect_param_banks[section]=(uint8_t)((sonicell_effect_param_banks[section]+1u)%banks);
+                sonicell_effect_param_request_bank(section);
+                char *ko=cat(status_line,"Effect bank "); cat_int(ko,sonicell_effect_param_banks[section]+1u);
+            }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
-                   if (kctx() == KC_STEP && !fader_mode()) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
+                   if (kctx() == KC_STEP) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
             dirty = true;
             continue;
         }
-        if (!down && idx == IN_PERFORM && ms_ticks - perform_down_ms < 300) {   /* a tap: the view left last (v0.49b), then FADERS -> UNIVERSAL -> the DAW page (if any) -> FADERS */
-            int to = uni_perform_next(mode, perf_last, MODE_FADER, MODE_UNI, MODE_FADER, false);
-            set_mode(to);
-        }
-        if (!down && idx == UNI_EDIT_BTN && mode == MODE_UNI) uni_edit_end();   /* v0.31: ALT let go = the edit is done */
-        if (!down && idx == IN_STEP) {              /* v0.47: a plain tap on the steps = the track volume faders, and back */
-            if (step_down && !step_used && mode == MODE_STEP && !song_edit && !picker_on()) { trkvol = !trkvol; hold_clear(); }   /* a held step means nothing in the other view */
+        if (!down && idx == IN_STEP) {
             step_down = false; dirty = true;
             continue;
         }
-        if (!down && idx == IN_PATSONG) {           /* v0.45: let go on the launcher: a plain tap = the song editor; patterns tapped meanwhile = a chain, stay */
-            if (ps_down && !ps_used && mode == MODE_MUTE) { set_mode(MODE_STEP); song_edit = true; trkvol = false; }
+        if (!down && idx == IN_PATSONG) {
             ps_down = false; dirty = true;
             continue;
         }
@@ -4237,37 +4027,31 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 dirty = true;
             } else start(now);
             break;
-        case IN_STOP: stop(true); break;
-        case IN_PATSONG:                            /* v0.45 (the owner): patterns + songs. Tap = the tracks + launcher page, again = the song editor (and back) */
-            if (fire_held(IN_SHIFT)) {              /* SHIFT + PATTERN/SONG: song mode on / off (as up to v0.41) */
-                G.song_on = !G.song_on;
-                queued_pat = -1; chain_n = 0;       /* a queued slot / pattern means something else now (a chain too) */
-                if (G.song_on && song_len()) {
-                    if (playing || ext_playing) queued_pat = 0;  /* join the song at the next bar */
-                    else song_goto(0);
-                }
-                cat(status_line, G.song_on ? "song on" : "song off");
-                touched_global();
-            } else if (mode == MODE_MUTE) { ps_down = true; ps_used = false; }   /* on the launcher: decided when let go (a tap = the song editor) */
-            else { set_mode(MODE_MUTE); ps_down = true; ps_used = true; }   /* elsewhere (the song editor too): the launcher at once; held, it chains */
+        case IN_STOP:
+            stop(true); break;
+        case IN_PATSONG:                            /* MUTE-mode pattern launcher; holding while tapping patterns builds a chain. */
+            if (fire_held(IN_SHIFT)) {
+                /* SHIFT is intentionally a no-op here: Song mode has been retired. */
+            } else {
+                if (mode != MODE_MUTE) set_mode(MODE_MUTE);
+                ps_down = true; ps_used = true;
+            }
             dirty = true;
             break;
-        case IN_STEP:                               /* v0.23: pressed again while on the steps = the track volume faders, and back */
+        case IN_STEP:
             if (fire_held(IN_SHIFT)) { accent_on = !accent_on; status_brief(accent_on ? "accent on" : "accent off"); break; }   /* v0.45: SHIFT + STEP = accent mode */
             if (fire_held(IN_ALT)) { tap_tempo(); break; }   /* v0.24: ALT + STEP = tap tempo (a plain STEP is unchanged) */
             step_down = true;                       /* v0.47: held + SELECT = 4 tracks a click / push = jump; the flip waits for the release */
-            if (mode == MODE_STEP && song_edit) { song_edit = false; trkvol = false; step_used = true; dirty = true; break; }   /* v0.49c (public issue 7): the song editor is STEP mode too, so STEP did nothing there: now = the steps, again = the track faders */
-            step_used = !(mode == MODE_STEP && !song_edit && !picker_on());
+             step_used = !(mode == MODE_STEP && !picker_on());
             if (step_used) set_mode(MODE_STEP);     /* from elsewhere: the steps at once (holding it still jumps) */
             break;
-        case IN_NOTE:                               /* v0.44: on the press again (the key page is gone): the keyboard / CHORD */
-            set_mode(picker_on() ? MODE_NOTE : uni_note_next(mode, note_last, MODE_NOTE, MODE_CHORD));
+        case IN_NOTE:                               /* NOTE/CHORD live modes removed to recover firmware flash */
             break;
         case IN_DRUM:
             if (fire_held(IN_SHIFT)) tap_tempo();
+            else set_mode(mode == MODE_DRUM ? MODE_STEP : MODE_DRUM);
             break;
         case IN_REC:
-            if (fire_held(IN_SHIFT)) { undo_do(); break; }   /* v0.29: SHIFT + REC = undo / redo */
             rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
@@ -4292,17 +4076,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (next > last_bar) next = last_bar;
                 play_start_page = (uint8_t)next;
                 dirty = true;
-            } else if (mode == MODE_CHORD && (fire_held(IN_ALT) || pick_on)) {   /* v0.48 GRID: the octave of what ALT + tap picked */
-                int s1 = idx == IN_GRID_R ? 1 : -1;
-                if (cpick) kbd_oct_step(cpick - 1, s1); else ch_oct_step(s1);
-                touched_global();
-            } else if (mode == MODE_NOTE) {         /* octave */
-                int b = kb_base() + (idx == IN_GRID_R ? 12 : -12);
-                G.kb_base = (uint8_t)(b < 1 ? 1 : b > 96 ? 96 : b);
-                touched_global();
-            } else if (mode == MODE_UNI) {           /* v0.31: page 1-8 (an edit under way ends first) */
-                int np = G.uni_page + (idx == IN_GRID_R ? 1 : -1);
-                if (np >= 0 && np < UNI_PAGES) { if (uni_ed || uni_copy_src >= 0) uni_edit_end(); uni_latch_off(-1); G.uni_page = (uint8_t)np; touched_global(); pop_kind = 3; pop_ms = ms_ticks; }
             } else if (mode == MODE_STEP) {
                 if (idx == IN_GRID_L && page > 0) page--;
                 if (idx == IN_GRID_R && page < PAGES - 1) page++;
@@ -4333,14 +4106,25 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             if (fire_held(IN_ALT)) { pattern_step(idx == IN_PAT_UP ? 1 : -1, true); break; }   /* ALT: copy, at once */
             pat_btn = idx; picker_used = false; pat_down_ms = ms_ticks;   /* hold = the picker; a quick press steps on release */
-            picker_sel = song_active() && SONG_PAT[song_slot] ? SONG_PAT[song_slot] - 1 : CURPAT;
+            picker_sel = CURPAT;
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
         case IN_SELECT:                             /* v0.48: a push ends an ALT + tap pick (DRUM / CHORD); v0.47 STEP held: jump */
             if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
-            else if (step_mod() && !fader_mode()) { jump_tracks(); step_used = true; }
-            else if (mode == MODE_STEP && !song_edit && !trkvol && !picker_on()) {
+            else if (mode == MODE_MUTE) {
+                int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
+                         held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+                if (rt >= 0) {
+                    patch_view = true; patch_target_track = rt; patch_rhythm_active = false;
+                    patch_synth_sel = 0; patch_index = 1;
+                    patch_send_selected();
+                    if (held_mute_track == rt) { held_mute_used = true; held_mute_pending = false; }
+                    dirty = true;
+                }
+            }
+            else if (step_mod()) { jump_tracks(); step_used = true; }
+            else if (mode == MODE_STEP && !picker_on()) {
                 audition_on = !audition_on;
                 status_brief(audition_on ? "Audition ON" : "Audition OFF");
             }
@@ -4358,12 +4142,38 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     }
     int d = fire_encoder_take();
     if (d) {
-        if (menu_on) menu_turn(d);                  /* the menu: SELECT scrolls / changes the value */
+        if (patch_view) patch_scroll(d);
+        else if (menu_on) menu_turn(d);             /* the menu: SELECT scrolls / changes the value */
+        else if (mode == MODE_DRUM) {
+            uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+            unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+            size_t n = 0u;
+            /* Outbound-first: initialise a local shadow and send a complete DT1
+               effect-type command for every SELECT encoder movement. */
+            if (!sonicell_effect_type_valid[section]) {
+                sonicell_effect_types[section] = 0u;
+                sonicell_effect_type_valid[section] = true;
+            }
+            n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
+                                          sysex, sizeof sysex, 0x10u);
+            if (n) {
+                /* Do not invent zero-valued parameters after changing an effect.
+                   Wait for the SonicCell's type and parameter readback instead. */
+                midi_sendn(sysex, (int)n);
+                sonicell_effect_type_valid[section] = false;
+                sonicell_effect_type_requested[section] = false;
+                sonicell_effect_param_invalidate(section);
+                sonicell_effect_type_request(section);
+            }
+            {
+                char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
+                cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
+            }
+        }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
             held_row_turned = true;
             if (!rt_is_cc(held_row_t)) {
-                undo_begin(CURPAT, false);
                 if (steps_rotate_track(CURPAT, held_row_t, d)) { edited_pattern(CURPAT); dirty = true; }
             }
         }
@@ -4374,8 +4184,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         } else if (mode == MODE_STEP && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0 && !picker_on()) {
             if (rt_track_is_melodic(held_t)) step_vel_turn(d * (fire_held(IN_ALT) ? 10 : 1));  /* M1-M8 retain SELECT = velocity */
             else step_move_held(d);                 /* T1-T24: SELECT = move the held step left/right */
-        } else if (mode == MODE_CHORD) {            /* v0.48 SELECT = the channel of what ALT + tap picked (nothing picked: nothing) */
-            if (fire_held(IN_ALT) || pick_on) { mchan_step(cpick ? crow_track(cpick - 1) : kb_track(), d); edited_global(); }
         } else if (mode == MODE_MUTE && fire_held(IN_ALT)) {   /* STACK is a binary per-track setting; no group selector */
             (void)d;
         } else if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
@@ -4384,21 +4192,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             held_mute_used = true;
             edited_global();
             char *o = cat(status_line, track_name_rt(rt)); o = cat(o, " ch "); cat_int(o, rt_channel(rt));
-        } else if (mode == MODE_NOTE && fire_held(IN_ALT)) {   /* v0.49b NOTE: ALT + SELECT = the channel NOTE's track goes out on (as DRUM / CHORD) */
-            int t = kb_track(), c = tchan(t) + d;
-            set_tchan(t, (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c));
-            edited_global();
-        } else if (mode == MODE_UNI && fire_held(UNI_EDIT_BTN)) {
-            uni_ed = 2; uni_ed_idx = UNI_SEL_SLOT;  /* v0.49 (a tester's ask): ALT + turn SELECT = edit it (knobs 1-4 set it) */
-        } else if (mode == MODE_UNI) {              /* v0.49: SELECT = the page's SELECT knob, if it has one */
-            uni_knob_t kn; uint8_t m[3];
-            if (uni_knob_get(G.uni_page, UNI_SEL_SLOT, &kn)) midi_sendn(m, uni_knob_turn(kn, &uni_kv[G.uni_page][UNI_SEL_SLOT], d, m));
-        } else if (fader_mode()) {
-            scroll_faders(d);                       /* SELECT: scroll faders (the DAW page: past its ends = 1E, another bank) */
-        } else if (mode == MODE_NOTE) {             /* v0.49b (the owner, 2026-12-12: v0.45's swap was a mistake) SELECT = which melodic track */
-            int k = G.kb_track % MTRACKS + d;
-            G.kb_track = (uint8_t)(k < 0 ? 0 : k > MTRACKS - 1 ? MTRACKS - 1 : k);
-            touched_global();
         } else {
             scroll_tracks(d);                       /* SELECT: scroll tracks */
         }
@@ -4409,7 +4202,66 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     for (int k = 0; k < 4; k++) {
         int v = fire_knob_take(k);
         if (!v) continue;
-        if (menu_on) continue;                      /* the menu uses SELECT only */
+        if (menu_on) {
+            if (menu_grp == 19 && menu_edit) {
+                if (!project_name_initialized) { projects_name_defaults(&project_name_state); project_name_initialized = true; }
+                if (k < 3) projects_name_adjust_date(&project_name_state, (unsigned)k, v);
+                else projects_name_adjust_word(&project_name_state, v);
+                dirty = true;
+            }
+            continue;
+        }
+        if (mode == MODE_DRUM) {
+            unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
+            unsigned bank=sonicell_effect_param_banks[section];
+            unsigned parameter=bank*4u+(unsigned)k;
+            if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
+            /* Never write against a guessed effect type or a fabricated zero.
+               The SonicCell readback is the only source of the starting value. */
+            if (!sonicell_effect_type_valid[section] ||
+                !sonicell_effect_param_valid[section][parameter]) {
+                sonicell_effect_param_request_bank(section);
+                cat(status_line, "FX waiting for readback");
+                dirty = true;
+                continue;
+            }
+            int32_t current = sonicell_effect_params[section][parameter];
+            sonicell_mfx_param_info_t info;
+            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
+            if (!native) continue;
+            int32_t next=sonicell_mfx_param_adjust(&info,current,v);
+            if(next!=current) {
+                uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+                int32_t wire_next;
+                size_t n=sonicell_mfx_param_encode_wire(&info,next,&wire_next)
+                    ? sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,wire_next) : 0u;
+                if(n) {
+                    midi_sendn(message,(int)n);
+                    /* Keep the local shadow live while the user is moving the knob.
+                       A per-detent RQ1 caused the control to lock whenever a reply was
+                       delayed, filtered, or not recognised by the parser. The write is
+                       reflected optimistically; any genuine SonicCell DT1 readback can
+                       still replace it asynchronously in sonicell_effect_param_receive.
+                       Do not echo a read request after every write. */
+                    sonicell_effect_params[section][parameter] = (int16_t)next;
+                    sonicell_effect_param_valid[section][parameter] = true;
+                    sonicell_effect_param_requested[section][parameter] = false;
+                }
+            }
+            char display[24];
+            (void)sonicell_mfx_param_format(&info,next,display,sizeof display);
+            char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
+            o=cat(o," "); cat(o,display);
+            dirty=true;
+            continue;
+        }
+        if (patch_view) {
+            if (k == 0) patch_category_turn(false, v);
+            else if (k == 1) patch_category_turn(true, v);
+            else if (k == 2) patch_favourite_turn(v);
+            else patch_scroll(v);
+            continue;
+        }
         if (mode == MODE_MUTE && k == 0 && mute_pat_pending >= 0 && ctl_held_long(mute_copy_pat_ms, ms_ticks)) {
             pat_recolour(mute_pat_pending, v);
             mute_pat_recolour_used = true;
@@ -4417,65 +4269,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (picker_on()) {                          /* picker: knob 1 = the picked pattern's colour */
             if (k == 0) { pat_recolour(picker_sel, v); picker_used = true; }
-            continue;
-        }
-        if (song_edit && k == 0) {                  /* song editor: knob 1 = the selected slot's pattern colour */
-            if (SONG_PAT[song_sel]) pat_recolour(SONG_PAT[song_sel] - 1, v);
-            continue;
-        }
-        if (mode == MODE_STEP && trkvol && held_row < 0) {   /* knob k = row k's track volume, fine */
-            rt_trk_level_set(step_view_track(k), rt_track_level(step_view_track(k)) + v);
-            continue;
-        }
-        if (fader_mode()) {
-            fset_t s = fset();
-            if (!s.daw && held_row >= 0) {          /* setting up the held fader: CC, channel, colour (FADERS only) */
-                int f = held_row_t;
-                if (f >= G.fad_n || k == 3) continue;
-                held_row_turned = true;
-                if (k == 0) { int c = G.fad_cc[f] + v; G.fad_cc[f] = (uint8_t)(c < 0 ? 0 : c > 127 ? 127 : c); }
-                else if (k == 1) { int c = G.fad_ch[f] + v; G.fad_ch[f] = (uint8_t)(c < 1 ? 1 : c > 16 ? 16 : c); }
-                else { int c = G.fad_col[f] + v; G.fad_col[f] = (uint8_t)(c < 0 ? 0 : c > 15 ? 15 : c); }
-                dirty = true; edited_global();
-            } else if (*s.top + k < s.n) {          /* knob k = row k's fader, fine */
-                if (s.daw) daw_knob(k, *s.top + k, v);
-                else fader_set(*s.top + k, s.val[*s.top + k] + v);
-            }
-            continue;
-        }
-        if (mode == MODE_UNI) {                     /* v0.31 UNIVERSAL */
-            int pg = G.uni_page;
-            if (uni_ed == 1) {                      /* editing a pad: knob k = one of its settings (uni_edit_pad) */
-                int key = uni_pad_key(uni_ed_idx, uni_ed_layer);
-                const uint8_t *e = uni_entry(pg, key);
-                uni_pad_t p = e ? uni_pad_of(e) : uni_pad_blank();
-                uni_edit_pad(&p, uni_ed_kpage, k, v, uni_ed_layer);
-                uint8_t ne[UNI_ENT];
-                uni_pad_enc(ne, uni_ed_idx, uni_ed_layer, p);
-                if (p.type != UT_OFF) uni_set(pg, key, ne, false);
-                else if (e) uni_set(pg, key, ne, true);   /* type "off" = the pad is cleared */
-                dirty = true;
-                continue;
-            }
-            if (uni_ed == 2 || fire_held(UNI_EDIT_BTN)) {   /* ALT (v0.42: or mapping) + turn a knob: edit it (that first turn only picks it) */
-                if (uni_ed != 2) { uni_ed = 2; uni_ed_idx = (G.uni_bank & 3) * 4 + k; dirty = true; continue; }
-                int key = uni_knob_key(uni_ed_idx);
-                const uint8_t *e = uni_entry(pg, key);
-                uni_knob_t kn = e ? uni_knob_of(e) : uni_knob_blank();
-                uni_edit_knob(&kn, k, v);
-                uint8_t ne[UNI_ENT];
-                uni_knob_enc(ne, uni_ed_idx, kn);
-                if (kn.type != UK_NONE) uni_set(pg, key, ne, false);
-                else if (e) uni_set(pg, key, ne, true);
-                dirty = true;
-                continue;
-            }
-            int slot = (G.uni_bank & 3) * 4 + k;    /* playing: the bank's knob sends its CC / pitch bend */
-            uni_knob_t kn;
-            if (!uni_knob_get(pg, slot, &kn)) continue;
-            uint8_t m[3];
-            midi_sendn(m, uni_knob_turn(kn, &uni_kv[pg][slot], v, m));
-            uni_last_knob = slot; dirty = true;
             continue;
         }
         if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { /* long-held step: per-step knob editing */
@@ -4504,10 +4297,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 /* Only switch type while SHIFT is still held. Ignore trailing turns. */
                 if (!fire_held(IN_SHIFT)) continue;
                 if (mode == MODE_STEP) {
-                    if (rt_track_is_melodic(t) || (v > 0) == rt_is_cc(t)) continue;
+                    if ((v > 0) == rt_is_cc(t)) continue;
                     if (held_notes[t].n) { play_release(&held_notes[t], &OUT); batch_flush(); }
-                    if (t >= RT_DRUM_TRACKS) continue;
-                    G.cc_trk[t >> 3] ^= (uint8_t)(1u << (t & 7));
+                    rt_set_cc_type(t, v > 0);
                 } else {
                     if (is_mel(t) || (v > 0) == is_cc(t)) continue;
                     if (held_notes[engine_state_track(t)].n) { play_release(&held_notes[engine_state_track(t)], &OUT); batch_flush(); }
@@ -4556,7 +4348,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true; edited_global();
             continue;
         }
-        int kc = kctx(), b = *kc_bank(kc) & 3, f = kb_fn(kc, b, k);   /* nothing held: the knob does what its section's bank says */
+        int kc = kctx(), b = (kc == KC_PATTERN && mode == MODE_MUTE) ? 0 : (*kc_bank(kc) & 3), f = kb_fn(kc, b, k);   /* MUTE uses its single bank; other sections retain bank selection */
         if (kc == KC_PATTERN && b >= (G.pat_knob_banks ? G.pat_knob_banks : 2)) continue;
         if (f == KB_SWING) {
             int s = G.swing + v;
@@ -4585,30 +4377,34 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else if (legacy >= 0) ch = (uint8_t)(tchan(legacy) - 1);
         }
         char *o;
+        bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE &&
+            (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)));
+        uint8_t *knob_value = &kb_val[kc][b][k];
+        int live_slot = live_track_cc ? pattern_fader_slot((int)ch + 1, f, true, 64) : -1;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
-            uint8_t *kv = &kb_val[kc][b][k];
             int x;
             if (kc == KC_PATTERN) {
-                int slot = pattern_fader_slot((int)ch + 1, f, true, 64);
+                int slot = live_track_cc ? live_slot : pattern_fader_slot((int)ch + 1, f, true, 64);
                 if (slot < 0) { cat(status_line, "FADERS full"); continue; }
-                x = (int)G.fad_val[slot] + v;
-                G.fad_val[slot] = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
-                *kv = G.fad_val[slot]; edited_global();
-            } else { x = *kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
-            midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *kv);
-            o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *kv);
-            if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
-                pat_live_cc = f; pat_live_value = *kv;
+                x = (int)fad_val_get(slot) + v;
+                fad_val_set(slot, (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x));
+                *knob_value = fad_val_get(slot); edited_global();
+            } else { x = *knob_value + v; *knob_value = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x); }
+            midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, *knob_value);
+            o = cat(status_line, "CC"); o = cat_int(o, f); o = cat(o, "="); cat_int(o, *knob_value);
+            if (live_track_cc) {
+                pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
             }
         } else {                                    /* relative: 64 +- steps (65 = one step clockwise) */
             if (v > 63) v = 63;
             if (v < -63) v = -63;
             midi_send3((uint8_t)(0xB0 | ch), (uint8_t)f, (uint8_t)(64 + v));
             if (kc == KC_PATTERN) {
-                uint8_t *kv = &kb_val[kc][b][k];
-                int x = (int)*kv + v; *kv = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
-                if (mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) {
-                    pat_live_cc = f; pat_live_value = *kv;
+                int x = (int)*knob_value + v;
+                *knob_value = (uint8_t)(x < 0 ? 0 : x > 127 ? 127 : x);
+                if (live_track_cc) {
+                    if (live_slot >= 0) { fad_val_set(live_slot, *knob_value); edited_global(); }
+                    pat_live_cc = f; pat_live_value = *knob_value; pat_live_cc_ms = ms_ticks;
                 }
             }
             o = cat(status_line, "CC"); o = cat_int(o, f);
@@ -4616,8 +4412,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         dirty = true;
     }
-    /* an edit gesture ends when no step pad is held any more and no REC take (a hit recorded) is running */
-    if (undo_open && held_pad < 0 && held_row < 0 && !(undo_rec && rec_arm && (playing || ext_playing))) undo_open = false;
 }
 
 /* ---------- MIDI in ---------- */
@@ -4646,7 +4440,7 @@ static void crash_load(crash_info_t *ci)
     ci->sp = RTC->BKP15R; ci->stack_min = RTC->BKP16R;
 }
 
-static uint8_t sx[40];
+static uint8_t sx[96];
 static unsigned sx_len;
 static bool sx_on;
 
@@ -4656,15 +4450,11 @@ static bool sx_on;
      01 / 02           (the PI VU bars' levels / on-off until v0.35: accepted and ignored since v0.36)
      03 / 04 / 05      (light speed / a show / scrolling text until v0.31: ignored like any unknown command)
      06 [1]            the last crash on record (cause, PC, LR, stage ...: crash.h); 06 01 also clears it
-     0D <0-31>         queue a pattern (song mode: a slot) for the next bar, like PATTERN up / down (v0.30, ctl.h)
+     0D <0-31>         queue a pattern for the next bar, like PATTERN up / down (v0.30, ctl.h)
      0E <0|1>          bar messages (0F, Fire -> host) off / on; off at power-on (v0.30, ctl.h)
-     10-15             UNIVERSAL pages (v0.31): write (begin / chunk / commit), read, list, clear (ctl.h, uni.h, USER_GUIDE)
-     1A <n 0-9>        the DAW page (v0.31d) has n rows, 0 = none; rows from n on are cleared (RAM only, never saved)
-     1B <row> <R> <G> <B> <level> <name 0-8>   one DAW row in full;   1C <row> <level>   a DAW row's level only
-                       (Fire -> host: 1D <row> <level> = the user moved a DAW row; 1E <0|1> = scrolled past the first / last row)
    Anything else is ignored. 07-0C: USER_GUIDE "The host protocol". Version 2 = v0.30 (0D / 0E / 0F), 3 = v0.31 (10-15),
    5 = v0.31d (1A-1E; 4 was the rolled-back v0.32's 18 / 19 and is never used). */
-#define HOST_VERSION 7                              /* remote input (20); ORC host mode commands removed */
+#define HOST_VERSION 6                              /* ORC host mode commands removed */
 #ifdef CRASH_TEST
 static void __attribute__((noinline)) bench_smash(void)   /* overruns its own buffer: the canary must catch it */
 {
@@ -4701,7 +4491,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
     }
 #endif
     ctl_host_t h = ctl_host_parse(p, n);
-    if (flm && !flm_host_ok((uint8_t)h.cmd)) return;   /* v0.39f: FL Studio mode: nothing may take the Fire from FL */
     switch (h.cmd) {
     case HC_HELLO:
         if (tud_midi_mounted()) {
@@ -4709,10 +4498,6 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, R, sizeof R);
         }
         break;
-    case HC_LEVELS:                                 /* 01 / 02: the PI VU bars (gone in v0.36): ignored */
-    case HC_LIGHTS:
-        break;
-    /* 03 / 04 / 05 (light speed, a show, scrolling text) are gone since v0.31r: ignored like any unknown command */
     case HC_CRASH:                                  /* the last crash on record (06), and clear it (06 01) */
         if (tud_midi_mounted()) {
             uint8_t msg[CRASH_REPLY_LEN + 2];
@@ -4726,7 +4511,7 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, msg, sizeof msg);
         }
         if (h.arg == 1) {
-            RTC->BKP1R = 0; RTC->BKP11R = 0; memset(&crash_boot, 0, sizeof crash_boot); crash_snap.magic = 0; t4_note.magic = 0;
+            RTC->BKP1R = 0; RTC->BKP11R = 0; memset(&crash_boot, 0, sizeof crash_boot); t4_note.magic = 0;
             if (crash_rec.w[0]) {                   /* v0.39: flash's copy is cleared too (a cleared record: valid 0) */
                 if (saving_kind == KIND_CRASH && store2_busy_kind() == KIND_CRASH) { store2_cancel(); saving_kind = -1; }
                 memset(crash_rec.w, 0, sizeof crash_rec.w); crash_rec.magic = CRASH_REC_MAGIC; crash_pend = true;
@@ -4743,31 +4528,16 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
             tud_midi_stream_write(0, msg, sizeof msg);
         }
         break;
-    case HC_COLORS:                                 /* 0A / 0B: the ORC pads page is gone (v0.36): ignored */
-    case HC_SURFACE:
-        break;
-    case HC_STACK:                                  /* the stack around the last fault (08) */
-        if (tud_midi_mounted()) {
-            static uint8_t msg[CRASH_STACK_REPLY_LEN + 2];
-            int ok = crash_boot.valid && crash_snap.magic == SNAP_MAGIC;
-            msg[0] = 0xF0;
-            crash_stack_reply(ok, crash_snap.base, crash_snap.w, msg + 1);
-            msg[CRASH_STACK_REPLY_LEN + 1] = 0xF7;
-            tud_midi_stream_write(0, msg, sizeof msg);
-        }
-        break;
     case HC_STATUS:                                 /* read only: what the pads / saver are doing (host tests, debugging) */
         if (tud_midi_mounted()) {
             uint32_t lmax = loop_max_us > 16383 ? 16383 : loop_max_us;
             if (h.arg == 1) { loop_max_us = 0; fire_vdd_reset(); }   /* 07 01: measure from now on (v0.33b: the supply too) */
-            uint32_t stack_depth = (uint32_t)&_estack - stack_low();
-            if (stack_depth > 16383) stack_depth = 16383;
             const uint8_t R[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x07,
                 0, 127, 0, 0, 0,                    /* (the PI VU bars until v0.35: gone; 127 = no light mode) */
                 unsaved(), save_lazy_due != 0, saves_global,
-                playing, ext_playing, (uint8_t)(G.lt_mode & 127), (uint8_t)(G.lt_speed & 127), menu_on,
+                playing, ext_playing, 0, 0, menu_on,
                 0,                                  /* (PI VU frames drawn until v0.35) */
-                (uint8_t)(stack_depth >> 7 & 127), (uint8_t)(stack_depth & 127),   /* deepest stack use since boot, bytes */
+                0, 0,                           /* reserved: extended stack high-water diagnostic removed */
                 0, 0,                               /* (the ORC surface + its channel until v0.35: gone) */
                 (uint8_t)(lmax >> 7 & 0x7F), (uint8_t)(lmax & 0x7F),   /* v0.31: the longest main-loop pass since boot / 07 01, us (16383 = more) */
                 0xF7};
@@ -4775,82 +4545,20 @@ static void __attribute__((noinline)) host_cmd(const uint8_t *p, unsigned n)
         }
         break;
     case HC_QUEUE: {                                /* 0D: the PATTERN buttons' rule (pattern_step / the picker), from the host */
-        bool song = song_active();
         int q = queued_pat;
-        int r = ctl_queue_pat(h.arg, song, song_len(), PATTERNS, playing || ext_playing, CURPAT, &q);
+        int r = ctl_queue_pat(h.arg, false, 0, PATTERNS, playing || ext_playing, CURPAT, &q);
         if (r == CQ_QUEUE) queued_pat = q;
-        else if (r == CQ_NOW) {
-            if (song) song_goto(h.arg);
-            else { CURPAT = (uint8_t)h.arg; queued_pat = -1; }
-        }
-        if (r != CQ_REFUSE) { dirty = true; chain_n = 0; if (!song) touched_global(); }   /* (v0.41: ends a chain) */
+        else if (r == CQ_NOW) { CURPAT = (uint8_t)h.arg; queued_pat = -1; }
+        if (r != CQ_REFUSE) { dirty = true; chain_n = 0; touched_global(); }
         if (tud_midi_mounted()) {
             const uint8_t R[] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x0D, (uint8_t)(r != CQ_REFUSE), (uint8_t)(CURPAT & 0x7F),
-                                 (uint8_t)(queued_pat >= 0 ? queued_pat & 0x7F : CTL_NO_SLOT), (uint8_t)song, 0xF7};
+                                 (uint8_t)(queued_pat >= 0 ? queued_pat & 0x7F : CTL_NO_SLOT), 0, 0xF7};
             tud_midi_stream_write(0, R, sizeof R);
         }
         break;
     }
     case HC_BARS:                                   /* 0E: bar messages (0F) off / on */
         bar_msgs = h.arg == 1;
-        break;
-    case HC_UBEGIN: uni_host_begin(h.arg, h.len); break;   /* v0.31 UNIVERSAL pages (uni.h, USER_GUIDE) */
-    case HC_UCHUNK: uni_host_chunk((uint32_t)h.arg, h.data, h.len); break;
-    case HC_UCOMMIT: uni_host_commit((uint32_t)h.arg); break;
-    case HC_UCLEAR: uni_host_clear(h.arg); break;
-    case HC_DAWN:                                   /* 1A (v0.31d): the DAW page has n rows; 0 = gone */
-        ctl_daw_count(&daw, h.arg);
-        if (daw_top > ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS)) daw_top = ctl_fset_max_top(daw.n, 0, CTL_DAW_ROWS, VIEW_ROWS);
-        dirty = true;
-        break;
-    case HC_DAWROW:                                 /* 1B: a row in full (no echo); v0.37c: in DAW mode, to the page waiting aside */
-        ctl_daw_row(&daw, h.arg, h.data, h.len); dirty = true;
-        break;
-    case HC_DAWLVL:                                 /* 1C: a level from the host: never sent back; v0.37c: in DAW mode, aside */
-        if (ctl_daw_level(&daw, h.arg, (int)h.len)) dirty = true;
-        break;
-    case HC_INPUT: {                                /* 20: remote input (v0.31r, remote.h): answered 20 <sub> <result> <armed> */
-        int res = rin_cmd(&rin, h.arg, h.data, h.len, ms_ticks);
-        if (tud_midi_mounted()) {
-            uint8_t msg[10] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x20, (uint8_t)(h.arg & 0x7F), (uint8_t)res, rin.armed, 0xF7};
-            tud_midi_stream_write(0, msg, sizeof msg);
-        }
-        break;
-    }
-    case HC_UREAD:                                  /* 13: a page as the Fire plays it now (its edits not saved yet included) */
-        if (tud_midi_mounted()) {
-            uint32_t bl, off = h.len;
-            const uint8_t *b = uni_base(h.arg, &bl);
-            uint32_t len = uni_patched_len(b, bl, uni_ps, UNI_SLOTS, h.arg, UNI_ALL);
-            uint32_t n = off > len ? 0 : (len - off > UNI_CHUNK ? UNI_CHUNK : len - off);
-            uint8_t m[12 + UNI_CHUNK + 1] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x13, (uint8_t)(off > len ? UR_BAD : UR_OK), (uint8_t)h.arg,
-                                             (uint8_t)(len >> 7 & 0x7F), (uint8_t)(len & 0x7F), (uint8_t)(off >> 7 & 0x7F), (uint8_t)(off & 0x7F)};
-            if (n) uni_patched_read(b, bl, uni_ps, UNI_SLOTS, h.arg, UNI_ALL, off, m + 12, n);
-            m[12 + n] = 0xF7;
-            tud_midi_stream_write(0, m, 13 + n);
-        }
-        break;
-    case HC_ULIST:                                  /* 14: every page's length, checksum and name, the budget */
-        if (tud_midi_mounted()) {
-            uint8_t m[14 + UNI_PAGES * 12 + 1];
-            uint32_t used = 0;
-            for (int p = 0; p < UNI_PAGES; p++) used += uni_size(p);
-            const uint8_t hd[14] = {0xF0, 0x7D, 0x4F, 0x52, 0x43, 0x14, UNI_PAGES, (uint8_t)(UNI_BUDGET >> 7 & 0x7F), (uint8_t)(UNI_BUDGET & 0x7F),
-                                    (uint8_t)(used >> 7 & 0x7F), (uint8_t)(used & 0x7F), (uint8_t)(uw.state ? uw.page : 127),
-                                    G.uni_page, mode == MODE_UNI};
-            memcpy(m, hd, sizeof hd);
-            for (int p = 0; p < UNI_PAGES; p++) {
-                uint8_t *q = m + 14 + 12 * p;
-                uint32_t bl;
-                const uint8_t *b = uni_base(p, &bl);
-                uni_cached(p);                      /* (length + sum cached per page change: no walk here) */
-                uint32_t len = uni_cache[p].len, sum = uni_cache[p].sum;
-                for (int i = 0; i < UNI_NAME; i++) q[4 + i] = b ? b[1 + i] : ' ';   /* (edits never change the name) */
-                q[0] = (uint8_t)(len >> 7 & 0x7F); q[1] = (uint8_t)(len & 0x7F); q[2] = (uint8_t)(sum >> 7 & 0x7F); q[3] = (uint8_t)(sum & 0x7F);
-            }
-            m[sizeof m - 1] = 0xF7;
-            tud_midi_stream_write(0, m, sizeof m);
-        }
         break;
     default: break;
     }
@@ -4877,13 +4585,10 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
         all_notes_off();                            /* a start without a stop first: clean slate */
         ext_clock = true; ext_last_ms = ms_ticks; playing = false; ext_playing = true; ext_ticks = 0; gstep = 0;
         ext_step_at = ext_even_at = ext_step_len = 0; ext_odd_due = false; rec_chord_t = -1;
-        if (song_active()) song_goto(0);
-        dirty = true; return;
+         dirty = true; return;
     }
     if (b == 0xFB) { ext_playing = true; dirty = true; return; }
     if (b == 0xFC) { stop(false); return; }
-    if (flm && (hm_byte(b) & HM_OLED_DONE)) flm_flush = true;   /* v0.39f FL Studio mode: Akai-format colours / bitmaps, any length
-                                                       (v0.49b: host mode's arrive on port 3, midi_task) */
     if (b == 0xF0) { sx_on = true; sx_len = 0; }
     if (sx_on) {
         if (sx_len < sizeof sx) sx[sx_len++] = b;
@@ -4891,6 +4596,12 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
             static const uint8_t DFU[] = {0xF0, 0x47, 0x7F, 0x43, 0x72, 0x00, 0x00, 0xF7};
             const uint8_t *hp; unsigned hn;
             if (sx_len == sizeof DFU && !memcmp(sx, DFU, sizeof DFU)) dfu_requested = true;
+            else if (sx_len >= 7u && sx[1] == 0x41u && sx[5] == 0x25u && sx[6] == 0x12u) {
+                if (!user_performance_name_receive(sx, sx_len) &&
+                    !patch_name_receive(sx, sx_len) &&
+                    !sonicell_effect_type_receive(sx, sx_len))
+                    sonicell_effect_param_receive(sx, sx_len);
+            }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
                 host_cmd(hp, hn);                   /* F0 7D 'O' 'R' 'C' <cmd + data> F7 (a message longer than the buffer is dropped) */
             sx_on = false;
@@ -4906,13 +4617,6 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
     while (tud_midi_packet_read(pkt)) {
         /* Normal FLAME mode has one MIDI cable: sequencer MIDI and host SysEx share it. */
         uint8_t n = len[pkt[0] & 0xF];
-        if (flm) {                                  /* v0.39f FL Studio mode: a button light (CC), else only SysEx (colours, screen,
-                                                       DFU, our read-only commands): no clock, transport, notes or CCs for the sequencer */
-            uint8_t cin = pkt[0] & 0xF;
-            if (cin == 0xB) hm_cc(pkt[2], pkt[3]);
-            else if (cin >= 0x4 && cin <= 0x7) for (uint8_t i = 0; i < n; i++) midi_in_byte(pkt[1 + i], now);
-            continue;
-        }
         uint8_t cin = pkt[0] & 0xF;
         if (cin == 0xB) fader_follow(pkt[1], pkt[2], pkt[3]);   /* v0.31c: a CC (USB-MIDI packets always carry its status) */
         if (cin == 0x9) record_in(pkt[1] & 0xF, pkt[2], pkt[3], now);   /* v0.39m: a note-on: REC takes it (record_in) */
@@ -4932,19 +4636,12 @@ static void __attribute__((noinline)) midi_task(uint32_t now)
 
 /* ---------- save / load ---------- */
 
-static const int PAT_ID[PATTERNS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-                                      16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31};
+static const int PAT_ID[PATTERNS] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 static void pat_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) { steps_record_read(*(const int *)ctx, off, dst, n); }
 
 /* Erase the area and write the current state: the global record + one sparse record per pattern
    (old full-size records are dropped here). */
-/* v0.31: the clean-up itself is compact.c (compact_run, tested against a real save area by compact_test.c). The
-   UNIVERSAL pages live only in flash, so before the erase they are copied into RAM nothing else needs while stopped:
-   the undo buffers (undo is dropped) + the MIDI batch buffer (empty between passes). UNI_BUDGET keeps them small enough.
-   Edits not saved yet stay as patches (uni_ps) and are saved afterwards as usual. */
-#define UNI_SCRATCH (sizeof undo_buf + sizeof batch)
-_Static_assert(UNI_BUDGET <= UNI_SCRATCH, "the pages must fit the compaction scratch");
-_Static_assert(CP_KIND_PAT == KIND_PAT(0) && CP_KIND_UNI == KIND_UNI(0), "compact.h kinds");
+_Static_assert(CP_KIND_PAT == KIND_PAT(0), "compact.h pattern kind");
 static bool pat_keep_cb(int p)                      /* an empty pattern with default lengths needs no record */
 {
     if (steps_pattern_size(p)) return true;
@@ -4957,21 +4654,15 @@ static bool compact_all(void)
     if (pat_stuck) return false;                    /* a pattern we couldn't load would be written empty: never */
     saving_kind = -1;
     batch_flush();                                  /* (the batch buffer is part of the page scratch) */
-    for (int i = 0; i < UNI_SLOTS; i++) if (uni_ps[i].state == US_SAVE) uni_ps[i].state = US_PEND;
     G_snap = G;
     const compact_t c = {&G_snap, sizeof G_snap, PATTERNS, pat_keep_cb, pat_len_cb, pat_reader, PAT_ID,
-                         &undo_buf[0][0], sizeof undo_buf, sizeof batch, batch,
                          crash_rec.w[0] ? (const void *)&crash_rec : 0};   /* v0.39: a cleared record is not kept */
     uint32_t kept = 0;
     int r = compact_run(&c, &kept);
-    if (r == CP_REFUSED) return false;              /* nothing was touched */
-    if (kept) { undo_pat = -1; undo_len[0] = undo_len[1] = 0; undo_open = false; }   /* the undo buffers held the pages */
-    uni_gen++;
-    for (int p = 0; p < UNI_PAGES; p++) uni_touch(p);
+    if (r == CP_FAIL) return false;              /* nothing was touched */
     bool ok = r == CP_OK;
     if (ok) for (int p = 0; p < PATTERNS; p++) steps_saved[p] = (uint16_t)steps_pattern_size(p);
     if (ok) { pat_dirty = 0; global_dirty = false; G_saved_sum = g_sum(&G_snap); crash_pend = false; }   /* crash record from RAM */
-    if (ok && uni_dirty()) save_soon();             /* v0.31: page edits still waiting are saved after it */
     return ok;
 }
 
@@ -4979,24 +4670,18 @@ static bool compact_all(void)
 
 static void saver_start(void) { save_run = true; save_due = 0; save_forced_run = save_force; save_force = false; save_aux_only = false; dirty = true; }
 
-/* v0.31: the stored page + its edits, through the cursor set up when the save began: O(1) per flash word (review
-   2026-10-27: re-walking the page per word took 7-10 us a word = 1-2 ms per quiet pass) */
-static void uni_save_reader(const void *ctx, uint32_t off, uint8_t *dst, uint32_t n) { (void)ctx; uni_cur_read(&uni_wcur, off, dst, n); }
 static void saver_poll(bool quiet_moment)
 {
-    if (uw.state) return;                           /* v0.31: a host page write owns the writer (uni_poll steps it) */
     if (store2_busy()) {
         if (quiet_moment) store2_step(8);           /* ~8 x 16 us of flash stall per pass */
         if (!store2_busy() && store2_last_failed()) {   /* write failed: mark it unsaved again, retry later */
             if (saving_kind == S2_KIND_GLOBAL) global_dirty = true;
             else if (IS_KIND_PAT(saving_kind)) pat_dirty |= (uint32_t)(1u << (saving_kind - KIND_PAT(0)));
-            else if (IS_KIND_UNI(saving_kind)) uni_slots_state(saving_kind - KIND_UNI(0), US_SAVE, US_PEND);
             else if (saving_kind == KIND_CRASH) crash_pend = true;   /* v0.39 */
             save_run = false; save_due = ms_ticks + 10000; if (!save_due) save_due = 1;
             if (save_forced_run) save_force = true;     /* a SAVE NOW that failed retries even with AUTOSAVE off */
         } else if (!store2_busy() && saving_kind == S2_KIND_GLOBAL) { G_saved_sum = g_sum(&G_snap); saves_global = (saves_global + 1) & 127; }   /* what was written */
         else if (!store2_busy() && IS_KIND_PAT(saving_kind)) steps_saved[saving_kind - KIND_PAT(0)] = (uint16_t)saving_size;
-        else if (!store2_busy() && IS_KIND_UNI(saving_kind)) { uni_slots_state(saving_kind - KIND_UNI(0), US_SAVE, US_FREE); uni_gen++; dirty = true; }   /* now in flash */
         if (!store2_busy()) saving_kind = -1;
         return;
     }
@@ -5006,34 +4691,11 @@ static void saver_poll(bool quiet_moment)
     if (save_aux_only) p = PATTERNS;                /* crash-only: skip settings, patterns and pages */
     else if (global_dirty) kind = S2_KIND_GLOBAL;
     else for (p = 0; p < PATTERNS; p++) if ((pat_dirty & ~pat_stuck) >> p & 1) { kind = KIND_PAT(p); break; }
-    uint32_t ulen = 0;
-    int udrop = -1;
-    if (kind < 0 && !save_aux_only)               /* v0.31: a UNIVERSAL page with edits, if it fits the budget with the others as STORED */
-        for (p = 0; p < UNI_PAGES && kind < 0; p++) {
-            if (!uni_has_slots(p, 1u << US_PEND)) continue;
-            uint32_t bl, others = 0;
-            const uint8_t *b = uni_base(p, &bl);
-            ulen = uni_patched_len(b, bl, uni_ps, UNI_SLOTS, p, (1u << US_PEND) | (1u << US_SAVE));   /* (one pass, once per save) */
-            for (int q = 0; q < UNI_PAGES; q++) if (q != p) { uint32_t ql; if (uni_base(q, &ql)) others += ql; }
-            if (others + ulen <= UNI_BUDGET) { kind = KIND_UNI(p); break; }
-            if (udrop < 0) udrop = p;
-        }
-    if (kind < 0 && udrop >= 0) {                   /* no page's edits can ever fit (pages grew meanwhile): dropped, never stuck (USER_GUIDE) */
-        uni_drop_edits(udrop, "edits dropped");
-        return;                                     /* (the run goes on next pass) */
-    }
     if (kind < 0 && crash_pend) kind = KIND_CRASH;  /* v0.39 the last crash (from crash_rec) */
     if (kind < 0) { save_run = false; save_waiting_compact = false; dirty = true; return; }
     if (kind == S2_KIND_GLOBAL) G_snap = G;
     else if (IS_KIND_PAT(kind)) saving_size = steps_pattern_size(p);
-    else if (IS_KIND_UNI(kind)) {                                          /* these edits go into this record (an edit to one of them cancels it) */
-        uint32_t bl;
-        const uint8_t *b = uni_base(p, &bl);       /* (the page being written is not the newest until its commit word) */
-        uni_slots_state(p, US_PEND, US_SAVE);
-        uni_cur_init(&uni_wcur, b, bl, uni_ps, UNI_SLOTS, p, 1u << US_SAVE);
-    }
     bool begun = kind == S2_KIND_GLOBAL ? store2_begin(kind, &G_snap, sizeof G_snap)   /* from a snapshot */
-               : IS_KIND_UNI(kind) ? store2_begin_src(kind, ulen, uni_save_reader, &UNI_ID[p])
                : kind == KIND_CRASH ? store2_begin(kind, &crash_rec, sizeof crash_rec)   /* (a clear cancels it first) */
                                         : store2_begin_src(kind, steps_record_len(p), pat_reader, &PAT_ID[p]);   /* live: edits cancel it */
     if (begun) {
@@ -5042,19 +4704,46 @@ static void saver_poll(bool quiet_moment)
         saving_kind = kind;
         return;
     }
-    if (IS_KIND_UNI(kind)) uni_slots_state(p, US_SAVE, US_PEND);   /* (not begun: they wait) */
     /* no room: erase + rewrite everything, but only while stopped (it stalls ~1-2 s) */
     if (!playing && !ext_playing) { if (!compact_all()) memcpy(status_line, "full", 5); save_run = false; save_waiting_compact = false; }
     else save_waiting_compact = true;
     dirty = true;
 }
 
-/* The starting fader bank: 16 volume faders (CC 7) on channels 1-16, rainbow colours, level 100. */
+/* The external 32-knob controller has a fixed, channel-matched FLAME fader bank:
+   1-16 = CC 7 volume on channels 1-16; 17-32 = CC 2 pan on channels 1-16. */
 static void faders_default(void)
 {
-    G.fad_init = 1; G.fad_n = 0;
+    G.fad_init = 1; G.fad_n = 32;
     memset(G.fad_cc, 0, sizeof G.fad_cc); memset(G.fad_ch, 0, sizeof G.fad_ch);
-    memset(G.fad_col, 0, sizeof G.fad_col); memset(G.fad_val, 0, sizeof G.fad_val);
+    memset(G.fad_val, 0, sizeof G.fad_val);
+    memset(G.fad_cc_ext, 0, sizeof G.fad_cc_ext); memset(G.fad_ch_ext, 0, sizeof G.fad_ch_ext);
+    memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
+    for (int i = 0; i < 32; i++) {
+        fad_cc_set(i, (uint8_t)(i < 16 ? 7 : 2));
+        fad_ch_set(i, (uint8_t)(i < 16 ? i + 1 : i - 15));
+                fad_val_set(i, 100);
+    }
+}
+/* Apply the fixed external-controller assignments to an existing project without
+   disturbing faders 33-112 or the stored values/colours of the first 32 slots. */
+static bool faders_external_layout(void)
+{
+    bool changed = false;
+    for (int i = 0; i < 32; i++) {
+        uint8_t cc = (uint8_t)(i < 16 ? 7 : 2);
+        uint8_t ch = (uint8_t)(i < 16 ? i + 1 : i - 15);
+        if (i >= G.fad_n) {
+            fad_val_set(i, 100);
+                        G.fad_n = (uint8_t)(i + 1);
+            changed = true;
+        }
+        if (fad_cc_get(i) != cc || fad_ch_get(i) != ch) {
+            fad_cc_set(i, cc); fad_ch_set(i, ch);
+            changed = true;
+        }
+    }
+    return changed;
 }
 
 static void set_defaults(void)
@@ -5096,6 +4785,8 @@ static void load_state(void)
                 global_dirty = true;
             }
         }
+        /* Older global records zero-fill this appended array: L/R is route 0. */
+        (void)sonicell_parts_sanitize(G.sonicell_part_route);
         G_saved_sum = g_sum(&G);
         for (int p = 0; p < PATTERNS; p++) {
             uint32_t len = 0;
@@ -5114,9 +4805,10 @@ static void load_state(void)
         if (G.fad_n > MAXFADERS) G.fad_n = MAXFADERS;
         G.autosave_off &= 1;
         for (int i = 0; i < MAXFADERS; i++) {
-            if (G.fad_ch[i] < 1 || G.fad_ch[i] > 16) G.fad_ch[i] = 1;
-            G.fad_cc[i] &= 127; G.fad_col[i] &= 15; G.fad_val[i] &= 127;
+            if (fad_ch_get(i) < 1 || fad_ch_get(i) > 16) fad_ch_set(i, 1);
+            fad_cc_set(i, fad_cc_get(i) & 127); fad_val_set(i, fad_val_get(i) & 127);
         }
+        if (faders_external_layout()) global_dirty = true;
         return;
     }
     if (!area_blank() && !store2_erase()) { cat(status_line, "new project err"); return; }
@@ -5134,14 +4826,12 @@ int main(void)
     if (wdog) {                                     /* a HANG: the watchdog reset us. Record it; we ARE the restarted app, so just run on. */
         bool dfu;
         crash_record(CRASH_WDOG, 0, 0, 0, 0, 0, 0, RTC->BKP12R, stage_before, &dfu);
-        RTC->BKP15R = 0; RTC->BKP16R = stack_low();  /* the previous run's paint is still in RAM: its low point */
-        crash_snap.magic = 0;                       /* a hang has no fault frame: an older snapshot must not pose as this one's */
+        RTC->BKP15R = 0; RTC->BKP16R = 0;
         if (dfu) reboot_to_dfu();                   /* 3 early crashes in a row: update mode, so a bad image can be replaced */
     }
     RTC->BKP0R = 0u;
     mpu_ram_xn();                                   /* RAM is never code: a jump into it faults where it happens */
     dbgmon_init();                                  /* TIM4's canary watchpoint reports here */
-    stack_paint();                                /* (after the watchdog record read the previous run's mark) */
     (void)*(volatile const char *)BUILD_TAG;        /* referenced, so --gc-sections keeps the tag in the image */
     crash_stage(ST_BOOT);
     IWDG->KR = 0x5555; IWDG->PR = 4; IWDG->RLR = 1000; IWDG->KR = 0xCCCC; IWDG->KR = 0xAAAA;
@@ -5153,30 +4843,15 @@ int main(void)
     NVIC_SetPriority(OTG_FS_IRQn, 2);
     oled_init();
     fire_hw_init();
-    hm_init(fb, led_level, led_fine, LED_FRAMES);   /* v0.33 ORC mode's decoders (nothing shows until it is on) */
     load_state();
     bank_view_apply();                          /* v0.47 the track view of the bank it starts on */
-    {   /* v0.39f: which identity USB shows. Decided BEFORE tusb_init: the computer reads the names once, at plug-in.
-           BROWSER held while plugging in = the other one, this time only (the way back from FL Studio mode,
-           where every button is FL's). 60 ms = ~120 passes of the button chain (TIM4, started by fire_hw_init). */
-        uint32_t t0 = ms_ticks;
-        while (ms_ticks - t0 < 60) IWDG->KR = 0xAAAA;
-        start_as_boot = (uint8_t)(G.start_as & 1);
-        bool other = fire_held(IN_BROWSER);
-        usb_ident = (uint8_t)(start_as_boot ^ (other ? 1u : 0u));
-        flm = usb_ident == USB_FL;
-        while (fire_event() >= 0) {}                /* the held buttons' presses belong to this choice, not to the first screen */
-    }
+    /* Always enumerate as the standard FLAME USB-MIDI device. */
     tusb_rhport_init_t dev_init = {.role = TUSB_ROLE_DEVICE, .speed = TUSB_SPEED_AUTO};
     tusb_init(0, &dev_init);
     /* USB enumeration test: retain the original Jamison v0.49b TinyUSB startup.
        The post-tusb_init GCCFG override is intentionally omitted for this diagnostic build. */
-    if (flm) flm_begin();
     if (!G.pad_hold_v28) { G.pad_hold = PAD_HOLD_DEFAULT; G.pad_hold_v28 = 1; }   /* v0.28: a save from before the hold-off (or none) gets 20 ms */
     G.pad_hold %= 6;
-    G.uni_page %= UNI_PAGES; G.uni_bank &= 3;       /* v0.31 */
-    uni_latch_init(uni_lat);
-    for (int p = 0; p < UNI_PAGES; p++) uni_values_reset(p);   /* knobs at their start values, toggles off */
     kc_init_copies();                               /* v0.29: the per-section knob banks start as the STEP ones */
     memset(kb_val, 64, sizeof kb_val);
     crash_load(&crash_boot);
@@ -5207,6 +4882,39 @@ int main(void)
         crash_stage(ST_USB);
         tud_task();
         midi_task(now);
+        sonicell_effect_param_request_pump(ms_ticks);
+        patch_name_request_pump(ms_ticks);
+        user_performance_scan_pump(ms_ticks);
+        /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
+           A reconnect clears the latch so the host can receive the settings again. */
+        static bool sonicell_sources_sent;
+        if (tud_midi_mounted()) {
+            if (!sonicell_sources_sent) {
+                uint8_t sysex[SONICELL_SOURCE_MESSAGES_MAX];
+                size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
+                if (sysex_n) midi_sendn(sysex, (int)sysex_n);
+                /* Rebuild the live cache from the SonicCell after every USB reconnect.
+                   Parameter requests are only valid once the corresponding effect type
+                   has been read back, so request all four section types first. */
+                for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section)
+                    sonicell_effect_type_request(section);
+                /* Restore the saved 16-Part output matrix after the Performance effect sources. */
+                uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
+                size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
+                                                              0x10u, G.sonicell_part_route);
+                if (routes_n) midi_sendn(routes_sysex, (int)routes_n);
+                sonicell_sources_sent = sysex_n != 0u && routes_n != 0u;
+            }
+        } else {
+            sonicell_sources_sent = false;
+            user_performance_scan_active = false;
+            user_performance_scan_waiting = false;
+            for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
+                sonicell_effect_type_valid[section]=false;
+                sonicell_effect_type_requested[section]=false;
+                sonicell_effect_param_invalidate(section);
+            }
+        }
 
         if (ext_clock && ms_ticks - ext_last_ms > 500) { ext_clock = false; if (ext_playing) stop(false); dirty = true; }
 
@@ -5259,7 +4967,7 @@ int main(void)
         batch_flush();
 
         crash_stage(ST_EVENTS);
-        if (flm) akai_events(); else handle_events(now);
+        handle_events(now);
 
         crash_stage(ST_GATES);
         /* (v0.31r: the idle light start that lived here is gone with the shows; nothing lights the pads by itself) */
@@ -5287,25 +4995,22 @@ int main(void)
             }
             crash_stage(ST_SAVER);
             saver_poll(quiet);
-            uni_poll(quiet);                        /* v0.31: a host page write, streamed into flash */
-        }
+                }
         crash_stage(ST_KNOBS);
         if ((int32_t)(ms_ticks - next_knobs) >= 0) { next_knobs = ms_ticks + 5; fire_knobs_poll(); }
 
         if ((int32_t)(ms_ticks - next_anim) >= 0) { next_anim = ms_ticks + 150; dirty = true; }   /* pulses + blinks */
-        status_brief_tick();                        /* v0.37d: "DAW off" goes after 2 s */
+        status_brief_tick();
         crash_stage(ST_PAINT);
-        if (dirty && !flm) paint();
+        if (dirty) paint();
         crash_stage(ST_RENDER);
         oled_busy();
-        if (flm) { if (flm_flush && oled_flush()) flm_flush = false; }
-        else if (dirty && (int32_t)(ms_ticks - next_draw) >= 0) {
+        if (dirty && (int32_t)(ms_ticks - next_draw) >= 0) {
             render();
             if (oled_flush()) { dirty = false; next_draw = ms_ticks + 33; }
         }
 
         crash_stage(ST_TAIL);
-        if (ident_restart && !unsaved() && !global_dirty) NVIC_SystemReset();   /* v0.39f: Start as changed + saved: come back as it */
         if (dfu_requested && !dfu_at) dfu_at = ms_ticks + 50;
         if (dfu_at && (int32_t)(ms_ticks - dfu_at) >= 0) reboot_to_dfu();
     }

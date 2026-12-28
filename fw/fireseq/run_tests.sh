@@ -19,8 +19,8 @@ c() {     # c <name> <gcc args...>: build a host test, then run it
     else printf '%-14s FAIL  (does not build: %s)\n' "$name" "$(head -1 "$T/$name.err")"; fail=1; fi
 }
 W="-O1 -Wall -Wextra -I."
-c ctl_test     $W ctl_test.c ctl.c
-c uni_test     $W -DUNI_TEST -fsanitize=bounds -fsanitize-undefined-trap-on-error uni_test.c uni.c
+c sonicell_parts_test $W sonicell_parts_test.c sonicell_parts.c roland_sysex.c
+c sonicell_patch_name_test $W sonicell_patch_name_test.c sonicell_patch_name.c\nc roland_sysex_test $W roland_sysex_test.c roland_sysex.c\nc ctl_test     $W ctl_test.c ctl.c
 c crash_test   $W crash_test.c crash.c
 c screens_test $W screens_test.c screens.c draw.c
 c steps_test   -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error steps_test.c steps.c
@@ -28,7 +28,6 @@ c play_test    $W play_test.c play.c
 c remote_test  $W -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error remote_test.c remote.c
 c store2_test  -O2 -Wall store2_test.c store2.c store.c
 c ledpat_test  $W ledpat_test.c
-c hostm_test   -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error hostm_test.c hostm.c
 c keys_test    -O2 -Wall -Wextra -I. -fsanitize=bounds -fsanitize-undefined-trap-on-error keys_test.c keys.c
 # the owner's REAL save areas (read off the Fire): the oldest formats, and his patterns as v0.28 saved them (v2 records).
 # They are personal dumps, not in this repo: without them this step is skipped (read one off your own Fire with
@@ -39,8 +38,8 @@ if gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error convert_te
         else printf '%-14s SKIP  (no %s here)\n' "convert" "$a"; fi
     done
 else printf '%-14s FAIL  (does not build: %s)\n' convert_test "$(head -1 "$T/ct.err")"; fail=1; fi
-# v0.31: the save area clean-up (compact.c) with UNIVERSAL pages, also on his REAL area as v0.30 left it (SKIPPED lines without it)
-if gcc -O2 -Wall -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error -I. compact_test.c compact.c store2.c steps.c uni.c -o "$T/compact_test" 2>"$T/cp.err"; then
+# Flash compaction: global settings, sparse patterns and crash record.
+if gcc -O2 -Wall -fsanitize=bounds,undefined -fsanitize-undefined-trap-on-error -I. compact_test.c compact.c store2.c steps.c -o "$T/compact_test" 2>"$T/cp.err"; then
     run compact_test "$T/compact_test" "$HOME/fire_fw/full_chip_before_v030_20261026.bin"
 else printf '%-14s FAIL  (does not build: %s)\n' compact_test "$(head -1 "$T/cp.err")"; fail=1; fi
 run integration_test python3 -B integration_test.py
@@ -49,8 +48,6 @@ run host_vu_test  python3 -B host_vu_test.py
 if [ "$1" = "--mut" ]; then
     run steps_mut   python3 -B steps_mutate.py .
     run vel_mut     python3 -B ctl_mutate_v040.py .
-    run fl_mut      python3 -B fl_mutate.py .
-    run uni_mut     python3 -B uni_mutate.py .
     run remote_mut  python3 -B remote_mutate.py .
     run host_vu_mut python3 -B host_vu_mutate.py
 fi

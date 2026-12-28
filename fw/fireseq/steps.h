@@ -26,24 +26,23 @@
  *
  * Tracks (v0.29): 0-15 = T1-T16 (drum), 16-23 = M1-M8 (melodic), 24-31 = T17-T24 (drum entries again).
  *
- * Saved record of one pattern (v3, v0.29, kinds 17-48):
+ * Saved record of one pattern (v3, v0.29, kinds 17-32):
  *   [0] format 3  [1] drum entry size  [2] melodic entry size  [3] track count N (32)
  *   [4 .. 4+N)          track lengths (1-128, 0 = 16)
  *   [4+N .. 4+17N)      lit-step maps, N tracks x 4 little-endian 32-bit words
  *   [4+17N .. ]         the pattern's pool data
  * v2 records (v0.11-v0.28) are the same with format 2 and [3] = 0 = 24 tracks: they load with tracks 24-31 empty.
- * v1 records (v0.10, kinds 9-16) have no 4-byte head and entries of 1 / 2 bytes (24 tracks).
- */
+  */
 #ifndef STEPS_H
 #define STEPS_H
 #include <stdint.h>
 #include <stdbool.h>
 
-#define ST_PATTERNS 32
+#define ST_PATTERNS 16
 #define ST_TRACKS 56
 #define ST_MEL_FIRST 32                             /* new layout: T1-T32, then M33-M56 */
 #define ST_MEL_END 56
-#define ST_TRACKS_V2 24                             /* tracks in a v1 / v2 record */
+#define ST_TRACKS_V2 24                             /* tracks in a v2 record */
 #define ST_MAXSTEPS 128
 #define ST_POOL 24576u                              /* bytes shared by all patterns' lit steps + used tracks' maps (v0.39s; was 20480 + a 16 KB map array) */
 #define ST_MAPB 16u                                 /* a used block's map (128 bits) at its front */
@@ -52,10 +51,9 @@
 #define ST_HELD_MAX 16384u                          /* v0.49: 128 steps, in 1/128 step */
 #define ST_REC_HDR (4 + ST_TRACKS + ST_TRACKS * 16) /* v4: 952-byte head + lengths + maps */
 #define ST_REC_HDR_V2 (4 + ST_TRACKS_V2 + ST_TRACKS_V2 * 16)   /* 412 */
-#define ST_REC_HDR_V1 (ST_TRACKS_V2 + ST_TRACKS_V2 * 16)       /* 408 */
-static inline bool st_mel(int t) { return t >= ST_MEL_FIRST && t < ST_MEL_END; }
+ static inline bool st_mel(int t) { return t >= ST_MEL_FIRST && t < ST_MEL_END; }
 /* Legacy 32-track save index -> future 56-track storage index. Returns -1 for invalid input.
-   v1/v2 contain T1-T16 + M1-M8; v3 additionally contains T17-T24. */
+   v2 contains T1-T16 + M1-M8; v3 additionally contains T17-T24. */
 int steps_legacy_track_target(int format, int source_track);
 int steps_legacy_track_source(int format, int runtime_track);
 
@@ -103,9 +101,5 @@ uint32_t steps_record_len(int p);                   /* v3 record */
 void steps_record_read(int p, uint32_t off, uint8_t *dst, uint32_t n);   /* bytes past the end read 0xFF */
 uint32_t steps_record_copy(int p, uint8_t *dst);    /* the whole record at once (steps_record_len bytes), fast; returns its length */
 bool steps_record_load(int p, const uint8_t *rec, uint32_t len);       /* v3 or v2; false = malformed or no room (nothing changed) */
-bool steps_record_load_v1(int p, const uint8_t *rec, uint32_t len);    /* v0.10's records */
-/* An old full-size pattern record (v0.4-v0.8: 2064 bytes, v0.9: 4120), e.g. read in place from flash.
-   false = the pool ran out (what fit is kept). */
-bool steps_convert_full(int p, const uint8_t *r, uint32_t len);
-
+  
 #endif
