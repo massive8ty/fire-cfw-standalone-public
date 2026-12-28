@@ -806,7 +806,7 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
 }
 int sonicell_mfx_param_percent(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int8_t *values;const uint16_t *labels;uint8_t count;
+    const int8_t *values;uint8_t count;
     if(!info)return 0;
     if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
         if (raw <= 0) return 0;
