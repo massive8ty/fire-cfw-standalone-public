@@ -136,11 +136,20 @@ int main(void)
         assert(info.minimum == 200 && info.maximum == 8000);
         {
             int32_t semantic=99, wire=99;
-            assert(sonicell_mfx_param_decode_wire(&info,0,&semantic) && semantic==0);
+            /* Manual range is 200–8000 Hz: zero is not BYPASS. */
+            assert(!sonicell_mfx_param_value_valid(&info,0));
+            assert(!sonicell_mfx_param_decode_wire(&info,0,&semantic));
             assert(sonicell_mfx_param_format(&info,0,value,sizeof value));
-            assert(strcmp(value,"BYPASS")==0);
-            assert(sonicell_mfx_param_encode_wire(&info,0,&wire) && wire==0);
+            assert(strcmp(value,"?")==0);
+            assert(!sonicell_mfx_param_encode_wire(&info,0,&wire));
+            assert(sonicell_mfx_param_encode_wire(&info,200,&wire) && wire==200);
+            assert(sonicell_mfx_param_decode_wire(&info,200,&semantic) && semantic==200);
         }
+        assert(sonicell_mfx_param_info(1,5,&info)); /* EQ Mid2 Freq */
+        assert(info.minimum==200 && info.maximum==8000);
+        assert(!sonicell_mfx_param_value_valid(&info,0));
+        assert(sonicell_mfx_param_format(&info,0,value,sizeof value));
+        assert(strcmp(value,"?")==0);
         assert(sonicell_mfx_param_format(&info, 1000, value, sizeof value));
         assert(strcmp(value, "1000 Hz") == 0);
         assert(sonicell_mfx_param_adjust(&info, 1000, 10) == 1010);

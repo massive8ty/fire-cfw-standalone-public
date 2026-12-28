@@ -686,16 +686,13 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
 {
     const int8_t *values;uint8_t count;
     if(!info)return false;
-    /* SonicCell frequency controls may use zero as BYPASS even when their
-       documented audible range starts above zero. Otherwise validate against
-       each effect's actual metadata instead of imposing a global 200 Hz floor. */
-    if(info->unit==SONICELL_MFX_UNIT_HZ) {
-        if (raw == 0) return true; /* SonicCell BYPASS */
-        /* The 0..8000 Hz delay-frequency family has a 200 Hz minimum
-           for active values; other Hz parameters use their own metadata. */
-        if (info->minimum == 0 && info->maximum == 8000)
-            return raw >= 200 && raw <= 8000;
-        return raw >= info->minimum && raw <= info->maximum;
+    /* Zero is BYPASS only for Hz parameters whose metadata explicitly has
+       a zero minimum. Positive-minimum controls (e.g. EQ Mid Freq) must not
+       accept or display zero as a synthetic bypass value. */
+    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0) {
+        if(raw==0)return true;
+        /* This SonicCell delay-frequency family has a 200 Hz active floor. */
+        if(info->maximum==8000)return raw>=200&&raw<=8000;
     }
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
@@ -733,7 +730,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
         mfx_append(out,capacity,used,"?");return true;
     }
     if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
-    if(info->unit==SONICELL_MFX_UNIT_HZ && raw==0){
+    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && raw==0){
         (void)mfx_append(out,capacity,used,"BYPASS");return true;
     }
     if(info->unit==SONICELL_MFX_UNIT_BALANCE){
