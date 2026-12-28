@@ -2101,7 +2101,8 @@ static bool project_name_initialized;
 static void map_chromatic(void);
 static void map_major(void);
 static const mitem_t MENU[] = {
-    /* the top page */
+    /* the top page: keep Projects first for quick access */
+    {"Projects",    0, MK_SUB,   18, 0, {0}},
     {"Quantize",    0, MK_ENUM,   2, &G.rec_loose, .names = NM_QUANT},
     {"MIDI In ch",   0, MK_ENUM,  17, &G.midi_in_ch, .names = NM_MIDI_IN},   /* v0.49: REC lands notes on the step, or as played (first: the owner) */
     {"Autosave",    0, MK_ENUM,   2, &G.autosave_off, .names = NM_AUTOSAVE},
@@ -2113,7 +2114,6 @@ static const mitem_t MENU[] = {
     {"Memory",      0, MK_SUB,    16, 0, {0}},
     {"Shortcuts",   0, MK_SUB,    5, 0, {0}},
     {"About",       0, MK_SUB,    17, 0, {0}},     /* v0.35: version + the crash on record, for a tester's photo */
-    {"Projects",     0, MK_SUB,    18, 0, {0}},
     /* page 1: track note mapping */
     {"Root Note",   1, MK_ROOT,   127, &map_root, {0}},
     {"Map Chromatic", 1, MK_ACT,  0, 0, .act = map_chromatic},
