@@ -727,7 +727,7 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
         if(!mfx_discrete_list(info->discrete_id,&values,&count)){mfx_append(out,capacity,used,"?");return true;}
         for(unsigned i=0;i<count;i++)if(raw==values[i]){
             uint16_t offset=mfx_discrete_label_offset(info->discrete_id,i);
-            if(offset==UINT16_MAX||!memchr(&mfx_label_pool[offset],'\\0',sizeof mfx_label_pool-offset)){
+            if(offset==UINT16_MAX||!memchr(&mfx_label_pool[offset],'\0',sizeof mfx_label_pool-offset)){
                 mfx_append(out,capacity,used,"?");return false;
             }
             mfx_append(out,capacity,used,&mfx_label_pool[offset]);return true;
