@@ -1039,11 +1039,11 @@ static uint8_t patch_synth_sel, patch_rhythm_sel;
 static uint16_t patch_index = 1;
 static int patch_target_track = -1;
 #define PATCH_NAME_CACHE_COUNT 32u
-typedef struct { uint8_t msb, lsb, pc; char name[13]; bool valid; } patch_name_cache_t;
+typedef struct { uint8_t msb, lsb, pc; char name[13]; bool rhythm, valid; } patch_name_cache_t;
 static patch_name_cache_t patch_name_cache[PATCH_NAME_CACHE_COUNT];
 static uint8_t patch_name_cache_next;
-static bool patch_name_request_pending, patch_name_response_pending;
-static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
+static bool patch_name_request_pending, patch_name_response_pending, patch_name_request_rhythm;
+static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_retries;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 /* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
 static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
@@ -2606,31 +2606,38 @@ static bool patch_selected(int *cat_id, int *index, patch_value_t *value)
     *cat_id = c; *index = patch_index;
     return patch_lookup(c, patch_index, value);
 }
-static const char *patch_name_find(uint8_t msb, uint8_t lsb, uint8_t pc)
+static const char *patch_name_find(uint8_t msb, uint8_t lsb, uint8_t pc, bool rhythm)
 {
     for (unsigned i = 0; i < PATCH_NAME_CACHE_COUNT; ++i)
-        if (patch_name_cache[i].valid && patch_name_cache[i].msb == msb &&
-            patch_name_cache[i].lsb == lsb && patch_name_cache[i].pc == pc)
-            return patch_name_cache[i].name;
+        if (patch_name_cache[i].valid && patch_name_cache[i].rhythm == rhythm &&
+            patch_name_cache[i].msb == msb && patch_name_cache[i].lsb == lsb &&
+            patch_name_cache[i].pc == pc) return patch_name_cache[i].name;
     return NULL;
 }
-static void patch_name_store(uint8_t msb, uint8_t lsb, uint8_t pc, const char *name)
+static void patch_name_store(uint8_t msb, uint8_t lsb, uint8_t pc, bool rhythm, const char *name)
 {
     patch_name_cache_t *entry = &patch_name_cache[patch_name_cache_next++ % PATCH_NAME_CACHE_COUNT];
-    entry->msb = msb; entry->lsb = lsb; entry->pc = pc;
+    entry->msb = msb; entry->lsb = lsb; entry->pc = pc; entry->rhythm = rhythm;
     memcpy(entry->name, name, sizeof entry->name);
     entry->name[12] = 0; entry->valid = true;
 }
-static void patch_name_schedule(uint8_t part, const patch_value_t *v)
+static void patch_name_schedule(uint8_t part, const patch_value_t *v, bool rhythm)
 {
     patch_name_part = part; patch_name_msb = v->msb; patch_name_lsb = v->lsb; patch_name_pc = v->pc;
+    patch_name_request_rhythm = rhythm; patch_name_retries = 0;
     patch_name_request_pending = true; patch_name_response_pending = false;
     patch_name_request_due = ms_ticks + 60u;
 }
 static void patch_name_request_pump(uint32_t now_ms)
 {
-    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
+    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0) {
         patch_name_response_pending = false;
+        if (patch_name_retries < 2u) {
+            patch_name_retries++;
+            patch_name_request_pending = true;
+            patch_name_request_due = now_ms + 60u;
+        }
+    }
     if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
     uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
     size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
@@ -2640,7 +2647,6 @@ static void patch_name_request_pump(uint32_t now_ms)
             patch_name_response_pending = true;
             patch_name_response_deadline = now_ms + 500u;
         } else {
-            /* Do not wait for a reply to a request that was not fully queued. */
             patch_name_request_pending = true;
             patch_name_request_due = now_ms + 25u;
         }
@@ -2697,7 +2703,7 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
     if (!patch_name_response_pending ||
         !sonicell_patch_name_response_parse(message, length, &part, name) ||
         part != patch_name_part) return false;
-    patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, name);
+    patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
     patch_name_response_pending = false;
     dirty = true;
     return true;
@@ -2714,7 +2720,7 @@ static void patch_send_selected(void)
     midi_send2((uint8_t)(0xC0 | ch), v.pc);
     /* SonicCell Performance defaults to Part N receiving MIDI channel N.
        Read that part's temporary Patch Common name after the Program Change settles. */
-    patch_name_schedule(ch, &v);
+    patch_name_schedule(ch, &v, patch_rhythm_active);
 }
 static void patch_scroll(int delta)
 {
@@ -2787,7 +2793,7 @@ static void draw_patch_view(void)
         if (selected_cat < 0) {
             ok = patch_favourite_at(ix - 1, &c, &ci, &v);
             if (ok) {
-                const char *name = patch_name_find(v.msb, v.lsb, v.pc);
+                const char *name = patch_name_find(v.msb, v.lsb, v.pc, patch_rhythm_active);
                 if (name) { o = cat(lines_buf[row], "#"); o = cat_int(o, ix); o = cat(o, " "); o = cat(o, name); cat(o, "*"); }
                 else { o = cat(lines_buf[row], patch_category_name_at(c)); o = cat(o, " #"); o = cat_int(o, ci); cat(o, "*"); }
             }
