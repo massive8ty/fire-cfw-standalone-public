@@ -45,7 +45,7 @@ bool sonicell_effect_param_response_parse(const uint8_t *message, size_t length,
 bool sonicell_effect_param_response_decode(const uint8_t *message, size_t length, const uint8_t effect_types[SONICELL_SECTION_COUNT], unsigned *section, unsigned *parameter, int16_t *value);
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value);
 bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t valid_mask);
-uint16_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
+uint32_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
     const int16_t old_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t old_valid_mask,
     const int16_t new_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t new_valid_mask);
 bool sonicell_effect_param_bulk_response_parse(const uint8_t *message, size_t length, unsigned section, unsigned effect_type, int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t *valid_mask);

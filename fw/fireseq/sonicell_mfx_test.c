@@ -920,7 +920,7 @@ int main(void)
         uint8_t bulk[141] = {0xf0,0x41,0x10,0x00,0x00,0x25,0x12};
         uint8_t address[4];
         int16_t values[SONICELL_EFFECT_PARAM_COUNT];
-        uint16_t valid_mask = 0u;
+        uint32_t valid_mask = 0u;
         unsigned effect = 22u;
         assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,0,address));
         memcpy(bulk+7,address,4);
