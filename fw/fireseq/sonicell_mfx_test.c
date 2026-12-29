@@ -830,7 +830,7 @@ int main(void)
                     assert(sonicell_mfx_param_decode_wire(&info, wire, &decoded));
                     assert(decoded == probes[k]);
                     assert(sonicell_mfx_param_format(&info, decoded, formatted, sizeof formatted));
-                    assert(formatted[0] != '\\0');
+                    assert(formatted[0] != '\0');
                 }
                 ++checked;
             }
