@@ -144,7 +144,8 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
        p>=SONICELL_EFFECT_PARAM_COUNT||
        !sonicell_effect_param_info(s,effect_types[s],p,&info)||
        !sonicell_mfx_param_decode_wire(&info,wire,&semantic)||
-       semantic<INT16_MIN||semantic>INT16_MAX)return false;
+       semantic<INT16_MIN||semantic>INT16_MAX||
+       !sonicell_mfx_param_value_valid(&info,semantic))return false;
     *section=s;
     *parameter=p;
     *value=(int16_t)semantic;
@@ -174,7 +175,8 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
         values[p]=0;
         if(!sonicell_effect_param_info(section,effect_type,p,&info)||
            !sonicell_mfx_param_decode_wire(&info,wire-32768,&semantic)||
-           semantic<INT16_MIN||semantic>INT16_MAX)continue;
+           semantic<INT16_MIN||semantic>INT16_MAX||
+           !sonicell_mfx_param_value_valid(&info,semantic))continue;
         values[p]=(int16_t)semantic;
         mask|=(uint32_t)(1u<<p);
     }

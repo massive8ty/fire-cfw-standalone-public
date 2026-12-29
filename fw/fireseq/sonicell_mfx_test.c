@@ -933,6 +933,13 @@ int main(void)
         assert(section==SONICELL_SECTION_MFX1 && parameter==1u && value==2000);
         message[15]^=1u;
         assert(!sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
+        /* A valid SysEx checksum is not enough: reject semantic values outside
+           this effect parameter's documented range/discrete enumeration. */
+        assert(sonicell_mfx_param_info(22,0,&info));
+        assert(sonicell_effect_param_build(message,sizeof message,0x10u,
+            SONICELL_SECTION_MFX1,0,0)==sizeof message);
+        assert(!sonicell_effect_param_response_decode(message,sizeof message,types,
+            &section,&parameter,&value));
     }
 
     /* Exercise the exact 77-byte bulk DT1 path used when the SonicCell
