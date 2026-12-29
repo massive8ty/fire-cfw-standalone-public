@@ -1438,7 +1438,10 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
             uint16_t changed_mask = 0u;
             for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
                 if (!(valid_mask & (uint16_t)(1u << p))) continue;
-                if (sonicell_effect_param_valid[s][p] &&
+                /* A first bulk snapshot is also authoritative selector
+                   readback. Treat an uninitialised selector as needing its
+                   peer refresh when that peer is absent from this snapshot. */
+                if (!sonicell_effect_param_valid[s][p] ||
                     sonicell_effect_params[s][p] != values[p])
                     changed_mask |= (uint16_t)(1u << p);
                 sonicell_effect_params[s][p] = values[p];
