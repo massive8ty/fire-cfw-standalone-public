@@ -813,7 +813,6 @@ static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
 static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
 static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static bool sonicell_effect_param_default_note_done[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
@@ -1408,7 +1407,6 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
-    memset(sonicell_effect_param_default_note_done[section], 0, sizeof sonicell_effect_param_default_note_done[section]);
     /* A newly selected effect must populate every knob bank, not only the
        currently visible four parameters. Queue all 16 valid parameters;
        the paced pump reads them one at a time to avoid flooding USB-MIDI. */
@@ -1460,20 +1458,9 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     sonicell_effect_param_sent[section][parameter] = false;
     sonicell_effect_param_retry_ms[section][parameter] = 0u;
     sonicell_effect_param_attempts[section][parameter] = 0u;
-    /* Apply NOTE once when a selector is first read after effect selection.
-       Later user changes are left untouched until the effect is selected again. */
-    if (!sonicell_effect_param_default_note_done[section][parameter] &&
-        sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value)<SONICELL_EFFECT_PARAM_COUNT) {
-        sonicell_effect_param_default_note_done[section][parameter]=true;
-        if (semantic_value==0) {
-            uint8_t note_message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
-            size_t note_length=sonicell_effect_param_build(note_message,sizeof note_message,0x10u,section,parameter,1);
-            if (note_length && midi_sendn(note_message,(int)note_length)) {
-                sonicell_effect_params[section][parameter]=1;
-                sonicell_effect_param_sent[section][parameter]=true;
-            }
-        }
-    }
+    /* SonicCell readback is authoritative: never force NOTE on effect load.
+       The selector value and its active peer are reflected from the device;
+       a user can change Hz/ms versus NOTE on the SonicCell itself. */
     if(mode_changed){
         unsigned peer=sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
         if(peer<SONICELL_EFFECT_PARAM_COUNT){

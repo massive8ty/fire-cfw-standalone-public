@@ -504,11 +504,24 @@ int main(void)
         assert(sonicell_effect_param_mode_peer(46,3,0)==4u);
         assert(sonicell_effect_param_mode_peer(46,8,1)==SONICELL_EFFECT_PARAM_COUNT);
 
+        assert(sonicell_effect_param_mode_peer(46,8,1)==SONICELL_EFFECT_PARAM_COUNT);
+
+        /* FX08 exposes its NOTE-capable Rate parameter at slot 5 and a
+           separate selector at slot 9. Both remain visible; current metadata
+           does not define distinct numeric/NOTE peer slots for this effect. */
+        values[9]=0;
+        assert(sonicell_effect_param_is_active(8,9,values,(uint16_t)(1u<<9)));
+        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<9)));
+        values[9]=1;
+        assert(sonicell_effect_param_is_active(8,9,values,(uint16_t)(1u<<9)));
+        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<9)));
+        values[9]=0;
+
         /* Exhaustively verify every currently documented selector pair and
            reject invalid selector values/unsupported effect positions. */
         {
             static const struct { unsigned effect,mode,numeric,note; } pairs[] = {
-                {8u,9u,5u,5u},{45u,0u,1u,2u},{45u,5u,6u,7u},
+                {45u,0u,1u,2u},{45u,5u,6u,7u},
                 {46u,0u,1u,2u},{46u,3u,4u,5u},{46u,9u,10u,11u}
             };
             for(unsigned i=0;i<sizeof pairs/sizeof pairs[0];++i){
@@ -528,7 +541,7 @@ int main(void)
                 values[m]=0;
             }
             for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
-                if(e==8u||e==45u||e==46u)continue;
+                if(e==45u||e==46u)continue;
                 for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
                     assert(sonicell_effect_param_mode_peer(e,p,0)==SONICELL_EFFECT_PARAM_COUNT);
             }
