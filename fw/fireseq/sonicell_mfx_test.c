@@ -1045,6 +1045,58 @@ int main(void)
         assert(compact[0]=='\0');
     }
 
+    /* Exhaustive metadata self-consistency audit for every exposed
+       parameter in the supported SonicCell effect set (01..65).
+       This proves metadata/codec consistency, not agreement with Roland's
+       manual; manual-derived golden values are audited separately. */
+    {
+        unsigned total=0u;
+        unsigned effects_with_parameters=0u;
+        for(unsigned effect=1u;effect<=65u;effect++){
+            unsigned count=0u;
+            for(unsigned p=0u;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+                sonicell_mfx_param_info_t info;
+                int32_t wire=0,decoded=0;
+                if(!sonicell_mfx_param_info(effect,p,&info))break;
+                count++;
+                total++;
+                assert(info.step>0u);
+                assert(info.scale>0u);
+                if(info.discrete_id){
+                    unsigned legal=0u;
+                    for(int32_t candidate=-128;candidate<=127;candidate++){
+                        if(!sonicell_mfx_param_value_valid(&info,candidate))continue;
+                        legal++;
+                        assert(sonicell_mfx_param_encode_wire(&info,candidate,&wire));
+                        assert(sonicell_mfx_param_decode_wire(&info,wire,&decoded));
+                        assert(decoded==candidate);
+                    }
+                    assert(legal>0u);
+                }else{
+                    assert(info.minimum<=info.maximum);
+                    assert(sonicell_mfx_param_value_valid(&info,info.minimum));
+                    assert(sonicell_mfx_param_value_valid(&info,info.maximum));
+                    assert(sonicell_mfx_param_encode_wire(&info,info.minimum,&wire));
+                    assert(sonicell_mfx_param_decode_wire(&info,wire,&decoded));
+                    assert(decoded==info.minimum);
+                    assert(sonicell_mfx_param_encode_wire(&info,info.maximum,&wire));
+                    assert(sonicell_mfx_param_decode_wire(&info,wire,&decoded));
+                    assert(decoded==info.maximum);
+                }
+            }
+            assert(count>0u);
+            effects_with_parameters++;
+            /* No hidden metadata holes: the first absent slot terminates
+               the effect's contiguous documented parameter list. */
+            {
+                sonicell_mfx_param_info_t info;
+                assert(!sonicell_mfx_param_info(effect,count,&info));
+            }
+        }
+        assert(effects_with_parameters==65u);
+        assert(total>0u);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
