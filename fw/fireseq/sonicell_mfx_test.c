@@ -256,7 +256,7 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2 kHz")==0);
         assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8 kHz")==0);
         {
-            int32_t wire=0;
+            int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(1,9,&info));
             /* Negative-minimum continuous parameters are offset on the wire:
                -15..+15 dB is transmitted as 0..30. */
@@ -963,7 +963,7 @@ int main(void)
         memcpy(bulk+7,address,4);
         for (unsigned p=0;p<11u;p++) {
             sonicell_mfx_param_info_t info;
-            int32_t semantic=0,wire=0;
+            int32_t wire=0;
             assert(sonicell_mfx_param_info(effect,p,&info));
             /* Metadata minima are not necessarily legal discrete enum values.
                Select a value through the same validator used by production
