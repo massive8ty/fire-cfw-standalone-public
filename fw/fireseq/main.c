@@ -2921,7 +2921,9 @@ static void __attribute__((noinline)) render(void)
             const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            if (!label[0] || !native) continue; /* only catalogued Roland parameters are editable */
+            uint16_t valid_mask=0u;
+            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(uint16_t)(1u<<p);
+            if (!label[0] || !native || !sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask)) continue; /* only catalogued Roland parameters are editable */
             char compact_label[13];
             sonicell_mfx_label_compact(label, compact_label);
             draw_text(0, y, compact_label, 1);
@@ -4389,6 +4391,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             unsigned bank=sonicell_effect_param_banks[section];
             unsigned parameter=bank*4u+(unsigned)k;
             if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
+            uint16_t valid_mask=0u;
+            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(uint16_t)(1u<<p);
+            if(sonicell_effect_type_valid[section]&&!sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types,section),parameter,sonicell_effect_params[section],valid_mask))continue;
             /* Never write against a guessed effect type or a fabricated zero.
                The SonicCell readback is the only source of the starting value. */
             if (!sonicell_effect_type_valid[section] ||

@@ -475,6 +475,29 @@ int main(void)
     }
 
 
+    /* Only the parameter matching a confirmed MSEC/NOTE selector is active. */
+    {
+        int16_t values[SONICELL_EFFECT_PARAM_COUNT]={0};
+        uint16_t valid=(uint16_t)((1u<<0)|(1u<<5)|(1u<<9));
+        assert(sonicell_effect_param_is_active(45,0,values,valid));
+        assert(sonicell_effect_param_is_active(45,1,values,valid));
+        assert(!sonicell_effect_param_is_active(45,2,values,valid));
+        values[0]=1;
+        assert(!sonicell_effect_param_is_active(45,1,values,valid));
+        assert(sonicell_effect_param_is_active(45,2,values,valid));
+        assert(sonicell_effect_param_is_active(45,6,values,valid));
+        values[5]=1;
+        assert(sonicell_effect_param_is_active(45,7,values,valid));
+        assert(!sonicell_effect_param_is_active(45,6,values,valid));
+        values[0]=0;values[5]=0;values[9]=1;
+        assert(sonicell_effect_param_is_active(46,1,values,valid));
+        assert(sonicell_effect_param_is_active(46,4,values,valid));
+        assert(!sonicell_effect_param_is_active(46,10,values,valid));
+        assert(sonicell_effect_param_is_active(46,11,values,valid));
+        assert(!sonicell_effect_param_is_active(45,2,values,0u));
+        assert(sonicell_effect_param_is_active(44,0,values,0u));
+    }
+
     /* Roland Owner's Manual effects 49-54: multi-tap, reverse, shuffle and time-control delays. */
     {
         sonicell_mfx_param_info_t info;
