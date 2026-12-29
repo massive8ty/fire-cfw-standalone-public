@@ -1231,7 +1231,7 @@ int main(void)
         static const golden_t e15[] = {
             {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
             {0,0,SONICELL_MFX_UNIT_NONE,1},{-15,15,SONICELL_MFX_UNIT_DB,0},
-            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,100,SONICELL_MFX_UNIT_BALANCE,0},
             {0,127,SONICELL_MFX_UNIT_NONE,0}
         };
         static const golden_t e16[] = {
