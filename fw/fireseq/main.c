@@ -1388,7 +1388,7 @@ static void sonicell_effect_param_request_bank(unsigned section)
     }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
     for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-        /* KNOB SELECT is an explicit refresh request for the four visible controls. */
+        /* Refresh the four visible parameters when entering this bank. */
         sonicell_effect_param_valid[section][p] = false;
         sonicell_effect_param_requested[section][p] = false;
         sonicell_effect_param_sent[section][p] = false;
