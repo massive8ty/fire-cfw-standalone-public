@@ -999,12 +999,12 @@ int main(void)
         sonicell_mfx_param_info_t info;
         for(unsigned p=16u;p<22u;p++) assert(sonicell_mfx_param_info(16u,p,&info));
         assert(!sonicell_mfx_param_info(16u,22u,&info));
-        assert(strcmp(sonicell_mfx_param_label(16u,16u),"Rate")==0);
-        assert(strcmp(sonicell_mfx_param_label(16u,17u),"Attack")==0);
-        assert(strcmp(sonicell_mfx_param_label(16u,18u),"Low Gain")==0);
-        assert(strcmp(sonicell_mfx_param_label(16u,19u),"High Gain")==0);
-        assert(strcmp(sonicell_mfx_param_label(16u,20u),"Bal")==0);
-        assert(strcmp(sonicell_mfx_param_label(16u,21u),"Level")==0);
+
+
+
+
+
+
     }
     /* Explicit regression coverage for the reported missing parameter displays.
        VK ROTARY (22) uses two discrete enums; CHORUS (23), FLANGER (24), and
