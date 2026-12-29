@@ -131,8 +131,8 @@ bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,u
 
 bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,const uint8_t effect_types[SONICELL_SECTION_COUNT],unsigned *section,unsigned *parameter,int16_t *value)
 {
-    unsigned s,p;
-    int32_t wire,semantic;
+    unsigned s=0u,p=0u;
+    int32_t wire=0,semantic=0;
     sonicell_mfx_param_info_t info;
     if(!effect_types||!section||!parameter||!value||
        !sonicell_effect_param_response_parse(message,length,&s,&p,&wire)||

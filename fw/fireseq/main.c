@@ -1418,7 +1418,6 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
 static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
 {
     unsigned section, parameter;
-    int32_t value;
     if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
