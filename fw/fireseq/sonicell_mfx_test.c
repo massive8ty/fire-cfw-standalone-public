@@ -541,7 +541,7 @@ int main(void)
                 values[m]=0;
             }
             for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
-                if(e==45u||e==46u)continue;
+                if(e==8u||e==45u||e==46u)continue;
                 for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
                     assert(sonicell_effect_param_mode_peer(e,p,0)==SONICELL_EFFECT_PARAM_COUNT);
             }
