@@ -1418,17 +1418,60 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
 static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
 {
     unsigned section, parameter;
-    int16_t semantic_value;
     if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* Use the documented single-parameter response path. Do not interpret an
-       unverified contiguous 32-slot DT1 payload as a live parameter snapshot. */
+    /* Decode the full 32-parameter DT1 block in the shared, host-tested
+       parser so live readback and regression tests use identical validation. */
+    if (length == 141u) {
+        for (unsigned s = 0; s < SONICELL_SECTION_COUNT; ++s) {
+            int16_t values[SONICELL_EFFECT_PARAM_COUNT];
+            uint32_t valid_mask = 0u;
+            if (!sonicell_effect_param_bulk_response_parse(message, length, s,
+                    sonicell_effect_type_get(sonicell_effect_types, s), values, &valid_mask))
+                continue;
+            if (!sonicell_effect_type_valid[s]) return false;
+            /* Apply the complete block as one coherent snapshot. In particular,
+               process selector changes here too: the bulk path must not bypass
+               the same NOTE/Hz-ms peer refresh used by single-parameter replies. */
+            uint32_t old_valid_mask=0u;
+            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+                if(sonicell_effect_param_valid[s][p])old_valid_mask|=(uint32_t)(1u<<p);
+            uint32_t peer_refresh_mask=sonicell_effect_param_peer_refresh_mask(
+                sonicell_effect_type_get(sonicell_effect_types,s),sonicell_effect_params[s],
+                old_valid_mask,values,valid_mask);
+            for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+                if (!(valid_mask & (uint32_t)(1u << p))) continue;
+                sonicell_effect_params[s][p] = values[p];
+                sonicell_effect_param_valid[s][p] = true;
+                sonicell_effect_param_requested[s][p] = false;
+                sonicell_effect_param_sent[s][p] = false;
+                sonicell_effect_param_retry_ms[s][p] = 0u;
+                sonicell_effect_param_attempts[s][p] = 0u;
+            }
+            /* If the paired value was not present/valid in this block, refresh
+               it after a selector change. Never discard a peer already supplied
+               by the same authoritative SonicCell snapshot. */
+            for (unsigned peer = 0; peer < SONICELL_EFFECT_PARAM_COUNT; ++peer) {
+                if (!(peer_refresh_mask & (uint32_t)(1u << peer))) continue;
+                sonicell_effect_param_valid[s][peer] = false;
+                sonicell_effect_param_requested[s][peer] = false;
+                sonicell_effect_param_sent[s][peer] = false;
+                sonicell_effect_param_retry_ms[s][peer] = 0u;
+                sonicell_effect_param_attempts[s][peer] = 0u;
+                sonicell_effect_param_request_one(s, peer);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    int16_t semantic_value;
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
-    uint32_t peer_refresh_mask=0u;
+    uint16_t peer_refresh_mask=0u;
     bool selector_changed=!sonicell_effect_param_valid[section][parameter] ||
         sonicell_effect_params[section][parameter]!=semantic_value;
     if(selector_changed){
@@ -1450,7 +1493,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
        The selector value and its active peer are reflected from the device;
        a user can change Hz/ms versus NOTE on the SonicCell itself. */
     for(unsigned peer=0;peer<SONICELL_EFFECT_PARAM_COUNT;peer++){
-        if(!(peer_refresh_mask&(uint32_t)(1u<<peer)))continue;
+        if(!(peer_refresh_mask&(uint16_t)(1u<<peer)))continue;
         sonicell_effect_param_valid[section][peer]=false;
         sonicell_effect_param_requested[section][peer]=false;
         sonicell_effect_param_sent[section][peer]=false;

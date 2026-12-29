@@ -769,6 +769,25 @@ int main(void)
         assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == -24);
     }
 
+    /* Pin the documented parameter count for each of the 65 supported effects.
+       This prevents packed metadata offsets/counts from silently shifting while
+       still allowing a self-consistent but incorrect catalog to pass round-trip tests. */
+    {
+        static const uint8_t expected_counts[SONICELL_MFX_TYPE_MAX] = {
+            11,10,10,6,11,16,5,11,13,5,11,12,10,8,7,16,6,6,16,16,11,16,
+            10,11,12,8,8,8,11,12,13,11,13,15,6,6,8,8,16,6,7,7,11,9,15,16,
+            12,14,16,16,13,13,9,9,14,16,8,7,4,13,8,16,16,8,7
+        };
+        for (unsigned effect = 1; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            unsigned count = 0u;
+            for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                if (sonicell_mfx_param_info(effect, parameter, &info)) ++count;
+            }
+            assert(count == expected_counts[effect - 1u]);
+        }
+    }
+
     /* Exhaustively validate every catalogued parameter for effects 1..65.
        This catches missing parameter definitions and range/codec inconsistencies
        before they can leave the live readback cache stuck in its "--" state. */
