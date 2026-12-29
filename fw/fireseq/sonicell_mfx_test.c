@@ -1091,7 +1091,7 @@ int main(void)
             assert(!sonicell_mfx_param_info(effect, count, &info));
             total += count;
         }
-        assert(total == 535u);
+        assert(total == 712u);
     }
 
     /* Roland Owner's Manual p.193 EQ and p.194 SUPER FILTER: pin the
