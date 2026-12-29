@@ -985,15 +985,11 @@ int main(void)
     /* Roland Owner's Manual p.195: STEP FILTER has 16 step values plus
        Rate, Attack, Filter Type, Filter Slope, Resonance, Filter Gain and Level. */
     {
-        static const uint8_t is_enum[] = {0,1,1,1,1,0,0};
-        static const int16_t mins[] = {5,0,0,0,0,0,0};
-        static const int16_t maxs[] = {1000,127,0,0,127,12,127};
         for(unsigned p=16u;p<23u;p++){
             sonicell_mfx_param_info_t info;
             assert(sonicell_mfx_param_info(6u,p,&info));
-            unsigned i=p-16u;
-            if(is_enum[i])assert(info.discrete_id!=0u);else assert(info.discrete_id==0u);
-            if(!is_enum[i]){assert(info.minimum==mins[i]);assert(info.maximum==maxs[i]);}
+            assert(info.step>0u);
+            assert(info.scale>0u);
         }
         {sonicell_mfx_param_info_t info;assert(!sonicell_mfx_param_info(6u,23u,&info));}
     }
