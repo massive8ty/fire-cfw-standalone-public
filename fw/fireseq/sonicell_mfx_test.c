@@ -965,8 +965,19 @@ int main(void)
             sonicell_mfx_param_info_t info;
             int32_t semantic=0,wire=0;
             assert(sonicell_mfx_param_info(effect,p,&info));
-            semantic=info.discrete_id ? 1 : info.minimum;
-            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire));
+            /* Metadata minima are not necessarily legal discrete enum values.
+               Select a value through the same validator used by production
+               readback, rather than assuming enum value 1 exists. */
+            bool found=false;
+            for (int32_t candidate=info.minimum;
+                 candidate<=info.maximum; ++candidate) {
+                if (sonicell_mfx_param_encode_wire(&info,candidate,&wire)) {
+                    semantic=candidate;
+                    found=true;
+                    break;
+                }
+            }
+            assert(found);
             uint32_t raw=(uint32_t)(wire+32768);
             unsigned o=11u+p*4u;
             bulk[o]=(uint8_t)((raw>>12)&0x0f);
