@@ -127,6 +127,38 @@ bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,u
     return false;
 }
 
+
+bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t length,unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint16_t *valid_mask)
+{
+    uint8_t address[4];
+    unsigned sum=0u;
+    uint16_t mask=0u;
+    if(!message||!values||!valid_mask||length!=77u||section>=SONICELL_SECTION_COUNT||
+       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[76]!=0xf7u||
+       !sonicell_effect_param_address(section,0u,address)||memcmp(message+7u,address,4u)!=0)return false;
+    for(unsigned i=0;i<4u;i++)sum+=address[i];
+    for(unsigned i=0;i<64u;i++){
+        if(message[11u+i]>0x0fu)return false;
+        sum+=message[11u+i];
+    }
+    if(message[75]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+        unsigned o=11u+p*4u;
+        int32_t wire=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
+                     ((int32_t)message[o+2u]<<4)|(int32_t)message[o+3u];
+        sonicell_mfx_param_info_t info;
+        int32_t semantic;
+        values[p]=0;
+        if(!sonicell_effect_param_info(section,effect_type,p,&info)||
+           !sonicell_mfx_param_decode_wire(&info,wire-32768,&semantic)||
+           semantic<INT16_MIN||semantic>INT16_MAX)continue;
+        values[p]=(int16_t)semantic;
+        mask|=(uint16_t)(1u<<p);
+    }
+    *valid_mask=mask;
+    return true;
+}
+
 bool sonicell_mfx_output_address(unsigned section,unsigned parameter,uint8_t address[4])
 {
  static const uint8_t bases[3][3]={{0x10,0x00,0x02},{0x10,0x00,0x08},{0x10,0x00,0x0a}};

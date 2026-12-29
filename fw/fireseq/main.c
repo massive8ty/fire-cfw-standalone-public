@@ -1423,37 +1423,19 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* Bulk read: 16 parameters x four 4-bit bytes = 64 data bytes.
-       DT1 layout is header(7), address(4), data(64), checksum, F7. */
+    /* Decode the full 16-parameter DT1 block in the shared, host-tested
+       parser so live readback and regression tests use identical validation. */
     if (length == 77u) {
-        bool matched = false;
         for (unsigned s = 0; s < SONICELL_SECTION_COUNT; ++s) {
-            uint8_t address[4];
-            if (!sonicell_effect_param_address(s, 0u, address) ||
-                memcmp(message + 7u, address, sizeof address) != 0) continue;
+            int16_t values[SONICELL_EFFECT_PARAM_COUNT];
+            uint16_t valid_mask = 0u;
+            if (!sonicell_effect_param_bulk_response_parse(message, length, s,
+                    sonicell_effect_type_get(sonicell_effect_types, s), values, &valid_mask))
+                continue;
             if (!sonicell_effect_type_valid[s]) return false;
-            matched = true;
-            unsigned sum = 0u;
-            for (unsigned i = 0; i < 4u; ++i) sum += address[i];
-            for (unsigned i = 0; i < 64u; ++i) {
-                if (message[11u + i] > 0x0fu) return false;
-                sum += message[11u + i];
-            }
-            if (message[75] != (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu)) return false;
             for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-                unsigned o = 11u + p * 4u;
-                int32_t wire = ((int32_t)message[o] << 12) |
-                               ((int32_t)message[o + 1u] << 8) |
-                               ((int32_t)message[o + 2u] << 4) |
-                               (int32_t)message[o + 3u];
-                wire -= 32768;
-                sonicell_mfx_param_info_t info;
-                int32_t semantic;
-                if (!sonicell_effect_param_info(s,
-                        sonicell_effect_type_get(sonicell_effect_types, s), p, &info) ||
-                    !sonicell_mfx_param_decode_wire(&info, wire, &semantic) ||
-                    semantic < INT16_MIN || semantic > INT16_MAX) continue;
-                sonicell_effect_params[s][p] = (int16_t)semantic;
+                if (!(valid_mask & (uint16_t)(1u << p))) continue;
+                sonicell_effect_params[s][p] = values[p];
                 sonicell_effect_param_valid[s][p] = true;
                 sonicell_effect_param_requested[s][p] = false;
                 sonicell_effect_param_sent[s][p] = false;
@@ -1462,7 +1444,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
             }
             return true;
         }
-        return matched;
+        return false;
     }
 
     if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value))
