@@ -936,11 +936,10 @@ int main(void)
         assert(!sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
         /* A valid SysEx checksum is not enough: reject semantic values outside
            this effect parameter's documented range/discrete enumeration. */
-        assert(sonicell_mfx_param_info(22,0,&info));
-        /* Decode against effect 22 itself. The previous test accidentally
-           left the section configured as effect 23, whose parameter 0 is
-           numeric and legitimately accepts wire value zero. */
-        types[SONICELL_SECTION_MFX1]=22u;
+        /* EQ Low Freq is a discrete parameter with legal values 1 and 2;
+           wire value zero must be rejected by the semantic validator. */
+        assert(sonicell_mfx_param_info(1,0,&info));
+        types[SONICELL_SECTION_MFX1]=1u;
         assert(sonicell_effect_param_build(message,sizeof message,0x10u,
             SONICELL_SECTION_MFX1,0,0)==sizeof message);
         assert(!sonicell_effect_param_response_decode(message,sizeof message,types,
