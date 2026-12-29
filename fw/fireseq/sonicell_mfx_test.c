@@ -80,7 +80,7 @@ int main(void)
         for(unsigned p=0;p<11u;p++){
             assert(sonicell_mfx_param_info(1u,p,&info));
             sonicell_mfx_param_label_compact(labels[p],compact);
-            assert(compact[0]!='\\0' && compact[5]=='\\0');
+            assert(compact[0]!='\0' && compact[5]=='\0');
         }
         /* Both middle-band frequency controls must accept a live 6300 Hz
            readback and preserve it through the DT1 response decoder. */
