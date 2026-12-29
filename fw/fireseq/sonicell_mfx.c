@@ -635,6 +635,15 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     /* Auto Wah exposes only LPF/BPF; the shared simple-filter enum used by
        chorus/flanger effects (OFF/LPF/HPF) is not valid for this parameter. */
     if(e==8u&&p==0u)i->discrete_id=DISC_AUTO_WAH_FILTER;
+    if(e==57u){
+        /* LOFI COMPRESS has eight documented parameters. The compact shared
+           metadata IDs previously decoded these first four slots using
+           unrelated ranges, causing bulk readback to reject every value. */
+        if(p==0u){i->minimum=1;i->maximum=6;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;}
+        else if(p==1u){i->minimum=1;i->maximum=9;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;}
+        else if(p==2u){i->minimum=0;i->maximum=2;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=DISC_SIMPLE_FILTER;}
+        else if(p==3u){i->minimum=200;i->maximum=8000;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;i->format=SONICELL_MFX_FMT_INTEGER;i->unit=SONICELL_MFX_UNIT_HZ;}
+    }
     if(e==65u&&p==2u){i->minimum=5;i->maximum=500;i->scale=1;i->decimals=0;}
     return true;
 }
