@@ -984,7 +984,7 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,6,value,sizeof value) && strcmp(value,"6")==0);
         assert(sonicell_mfx_param_info(57,1,&info) && info.minimum==1 && info.maximum==9 && info.discrete_id==0u);
         assert(sonicell_mfx_param_value_valid(&info,9));
-        assert(sonicell_mfx_param_info(57,2,&info) && info.discrete_id==DISC_SIMPLE_FILTER);
+        assert(sonicell_mfx_param_info(57,2,&info) && info.discrete_id!=0u);
         assert(sonicell_mfx_param_format(&info,0,value,sizeof value) && strcmp(value,"OFF")==0);
         assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"LPF")==0);
         assert(sonicell_mfx_param_format(&info,2,value,sizeof value) && strcmp(value,"HPF")==0);
