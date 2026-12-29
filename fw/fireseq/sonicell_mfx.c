@@ -88,7 +88,12 @@ bool sonicell_effect_param_address(unsigned section, unsigned parameter, uint8_t
     };
     if (!address || section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_ADDRESS_COUNT) return false;
     unsigned offset = (section == SONICELL_SECTION_CHORUS ? 0x04u : 0x11u) + parameter * 4u;
-    address[0]=bases[section][0]; address[1]=bases[section][1]; address[2]=bases[section][2]; address[3]=(uint8_t)offset;
+    unsigned low = offset & 0x7fu;
+    unsigned carry = offset >> 7;
+    address[0]=bases[section][0];
+    address[1]=bases[section][1];
+    address[2]=(uint8_t)(bases[section][2] + carry);
+    address[3]=(uint8_t)low;
     return true;
 }
 
