@@ -234,10 +234,9 @@ uint32_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
 
 bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t valid_mask)
 {
-    unsigned mode=SONICELL_EFFECT_PARAM_COUNT;
     if(!values||parameter>=SONICELL_EFFECT_PARAM_COUNT)return false;
     (void)effect_type; (void)valid_mask;
-    return values!=0 && parameter<SONICELL_EFFECT_PARAM_COUNT;
+    return true;
 }
 
 bool sonicell_mfx_output_address(unsigned section,unsigned parameter,uint8_t address[4])
