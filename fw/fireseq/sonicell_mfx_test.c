@@ -775,7 +775,7 @@ int main(void)
        still allowing a self-consistent but incorrect catalog to pass round-trip tests. */
     {
         static const uint8_t expected_counts[SONICELL_MFX_TYPE_MAX] = {
-            11,10,10,6,11,16,5,11,13,5,11,12,10,8,7,16,6,6,16,16,11,16,
+            11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,16,6,6,16,16,11,16,
             10,11,12,8,8,8,11,12,13,11,13,15,6,6,8,8,16,6,7,7,11,9,15,16,
             12,14,16,16,13,13,9,9,14,16,8,7,4,13,8,16,16,8,7
         };
@@ -980,6 +980,22 @@ int main(void)
         assert(values[0]==1 && values[1]==1);
         bulk[75]^=1u;
         assert(!sonicell_effect_param_bulk_response_parse(bulk,sizeof bulk,SONICELL_SECTION_MFX1,effect,values,&valid_mask));
+    }
+
+    /* Roland Owner's Manual p.195: STEP FILTER has 16 step values plus
+       Rate, Attack, Filter Type, Filter Slope, Resonance, Filter Gain and Level. */
+    {
+        static const uint8_t is_enum[] = {0,0,1,1,0,0,0};
+        static const int16_t mins[] = {5,0,0,0,0,0,0};
+        static const int16_t maxs[] = {1000,127,0,0,127,12,127};
+        for(unsigned p=16u;p<23u;p++){
+            sonicell_mfx_param_info_t info;
+            assert(sonicell_mfx_param_info(6u,p,&info));
+            unsigned i=p-16u;
+            if(is_enum[i])assert(info.discrete_id!=0u);else assert(info.discrete_id==0u);
+            if(!is_enum[i]){assert(info.minimum==mins[i]);assert(info.maximum==maxs[i]);}
+        }
+        {sonicell_mfx_param_info_t info;assert(!sonicell_mfx_param_info(6u,23u,&info));}
     }
 
     /* Explicit regression coverage for the reported missing parameter displays.

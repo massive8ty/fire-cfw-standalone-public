@@ -825,6 +825,22 @@ static bool sonicell_mfx_output_valid[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool sonicell_mfx_output_requested[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool sonicell_mfx_output_sent[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool midi_sendn(const uint8_t *data, int length);
+static unsigned sonicell_effect_param_bank_count(unsigned section)
+{
+    if(section>=SONICELL_SECTION_COUNT)return 1u;
+    if(section==SONICELL_SECTION_CHORUS)return 2u;
+    unsigned type=sonicell_effect_type_get(sonicell_effect_types,section);
+    unsigned count=0u;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+        sonicell_mfx_param_info_t info;
+        if(!sonicell_effect_param_info(section,type,p,&info))break;
+        count++;
+    }
+    unsigned banks=(count+3u)/4u;
+    if(!banks)banks=1u;
+    return banks>SONICELL_EFFECT_PARAM_BANKS?SONICELL_EFFECT_PARAM_BANKS:banks;
+}
+
 static void sonicell_effect_param_request_bank(unsigned section);
 static void sonicell_effect_param_invalidate(unsigned section);
 static void sonicell_effect_type_request(unsigned section);
@@ -907,60 +923,8 @@ static const uint8_t sonicell_mfx_label_offsets_packed[375] = {
 };
 /* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
    This removes the unused zero-filled tail of the former 66 x 16 matrix. */
-static const uint8_t sonicell_mfx_param_offsets_packed[84] = {
-    0, 0, 176, 64, 5, 31, 148, 0, 3, 16, 69, 64, 209, 133, 24, 109,
-    228, 49, 200, 34, 146, 136, 130, 138, 43, 190, 56, 147, 77, 58, 243, 248,
-    163, 144, 68, 26, 137, 212, 82, 78, 70, 69, 229, 85, 91, 115, 229, 21,
-    88, 98, 153, 125, 102, 90, 107, 184, 5, 7, 29, 120, 236, 233, 167, 160,
-    134, 39, 210, 216, 163, 145, 84, 146, 201, 230, 156, 119, 18, 202, 40, 167,
-    172, 210, 186, 43
-};
-static const uint8_t sonicell_mfx_param_map[699] = {
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-    17, 18, 19, 20, 11, 21, 22, 23, 24, 25, 26, 27, 28, 29, 11, 30,
-    31, 32, 61, 62, 11, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 11,
-    68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83,
-    45, 58, 61, 62, 11, 33, 43, 44, 45, 46, 40, 41, 47, 61, 62, 11,
-    48, 49, 50, 51, 40, 41, 52, 53, 43, 61, 62, 64, 11, 54, 55, 56,
-    57, 11, 59, 43, 40, 41, 46, 36, 60, 58, 61, 62, 11, 59, 43, 40,
-    41, 46, 36, 60, 63, 58, 61, 62, 11, 59, 43, 40, 41, 36, 58, 64,
-    61, 62, 11, 59, 65, 36, 58, 64, 61, 62, 11, 66, 45, 46, 61, 62,
-    67, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81,
-    82, 83, 39, 40, 41, 61, 62, 11, 39, 40, 41, 61, 62, 11, 68, 69,
-    70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 68, 69,
-    70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 65, 84,
-    85, 86, 87, 88, 89, 90, 91, 92, 11, 65, 93, 84, 85, 94, 95, 87,
-    88, 89, 96, 97, 91, 98, 61, 62, 11, 33, 35, 99, 40, 41, 47, 61,
-    62, 67, 11, 33, 35, 99, 40, 41, 47, 100, 61, 62, 67, 11, 33, 35,
-    99, 40, 41, 47, 100, 63, 61, 62, 67, 11, 99, 40, 41, 101, 102, 103,
-    67, 11, 99, 104, 105, 106, 107, 108, 67, 11, 99, 40, 41, 47, 61, 62,
-    67, 11, 33, 35, 99, 40, 41, 47, 109, 61, 62, 67, 11, 33, 35, 99,
-    40, 41, 47, 100, 109, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 100,
-    63, 109, 61, 62, 67, 11, 110, 111, 112, 113, 114, 116, 117, 118, 119, 67,
-    11, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 67, 11, 110, 111,
-    112, 113, 114, 115, 121, 116, 117, 118, 119, 120, 122, 67, 11, 49, 123, 61,
-    62, 64, 11, 49, 123, 61, 62, 64, 11, 49, 124, 125, 123, 61, 62, 64,
-    11, 49, 124, 125, 123, 61, 62, 64, 11, 126, 127, 128, 129, 130, 131, 132,
-    133, 134, 135, 136, 137, 138, 139, 140, 64, 42, 141, 142, 61, 62, 11, 143,
-    141, 144, 142, 61, 62, 11, 141, 59, 42, 145, 143, 67, 11, 146, 147, 148,
-    149, 150, 100, 151, 61, 62, 67, 11, 152, 47, 100, 151, 64, 61, 62, 67,
-    11, 162, 163, 164, 154, 155, 165, 166, 167, 157, 158, 64, 61, 62, 67, 11,
-    160, 168, 169, 161, 170, 171, 150, 100, 151, 159, 40, 172, 41, 47, 61, 62,
-    146, 147, 174, 100, 151, 177, 178, 179, 61, 62, 67, 11, 163, 166, 175, 176,
-    100, 151, 177, 178, 179, 180, 61, 62, 67, 11, 163, 166, 175, 176, 100, 151,
-    181, 182, 183, 184, 177, 178, 179, 180, 61, 62, 141, 185, 186, 187, 188, 189,
-    163, 166, 175, 154, 190, 181, 182, 177, 178, 61, 152, 191, 192, 100, 151, 193,
-    194, 195, 196, 61, 62, 67, 11, 146, 147, 174, 100, 151, 177, 178, 179, 109,
-    61, 62, 67, 11, 152, 192, 100, 151, 64, 61, 62, 67, 11, 152, 192, 100,
-    151, 64, 61, 62, 67, 11, 59, 212, 213, 214, 215, 216, 217, 218, 219, 220,
-    221, 222, 140, 11, 207, 33, 35, 197, 198, 199, 200, 201, 202, 203, 204, 205,
-    61, 62, 67, 11, 206, 207, 208, 209, 61, 62, 67, 11, 207, 33, 35, 210,
-    211, 67, 11, 223, 215, 67, 11, 226, 227, 200, 228, 229, 230, 231, 232, 233,
-    234, 235, 67, 11, 224, 225, 152, 100, 61, 62, 67, 11, 238, 239, 240, 241,
-    242, 243, 244, 245, 246, 247, 248, 249, 61, 62, 67, 11, 68, 69, 70, 71,
-    72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 236, 99, 185, 151,
-    61, 62, 67, 11, 236, 99, 237, 61, 62, 67, 11
-};
+static const uint8_t sonicell_mfx_param_offsets_packed[83] = {\n    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 81, 134, 26, 117,\n    4, 178, 200, 36, 154, 168, 2, 139, 45, 198, 88, 19, 78, 60, 251, 24,\n    36, 145, 70, 34, 169, 84, 83, 80, 78, 101, 101, 86, 93, 123, 5, 150,\n    88, 100, 161, 157, 230, 90, 109, 192, 37, 135, 29, 122, 244, 9, 40, 161,\n    136, 47, 242, 88, 164, 147, 92, 178, 73, 231, 158, 127, 50, 74, 41, 169,\n    180, 242, 10\n};
+static const uint8_t sonicell_mfx_param_map[707] = {\n    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,\n    16, 17, 18, 19, 20, 11, 21, 22, 23, 24, 25, 26, 27, 28, 29, 11,\n    30, 31, 32, 61, 62, 11, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,\n    11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,\n    83, 41, 43, 34, 35, 37, 38, 11, 45, 58, 61, 62, 11, 33, 43, 44,\n    45, 46, 40, 41, 47, 61, 62, 11, 48, 49, 50, 51, 40, 41, 52, 53,\n    43, 61, 62, 64, 11, 54, 55, 56, 57, 11, 59, 43, 40, 41, 46, 36,\n    60, 58, 61, 62, 11, 59, 43, 40, 41, 46, 36, 60, 63, 58, 61, 62,\n    11, 59, 43, 40, 41, 36, 58, 64, 61, 62, 11, 59, 65, 36, 58, 64,\n    61, 62, 11, 66, 45, 46, 61, 62, 67, 11, 68, 69, 70, 71, 72, 73,\n    74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 39, 40, 41, 61, 62, 11,\n    39, 40, 41, 61, 62, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,\n    78, 79, 80, 81, 82, 83, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77,\n    78, 79, 80, 81, 82, 83, 65, 84, 85, 86, 87, 88, 89, 90, 91, 92,\n    11, 65, 93, 84, 85, 94, 95, 87, 88, 89, 96, 97, 91, 98, 61, 62,\n    11, 33, 35, 99, 40, 41, 47, 61, 62, 67, 11, 33, 35, 99, 40, 41,\n    47, 100, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 100, 63, 61, 62,\n    67, 11, 99, 40, 41, 101, 102, 103, 67, 11, 99, 104, 105, 106, 107, 108,\n    67, 11, 99, 40, 41, 47, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47,\n    109, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 100, 109, 61, 62, 67,\n    11, 33, 35, 99, 40, 41, 47, 100, 63, 109, 61, 62, 67, 11, 110, 111,\n    112, 113, 114, 116, 117, 118, 119, 67, 11, 110, 111, 112, 113, 114, 115, 116,\n    117, 118, 119, 120, 67, 11, 110, 111, 112, 113, 114, 115, 121, 116, 117, 118,\n    119, 120, 122, 67, 11, 49, 123, 61, 62, 64, 11, 49, 123, 61, 62, 64,\n    11, 49, 124, 125, 123, 61, 62, 64, 11, 49, 124, 125, 123, 61, 62, 64,\n    11, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140,\n    64, 42, 141, 142, 61, 62, 11, 143, 141, 144, 142, 61, 62, 11, 141, 59,\n    42, 145, 143, 67, 11, 146, 147, 148, 149, 150, 100, 151, 61, 62, 67, 11,\n    152, 47, 100, 151, 64, 61, 62, 67, 11, 162, 163, 164, 154, 155, 165, 166,\n    167, 157, 158, 64, 61, 62, 67, 11, 160, 168, 169, 161, 170, 171, 150, 100,\n    151, 159, 40, 172, 41, 47, 61, 62, 146, 147, 174, 100, 151, 177, 178, 179,\n    61, 62, 67, 11, 163, 166, 175, 176, 100, 151, 177, 178, 179, 180, 61, 62,\n    67, 11, 163, 166, 175, 176, 100, 151, 181, 182, 183, 184, 177, 178, 179, 180,\n    61, 62, 141, 185, 186, 187, 188, 189, 163, 166, 175, 154, 190, 181, 182, 177,\n    178, 61, 152, 191, 192, 100, 151, 193, 194, 195, 196, 61, 62, 67, 11, 146,\n    147, 174, 100, 151, 177, 178, 179, 109, 61, 62, 67, 11, 152, 192, 100, 151,\n    64, 61, 62, 67, 11, 152, 192, 100, 151, 64, 61, 62, 67, 11, 59, 212,\n    213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 140, 11, 207, 33, 35, 197,\n    198, 199, 200, 201, 202, 203, 204, 205, 61, 62, 67, 11, 206, 207, 208, 209,\n    61, 62, 67, 11, 207, 33, 35, 210, 211, 67, 11, 223, 215, 67, 11, 226,\n    227, 200, 228, 229, 230, 231, 232, 233, 234, 235, 67, 11, 224, 225, 152, 100,\n    61, 62, 67, 11, 238, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 249,\n    61, 62, 67, 11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,\n    80, 81, 82, 83, 236, 99, 185, 151, 61, 62, 67, 11, 236, 99, 237, 61,\n    62, 67, 11\n};
 static uint16_t sonicell_mfx_label_offset(uint8_t id)
 {
     if(!id)return 0u;
@@ -998,9 +962,7 @@ static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
     return sonicell_mfx_param_pool+sonicell_mfx_label_offset(id);
 }
 
-/* Effects without a complete supported map remain blank. Step-sequence effects expose
-   their 16 editable step slots here; sequence-wide controls beyond those slots are not
-   represented by the current 16-parameter UI buffer. */
+/* Parameter label maps follow Roland's documented order, including sequence-wide controls after each 16-step block. */
 static const char sonicell_mfx_names[] =
     "THRU\0"
     "EQUALIZER\0"
@@ -2048,7 +2010,7 @@ static void __attribute__((noinline)) paint(void)
                     led_set(LED_GRID_L, 5);
                     led_set(LED_GRID_R, 5);
                 } else {
-                    unsigned banks=fx_section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                    unsigned banks=sonicell_effect_param_bank_count(fx_section);
                     unsigned bank=sonicell_effect_param_banks[fx_section];
                     led_set(LED_GRID_L, bank>0u ? 5 : 0);
                     led_set(LED_GRID_R, bank+1u<banks ? 5 : 0);
@@ -2905,7 +2867,7 @@ static void __attribute__((noinline)) render(void)
     /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
     if (mode == MODE_DRUM) {
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-        unsigned bank = sonicell_effect_param_banks[section] % SONICELL_EFFECT_PARAM_BANKS;
+        unsigned bank = sonicell_effect_param_banks[section] % sonicell_effect_param_bank_count(section);
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0}, value[16];
         char *h = heading;
@@ -4258,7 +4220,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     if (sonicell_mfx_output_page) sonicell_mfx_output_request_all(section);
                     dirty=true;
                 } else if (!sonicell_mfx_output_page) {
-                    unsigned banks=section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                    unsigned banks=sonicell_effect_param_bank_count(section);
                     unsigned bank=sonicell_effect_param_banks[section];
                     if (idx==IN_GRID_L && bank>0u) bank--;
                     if (idx==IN_GRID_R && bank+1u<banks) bank++;
