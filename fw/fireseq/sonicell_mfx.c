@@ -223,11 +223,12 @@ uint32_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
     uint32_t refresh=0u;
     if(!old_values||!new_values)return 0u;
     for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
-        if(!(new_valid_mask&(uint16_t)(1u<<p)))continue;
-        if((old_valid_mask&(uint16_t)(1u<<p))&&old_values[p]==new_values[p])continue;
+        uint32_t parameter_bit=UINT32_C(1)<<p;
+        if(!(new_valid_mask&parameter_bit))continue;
+        if((old_valid_mask&parameter_bit)&&old_values[p]==new_values[p])continue;
         unsigned peer=sonicell_effect_param_mode_peer(effect_type,p,new_values[p]);
         if(peer<SONICELL_EFFECT_PARAM_COUNT&&!(new_valid_mask&(uint16_t)(1u<<peer)))
-            refresh|=(uint16_t)(1u<<peer);
+            refresh|=(UINT32_C(1)<<peer);
     }
     return refresh;
 }
