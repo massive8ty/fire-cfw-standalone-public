@@ -116,6 +116,68 @@ int main(void)
         assert(sonicell_mfx_param_info(1u,10u,&info));
         assert(info.minimum==0 && info.maximum==127);
     }
+    /* Complete EQ 01 control contract: metadata, encoder increments,
+       boundary clamping, formatting, and all eleven RQ1 parameter addresses. */
+    {
+        static const uint8_t expected_addresses[11][4]={
+            {0x10,0x00,0x02,0x11},{0x10,0x00,0x02,0x15},
+            {0x10,0x00,0x02,0x19},{0x10,0x00,0x02,0x1d},
+            {0x10,0x00,0x02,0x21},{0x10,0x00,0x02,0x25},
+            {0x10,0x00,0x02,0x29},{0x10,0x00,0x02,0x2d},
+            {0x10,0x00,0x02,0x31},{0x10,0x00,0x02,0x35},
+            {0x10,0x00,0x02,0x39}
+        };
+        static const unsigned gains[4]={1u,3u,6u,9u};
+        static const int8_t q_values[5]={5,10,20,40,80};
+        sonicell_mfx_param_info_t info;
+        char shown[20];
+        for(unsigned p=0;p<11u;p++){
+            assert(sonicell_effect_param_request_build(message,sizeof message,0x10u,
+                SONICELL_SECTION_MFX1,p)==SONICELL_EFFECT_PARAM_REQUEST_MAX);
+            assert(memcmp(message+7u,expected_addresses[p],4u)==0);
+            assert(sonicell_mfx_param_info(1u,p,&info));
+            assert(info.step==1u && info.scale==1u);
+        }
+        for(unsigned g=0;g<4u;g++){
+            assert(sonicell_mfx_param_info(1u,gains[g],&info));
+            assert(sonicell_mfx_param_adjust(&info,-15,-1)==-15);
+            assert(sonicell_mfx_param_adjust(&info,-15,1)==-14);
+            assert(sonicell_mfx_param_adjust(&info,14,1)==15);
+            assert(sonicell_mfx_param_adjust(&info,15,1)==15);
+            assert(sonicell_mfx_param_adjust(&info,0,-1)==-1);
+            assert(sonicell_mfx_param_format(&info,0,shown,sizeof shown));
+            assert(strcmp(shown,"0 dB")==0);
+            assert(sonicell_mfx_param_format(&info,15,shown,sizeof shown));
+            assert(strcmp(shown,"+15 dB")==0);
+        }
+        for(unsigned p=4u;p<=7u;p+=3u){
+            assert(sonicell_mfx_param_info(1u,p,&info));
+            for(unsigned q=0;q<5u;q++){
+                assert(sonicell_mfx_param_value_valid(&info,q_values[q]));
+                assert(sonicell_mfx_param_adjust(&info,q_values[q],1)==q_values[q<4u?q+1u:4u]);
+                assert(sonicell_mfx_param_adjust(&info,q_values[q],-1)==q_values[q?q-1u:0u]);
+            }
+        }
+        assert(sonicell_mfx_param_info(1u,0u,&info));
+        assert(sonicell_mfx_param_adjust(&info,1,-1)==1);
+        assert(sonicell_mfx_param_adjust(&info,1,1)==2);
+        assert(sonicell_mfx_param_info(1u,8u,&info));
+        assert(sonicell_mfx_param_adjust(&info,1,-1)==1);
+        assert(sonicell_mfx_param_adjust(&info,1,1)==2);
+        assert(sonicell_mfx_param_info(1u,2u,&info));
+        assert(sonicell_mfx_param_adjust(&info,200,-1)==200);
+        assert(sonicell_mfx_param_adjust(&info,200,1)==201);
+        assert(sonicell_mfx_param_adjust(&info,8000,1)==8000);
+        assert(sonicell_mfx_param_format(&info,6300,shown,sizeof shown));
+        assert(strcmp(shown,"6300 Hz")==0);
+        assert(sonicell_mfx_param_info(1u,5u,&info));
+        assert(sonicell_mfx_param_adjust(&info,8000,-1)==7999);
+        assert(sonicell_mfx_param_info(1u,10u,&info));
+        assert(sonicell_mfx_param_adjust(&info,0,-1)==0);
+        assert(sonicell_mfx_param_adjust(&info,127,1)==127);
+        assert(sonicell_mfx_param_format(&info,127,shown,sizeof shown));
+        assert(strcmp(shown,"127")==0);
+    }
     /* Independent SonicCell EQ DT1 response fixtures. These frames are assembled
        from the documented MFX1 parameter address sequence and raw nibble payload;
        deliberately do not call sonicell_effect_param_build(), so request/write
