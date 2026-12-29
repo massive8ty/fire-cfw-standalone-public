@@ -992,6 +992,26 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,200,value,sizeof value) && strcmp(value,"200 Hz")==0);
     }
 
+
+    /* Horizontal MFX columns are 32 px wide: every parameter caption must
+       be reduced to at most five visible characters before it reaches render. */
+    {
+        static const struct { const char *full; const char *short_name; } labels[] = {
+            {"Low Frequency","Low F"}, {"High Gain","High G"},
+            {"Feedback","Fbk"}, {"Preamp Volume","Pre V"},
+            {"Delay1 Time","Dly1"}, {"Sensitivity","Sens"},
+            {"Depth","Dpth"}, {"Band8 (8000Hz","Band8"}
+        };
+        char compact[6];
+        for(unsigned i=0;i<sizeof labels/sizeof labels[0];++i){
+            sonicell_mfx_param_label_compact(labels[i].full,compact);
+            assert(strlen(compact)<=5u);
+            assert(strcmp(compact,labels[i].short_name)==0);
+        }
+        sonicell_mfx_param_label_compact(NULL,compact);
+        assert(compact[0]=='\\0');
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }

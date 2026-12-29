@@ -2906,34 +2906,6 @@ static void draw_patch_view(void)
     scr_lines_invert(lines, (uint8_t)(1u << (selected_row > 3 ? 3 : selected_row)));
 }
 
-static void sonicell_mfx_label_compact(const char *source, char out[13])
-{
-    static const struct { const char *from; const char *to; } abbreviations[] = {
-        {"Frequency","Freq"},{"Sensitivity","Sens"},{"Resonance","Res"},
-        {"Modulation","Mod"},{"Acceleration","Accel"},{"Feedback","Fbk"},
-        {"Balance","Bal"},{"Threshold","Thresh"},{"Parameter","Param"},
-        {"Velocity","Vel"},{"Position","Pos"}
-    };
-    char expanded[48]; size_t n=0;
-    if (!source) source="";
-    while (*source && n+1u<sizeof expanded) expanded[n++]=*source++;
-    expanded[n]='\0';
-    for (unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a) {
-        char *at=strstr(expanded,abbreviations[a].from);
-        if (at) {
-            char temp[48]; size_t prefix=(size_t)(at-expanded);
-            size_t replacement=strlen(abbreviations[a].to);
-            size_t suffix=strlen(at+strlen(abbreviations[a].from));
-            memcpy(temp,expanded,prefix);
-            memcpy(temp+prefix,abbreviations[a].to,replacement);
-            memcpy(temp+prefix+replacement,at+strlen(abbreviations[a].from),suffix+1u);
-            memcpy(expanded,temp,sizeof expanded);
-        }
-    }
-    size_t i=0; while(i<12u && expanded[i]) { out[i]=expanded[i]; ++i; }
-    out[i]='\0';
-}
-
 static void __attribute__((noinline)) render(void)
 {
     char buf[24], *o;
@@ -2974,10 +2946,8 @@ static void __attribute__((noinline)) render(void)
             bool active = label[0] && native &&
                 sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask);
             if (active) {
-                char compact_label[13], shown[16];
-                sonicell_mfx_label_compact(label, compact_label);
-                /* Five characters fit a 32-pixel column at the OLED's 6px font. */
-                compact_label[5] = '\0';
+                char compact_label[6], shown[16];
+                sonicell_mfx_param_label_compact(label, compact_label);
                 int label_width = (int)strlen(compact_label) * 6;
                 draw_text(x + (32 - label_width) / 2, 19, compact_label, 1);
                 if (sonicell_effect_param_valid[section][parameter]) {

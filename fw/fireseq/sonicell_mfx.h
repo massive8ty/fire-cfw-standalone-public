@@ -87,6 +87,8 @@ typedef struct {
 bool sonicell_mfx_param_info(unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
 bool sonicell_effect_param_info(unsigned section, unsigned effect_type, unsigned parameter, sonicell_mfx_param_info_t *info);
 uint8_t sonicell_effect_param_label_id(unsigned section, unsigned effect_type, unsigned parameter);
+/* Convert a full metadata label to a readable OLED label of at most five characters. */
+void sonicell_mfx_param_label_compact(const char *source, char out[6]);
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info, int32_t raw);
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info, int32_t wire_value, int32_t *value);
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info, int32_t value, int32_t *wire_value);

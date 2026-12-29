@@ -824,3 +824,36 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
     return (int32_t)next;
 }
 
+
+void sonicell_mfx_param_label_compact(const char *source,char out[6])
+{
+    static const struct { const char *from; const char *to; } abbreviations[] = {
+        {"Frequency","Freq"},{"Sensitivity","Sens"},{"Resonance","Res"},
+        {"Modulation","Mod"},{"Acceleration","Accel"},{"Feedback","Fbk"},
+        {"Balance","Bal"},{"Threshold","Thrs"},{"Parameter","Param"},
+        {"Velocity","Vel"},{"Position","Pos"},{"Preamp","Pre"},
+        {"Delay","Dly"},{"Level","Lvl"},{"Depth","Dpth"},
+        {"Width","Wdth"},{"Phase","Phas"}
+    };
+    char expanded[48];size_t n=0u;
+    if(!out)return;
+    out[0]='\0';
+    if(!source)return;
+    while(*source&&n+1u<sizeof expanded)expanded[n++]=*source++;
+    expanded[n]='\0';
+    for(unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a){
+        char *at=strstr(expanded,abbreviations[a].from);
+        if(at){
+            char temp[48];size_t prefix=(size_t)(at-expanded);
+            size_t old_len=strlen(abbreviations[a].from),new_len=strlen(abbreviations[a].to);
+            size_t suffix=strlen(at+old_len);
+            memcpy(temp,expanded,prefix);
+            memcpy(temp+prefix,abbreviations[a].to,new_len);
+            memcpy(temp+prefix+new_len,at+old_len,suffix+1u);
+            memcpy(expanded,temp,sizeof expanded);
+        }
+    }
+    size_t i=0u;while(i<5u&&expanded[i]){out[i]=expanded[i];++i;}
+    while(i&&out[i-1u]==' ')--i;
+    out[i]='\0';
+}
