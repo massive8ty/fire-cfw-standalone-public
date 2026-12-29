@@ -642,6 +642,20 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     *i=mfx_defs[n];
     /* Auto Wah exposes only LPF/BPF; the shared simple-filter enum used by
        chorus/flanger effects (OFF/LPF/HPF) is not valid for this parameter. */
+    if(e==1u){
+        /* EQUALIZER parameter order: Low Freq, Low Gain, Mid1 Freq/Gain/Q,
+           Mid2 Freq/Gain/Q, High Freq, High Gain, Level. The packed generic
+           metadata was misaligned from parameter 4 onward. */
+        if(p==1u || p==3u || p==6u || p==9u || p==10u){
+            *i=mfx_defs[2]; /* -15..+15 dB */
+        }else if(p==2u || p==5u){
+            *i=mfx_defs[3]; /* Mid-band frequency, 200..8000 Hz */
+        }else if(p==4u || p==7u){
+            *i=mfx_defs[4]; /* Mid-band Q choices */
+        }else if(p==8u){
+            *i=mfx_defs[5]; /* High-band frequency choices */
+        }
+    }
     if(e==8u&&p==0u)i->discrete_id=DISC_AUTO_WAH_FILTER;
     if(e==6u){
         /* STEP FILTER (Owner's Manual p.195): after the sixteen step values,
