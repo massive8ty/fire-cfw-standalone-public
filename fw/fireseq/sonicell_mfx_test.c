@@ -1325,9 +1325,10 @@ int main(void)
             }
         };
         static const unsigned counts[2] = {11u,10u};
-        uint8_t effect_types[SONICELL_SECTION_COUNT] = {1u,2u,0u,0u};
+        uint8_t effect_types[SONICELL_SECTION_COUNT] = {1u,0u,0u,0u};
         for (unsigned effect_index=0u; effect_index<2u; ++effect_index) {
             unsigned effect=effect_index+1u;
+            effect_types[SONICELL_SECTION_MFX1]=(uint8_t)effect;
             for (unsigned p=0u; p<counts[effect_index]; ++p) {
                 sonicell_mfx_param_info_t info;
                 uint8_t address[4];
