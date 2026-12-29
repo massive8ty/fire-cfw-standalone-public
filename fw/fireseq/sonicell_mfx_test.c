@@ -65,7 +65,7 @@ int main(void)
         };
         sonicell_mfx_param_info_t info;
         char shown[20], compact[6];
-        int32_t wire=0;
+        int32_t wire=0, semantic_decoded=0;
         unsigned section=99u,parameter=99u;
         int16_t decoded=INT16_MIN;
         types[SONICELL_SECTION_MFX1]=1u;
@@ -104,8 +104,8 @@ int main(void)
             assert(info.minimum==-15 && info.maximum==15 &&
                    info.unit==SONICELL_MFX_UNIT_DB);
             assert(sonicell_mfx_param_encode_wire(&info,-13,&wire) && wire==2);
-            assert(sonicell_mfx_param_decode_wire(&info,wire,&decoded));
-            assert(decoded==-13);
+            assert(sonicell_mfx_param_decode_wire(&info,wire,&semantic_decoded));
+            assert(semantic_decoded==-13);
             assert(sonicell_mfx_param_format(&info,decoded,shown,sizeof shown));
             assert(strcmp(shown,"-13 dB")==0);
         }
