@@ -496,6 +496,8 @@ int main(void)
         assert(sonicell_effect_param_is_active(46,11,values,valid));
         assert(!sonicell_effect_param_is_active(45,2,values,0u));
         assert(sonicell_effect_param_is_active(44,0,values,0u));
+        assert(sonicell_effect_param_mode_peer(8,9,0)==5u);
+        assert(sonicell_effect_param_mode_peer(8,9,1)==5u);
         assert(sonicell_effect_param_mode_peer(45,0,0)==1u);
         assert(sonicell_effect_param_mode_peer(45,0,1)==2u);
         assert(sonicell_effect_param_mode_peer(45,5,1)==7u);
@@ -506,7 +508,7 @@ int main(void)
            reject invalid selector values/unsupported effect positions. */
         {
             static const struct { unsigned effect,mode,numeric,note; } pairs[] = {
-                {45u,0u,1u,2u},{45u,5u,6u,7u},
+                {8u,9u,5u,5u},{45u,0u,1u,2u},{45u,5u,6u,7u},
                 {46u,0u,1u,2u},{46u,3u,4u,5u},{46u,9u,10u,11u}
             };
             for(unsigned i=0;i<sizeof pairs/sizeof pairs[0];++i){
@@ -526,7 +528,7 @@ int main(void)
                 values[m]=0;
             }
             for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
-                if(e==45u||e==46u)continue;
+                if(e==8u||e==45u||e==46u)continue;
                 for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
                     assert(sonicell_effect_param_mode_peer(e,p,0)==SONICELL_EFFECT_PARAM_COUNT);
             }

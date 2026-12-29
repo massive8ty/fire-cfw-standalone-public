@@ -180,7 +180,9 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value)
 {
     if(mode_value!=0&&mode_value!=1)return SONICELL_EFFECT_PARAM_COUNT;
-    if(effect_type==45u){
+    if(effect_type==8u){
+        if(mode_parameter==9u)return 5u;
+    }else if(effect_type==45u){
         if(mode_parameter==0u)return mode_value==0?1u:2u;
         if(mode_parameter==5u)return mode_value==0?6u:7u;
     }else if(effect_type==46u){
@@ -195,7 +197,9 @@ bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,con
 {
     unsigned mode=SONICELL_EFFECT_PARAM_COUNT;
     if(!values||parameter>=SONICELL_EFFECT_PARAM_COUNT)return false;
-    if(effect_type==45u){
+    if(effect_type==8u){
+        if(parameter==9u||parameter==5u)mode=9u;
+    }else if(effect_type==45u){
         if(parameter<=2u)mode=0u;
         else if(parameter>=5u&&parameter<=7u)mode=5u;
     }else if(effect_type==46u){
