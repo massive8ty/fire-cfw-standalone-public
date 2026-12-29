@@ -636,26 +636,6 @@ static uint8_t mfx_count_at(uint8_t effect)
 }
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 {
-#ifdef MFX_EQ_DIAGNOSTIC
-    /* Diagnostic firmware deliberately exposes only the reference EQ effect.
-       The complete 01..65 metadata remains intact below for normal builds. */
-    if(!i||e!=1u||p>=11u)return false;
-    static const sonicell_mfx_param_info_t eq[11] = {
-        {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,DISC_EQ_LOW_FREQ},
-        {-15,15,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DB,0},
-        {200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ,0},
-        {-15,15,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DB,0},
-        {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,DISC_EQ_Q},
-        {200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ,0},
-        {-15,15,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DB,0},
-        {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,DISC_EQ_HIGH_FREQ},
-        {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,DISC_EQ_Q},
-        {-15,15,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DB,0},
-        {0,127,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,0}
-    };
-    *i=eq[p];
-    return true;
-#else
     if(!i||!e||e>65||p>=mfx_count_at((uint8_t)e))return false;
     uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
@@ -698,7 +678,6 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     }
     if(e==65u&&p==2u){i->minimum=5;i->maximum=500;i->scale=1;i->decimals=0;}
     return true;
-#endif
 }
 
 
