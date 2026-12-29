@@ -946,6 +946,44 @@ int main(void)
             &section,&parameter,&value));
     }
 
+    /* EQ acceptance checks: all eleven parameter-specific RQ1 requests must
+       address the documented four-byte value, and bipolar gain values must
+       retain their signed semantic value through the wire codec. */
+    {
+        uint8_t request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        static const unsigned gain_parameters[] = {1u, 3u, 6u, 9u};
+        for (unsigned p = 0u; p < 11u; ++p) {
+            uint8_t expected_address[4] = {0x10u, 0x00u, 0x02u, (uint8_t)(0x11u + p * 4u)};
+            unsigned sum = expected_address[0] + expected_address[1] +
+                           expected_address[2] + expected_address[3] + 4u;
+            assert(sonicell_effect_param_request_build(request, sizeof request,
+                0x10u, SONICELL_SECTION_MFX1, p) == sizeof request);
+            assert(memcmp(request + 7u, expected_address, sizeof expected_address) == 0);
+            assert(request[11] == 0u && request[12] == 0u &&
+                   request[13] == 0u && request[14] == 4u);
+            assert(request[15] == (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu));
+            assert(request[16] == 0xf7u);
+        }
+        for (unsigned g = 0u; g < sizeof gain_parameters / sizeof gain_parameters[0]; ++g) {
+            sonicell_mfx_param_info_t info;
+            char shown[24];
+            assert(sonicell_mfx_param_info(1u, gain_parameters[g], &info));
+            assert(info.minimum == -15 && info.maximum == 15 &&
+                   info.unit == SONICELL_MFX_UNIT_DB && info.discrete_id == 0u);
+            static const int32_t semantic_values[] = {-15, -13, 0, 15};
+            static const int32_t expected_wire[] = {0, 2, 15, 30};
+            for (unsigned v = 0u; v < sizeof semantic_values / sizeof semantic_values[0]; ++v) {
+                int32_t wire = -1, decoded = 999;
+                assert(sonicell_mfx_param_encode_wire(&info, semantic_values[v], &wire));
+                assert(wire == expected_wire[v]);
+                assert(sonicell_mfx_param_decode_wire(&info, wire, &decoded));
+                assert(decoded == semantic_values[v]);
+            }
+            assert(sonicell_mfx_param_format(&info, -13, shown, sizeof shown));
+            assert(strcmp(shown, "-13 dB") == 0);
+        }
+    }
+
     /* Exercise the exact 77-byte bulk DT1 path used when the SonicCell
        returns a whole MFX parameter block. Invalid/unused slots must not
        prevent valid discrete parameters from being populated. */
