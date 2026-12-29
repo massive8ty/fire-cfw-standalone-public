@@ -119,8 +119,8 @@ size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_
 size_t sonicell_effect_param_bulk_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section)
 {
     uint8_t address[4];
-    /* 128 bytes encoded as four 7-bit RQ1 size digits: 0,0,1,0. */
-    static const uint8_t size[4]={0,0,1,0};
+    /* EQUALIZER has 11 documented parameters, four data bytes each: 44 bytes. */
+    static const uint8_t size[4]={0,0,0,44};
     if(!sonicell_effect_param_address(section,0u,address))return 0u;
     return sonicell_rq1_build(out,capacity,device_id,address,size);
 }
@@ -166,16 +166,16 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
     uint8_t address[4];
     unsigned sum=0u;
     uint32_t mask=0u;
-    if(!message||!values||!valid_mask||length!=141u||section>=SONICELL_SECTION_COUNT||
-       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[140]!=0xf7u||
+    if(!message||!values||!valid_mask||length!=57u||section>=SONICELL_SECTION_COUNT||
+       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[56]!=0xf7u||
        !sonicell_effect_param_address(section,0u,address)||memcmp(message+7u,address,4u)!=0)return false;
     for(unsigned i=0;i<4u;i++)sum+=address[i];
-    for(unsigned i=0;i<128u;i++){
+    for(unsigned i=0;i<44u;i++){
         if(message[11u+i]>0x0fu)return false;
         sum+=message[11u+i];
     }
-    if(message[139]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
-    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+    if(message[55]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
+    for(unsigned p=0;p<11u;p++){
         unsigned o=11u+p*4u;
         int32_t wire=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
                      ((int32_t)message[o+2u]<<4)|(int32_t)message[o+3u];
