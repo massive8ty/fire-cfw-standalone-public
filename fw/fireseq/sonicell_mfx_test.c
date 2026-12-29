@@ -1185,6 +1185,15 @@ int main(void)
             {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
             {0,127,SONICELL_MFX_UNIT_NONE,0}
         };
+        static const golden_t e09[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,100,SONICELL_MFX_UNIT_NONE,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-64,63,SONICELL_MFX_UNIT_PAN,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
         static const golden_t e10[] = {
             {0,0,SONICELL_MFX_UNIT_NONE,1},{0,0,SONICELL_MFX_UNIT_NONE,1},
             {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
@@ -1195,7 +1204,7 @@ int main(void)
             {3,e03,sizeof e03/sizeof e03[0]},{4,e04,sizeof e04/sizeof e04[0]},
             {5,e05,sizeof e05/sizeof e05[0]},{6,e06,sizeof e06/sizeof e06[0]},
             {7,e07,sizeof e07/sizeof e07[0]},{8,e08,sizeof e08/sizeof e08[0]},
-            {10,e10,sizeof e10/sizeof e10[0]}
+            {9,e09,sizeof e09/sizeof e09[0]},{10,e10,sizeof e10/sizeof e10[0]}
         };
         for(unsigned c=0;c<sizeof cases/sizeof cases[0];++c){
             assert(cases[c].count>0u);
@@ -1206,7 +1215,6 @@ int main(void)
                 if(g->discrete){
                     assert(info.discrete_id!=0u);
                 }else{
-                    if(info.discrete_id!=0u){fprintf(stderr,"JOB659 golden mismatch: effect=%u parameter=%u discrete_id=%u range=%d..%d unit=%u\n",cases[c].effect,p,info.discrete_id,info.minimum,info.maximum,info.unit);}
                     assert(info.discrete_id==0u);
                     assert(info.minimum==g->lo && info.maximum==g->hi);
                     assert(info.unit==g->unit);
