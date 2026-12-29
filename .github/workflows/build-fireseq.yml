@@ -31,21 +31,50 @@ jobs:
           arm-none-eabi-gcc --version
 
       - name: Download TinyUSB and STM32F4 dependencies
+        timeout-minutes: 10
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
+          set -euo pipefail
           mkdir -p "$HOME/fire_fw/deps"
-          # Restore the exact TinyUSB revision used by the USB-enumeration diagnostic
-          # and the successful public v0.49b baseline: 9beae8daa59b67bcf401eea3310c21827cf2105d.
-          # Pin the two STM32F4/CMSIS dependencies exactly as that diagnostic did.
-          git clone https://github.com/hathach/tinyusb.git "$HOME/fire_fw/deps/tinyusb"
-          git -C "$HOME/fire_fw/deps/tinyusb" checkout --detach 9beae8daa59b67bcf401eea3310c21827cf2105d
 
-          git init "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4"
-          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" fetch --depth 1 https://github.com/STMicroelectronics/cmsis_device_f4.git 3c77349ce04c8af401454cc51f85ea9a50e34fc1
-          git -C "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" checkout --detach FETCH_HEAD
+          # Fetch only the exact pinned commits. A full TinyUSB clone is unnecessary
+          # and can stall while transferring unrelated history. Keep these revisions
+          # unchanged: this is a download optimisation, not a dependency upgrade.
+          fetch_pinned() {
+            local destination="$1"
+            local remote="$2"
+            local revision="$3"
+            git init "$destination"
+            git -C "$destination" remote add origin "$remote"
+            local attempt
+            for attempt in 1 2 3; do
+              if timeout 150s git -C "$destination" -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --depth 1 origin "$revision"; then
+                git -C "$destination" checkout --detach FETCH_HEAD
+                return 0
+              fi
+              echo "Fetch attempt $attempt failed for $remote; retrying pinned revision"
+              sleep "$((attempt * 3))"
+            done
+            echo "Unable to fetch pinned dependency $remote at $revision" >&2
+            return 1
+          }
 
-          git init "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5"
-          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" fetch --depth 1 https://github.com/ARM-software/CMSIS_5.git 2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
-          git -C "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" checkout --detach FETCH_HEAD
+          fetch_pinned "$HOME/fire_fw/deps/tinyusb" \
+            https://github.com/hathach/tinyusb.git \
+            9beae8daa59b67bcf401eea3310c21827cf2105d
+
+          fetch_pinned "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4" \
+            https://github.com/STMicroelectronics/cmsis_device_f4.git \
+            3c77349ce04c8af401454cc51f85ea9a50e34fc1
+
+          fetch_pinned "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5" \
+            https://github.com/ARM-software/CMSIS_5.git \
+            2b7495b8535bdcb306dac29b9ded4cfb679d7e5c
+
+          test -f "$HOME/fire_fw/deps/tinyusb/src/tusb.c"
+          test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
+          test -d "$HOME/fire_fw/deps/tinyusb/lib/CMSIS_5/CMSIS/Core/Include"
 
           test -f "$HOME/fire_fw/deps/tinyusb/src/tusb.c"
           test -d "$HOME/fire_fw/deps/tinyusb/hw/mcu/st/cmsis_device_f4/Include"
