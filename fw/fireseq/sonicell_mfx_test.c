@@ -150,8 +150,12 @@ int main(void)
             for(unsigned i=0;i<4u;i++)sum+=frame[11u+i];
             frame[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
             frame[16]=0xf7u;
-            assert(sonicell_effect_param_response_decode(frame,sizeof frame,
-                types,&section,&parameter,&decoded));
+            if(!sonicell_effect_param_response_decode(frame,sizeof frame,
+                types,&section,&parameter,&decoded)){
+                fprintf(stderr,"EQ fixture decode failed p=%u wire=%ld address=%02x:%02x:%02x:%02x checksum=%02x\\n",
+                    p,(long)wire_values[p],frame[7],frame[8],frame[9],frame[10],frame[15]);
+                return 1;
+            }
             assert(section==SONICELL_SECTION_MFX1 && parameter==p);
             assert(decoded==semantic_values[p]);
         }
