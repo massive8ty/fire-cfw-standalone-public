@@ -146,20 +146,20 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
     return true;
 }
 
-bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t length,unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint16_t *valid_mask)
+bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t length,unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t *valid_mask)
 {
     uint8_t address[4];
     unsigned sum=0u;
-    uint16_t mask=0u;
-    if(!message||!values||!valid_mask||length!=77u||section>=SONICELL_SECTION_COUNT||
-       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[76]!=0xf7u||
+    uint32_t mask=0u;
+    if(!message||!values||!valid_mask||length!=141u||section>=SONICELL_SECTION_COUNT||
+       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[140]!=0xf7u||
        !sonicell_effect_param_address(section,0u,address)||memcmp(message+7u,address,4u)!=0)return false;
     for(unsigned i=0;i<4u;i++)sum+=address[i];
-    for(unsigned i=0;i<64u;i++){
+    for(unsigned i=0;i<128u;i++){
         if(message[11u+i]>0x0fu)return false;
         sum+=message[11u+i];
     }
-    if(message[75]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
+    if(message[139]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
     for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
         unsigned o=11u+p*4u;
         int32_t wire=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
@@ -171,7 +171,7 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
            !sonicell_mfx_param_decode_wire(&info,wire-32768,&semantic)||
            semantic<INT16_MIN||semantic>INT16_MAX)continue;
         values[p]=(int16_t)semantic;
-        mask|=(uint16_t)(1u<<p);
+        mask|=(uint32_t)(1u<<p);
     }
     *valid_mask=mask;
     return true;
@@ -194,8 +194,8 @@ unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_para
 }
 
 uint16_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
-    const int16_t old_values[SONICELL_EFFECT_PARAM_COUNT],uint16_t old_valid_mask,
-    const int16_t new_values[SONICELL_EFFECT_PARAM_COUNT],uint16_t new_valid_mask)
+    const int16_t old_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t old_valid_mask,
+    const int16_t new_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t new_valid_mask)
 {
     uint16_t refresh=0u;
     if(!old_values||!new_values)return 0u;
@@ -209,7 +209,7 @@ uint16_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
     return refresh;
 }
 
-bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint16_t valid_mask)
+bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t valid_mask)
 {
     unsigned mode=SONICELL_EFFECT_PARAM_COUNT;
     if(!values||parameter>=SONICELL_EFFECT_PARAM_COUNT)return false;
