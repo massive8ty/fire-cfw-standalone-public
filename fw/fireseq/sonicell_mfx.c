@@ -643,6 +643,17 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     /* Auto Wah exposes only LPF/BPF; the shared simple-filter enum used by
        chorus/flanger effects (OFF/LPF/HPF) is not valid for this parameter. */
     if(e==8u&&p==0u)i->discrete_id=DISC_AUTO_WAH_FILTER;
+    if(e==6u){
+        /* STEP FILTER (Owner's Manual p.195): after the sixteen step values,
+           the documented order is Rate, Attack, Filter Type, Filter Slope,
+           Filter Resonance, Filter Gain Level, Output Level. The packed map
+           had these final slots shifted onto unrelated shared definitions. */
+        if(p==18u)i->discrete_id=DISC_FILTER_TYPE;
+        else if(p==19u)i->discrete_id=DISC_FILTER_SLOPE;
+        else if(p==20u){*i=mfx_defs[6];}
+        else if(p==21u){*i=mfx_defs[10];}
+        else if(p==22u){*i=mfx_defs[6];}
+    }
     if(e==57u){
         /* LOFI COMPRESS has eight documented parameters. The compact shared
            metadata IDs previously decoded these first four slots using
