@@ -571,18 +571,18 @@ MFX_INFO(-100,100,2,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids_packed[66] = {
+static const uint8_t mfx_ids_packed[75] = {
     64, 32, 12, 2, 49, 8, 68, 33, 24, 130, 32, 8, 130, 32, 8, 132,
     113, 28, 7, 98, 32, 6, 98, 24, 137, 178, 8, 130, 193, 52, 134, 161,
     32, 206, 99, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24,
     6, 100, 52, 142, 177, 28, 134, 33, 8, 6, 100, 24, 70, 244, 24, 146,
-    32, 0
+    32, 24, 136, 49, 77, 143, 129, 24, 148, 32, 84
 };
 static const uint8_t mfx_cnt_packed[7] = {
-    96, 41, 101, 214, 45, 11, 0
+    96, 41, 101, 214, 45, 171, 1
 };
 static const uint8_t mfx_off_packed[13] = {
-    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 0, 0
+    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 1
 };
 static uint8_t mfx_id_at(uint16_t index)
 {
