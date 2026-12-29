@@ -91,6 +91,12 @@ int main(void)
     {
         static const uint8_t expected[4][4]={{0x10,0,0x02,0x11},{0x10,0,0x08,0x11},{0x10,0,0x0a,0x11},{0x10,0,0x04,0x04}};
         uint8_t msg[SONICELL_EFFECT_PARAM_MESSAGE_MAX],rq[SONICELL_EFFECT_PARAM_REQUEST_MAX],addr[4];
+        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq,0x10u,SONICELL_SECTION_MFX1)==17u);
+        assert(rq[0]==0xf0u && rq[6]==0x11u);
+        assert(rq[7]==0x10u && rq[8]==0u && rq[9]==0x02u && rq[10]==0x11u);
+        assert(rq[11]==0u && rq[12]==0u && rq[13]==1u && rq[14]==0u && rq[16]==0xf7u);
+        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq-1u,0x10u,0u)==0u);
+        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq,0x10u,4u)==0u);
         for(unsigned section=0;section<4;section++){
             uint8_t addr[4]; unsigned ps=99,pi=99; int32_t value=99999;
             assert(sonicell_effect_param_address(section,0,addr)); assert(memcmp(addr,expected[section],4)==0);
