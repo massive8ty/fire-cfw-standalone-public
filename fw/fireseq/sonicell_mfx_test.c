@@ -1121,6 +1121,51 @@ int main(void)
         assert(total>0u);
     }
 
+    /* Exercise the complete single-parameter SysEx readback pipeline for
+       every documented parameter of every supported MFX effect (01..65).
+       Metadata-only round trips are insufficient: this verifies address
+       routing, DT1 payload parsing, effect-specific semantic decoding and
+       the returned parameter index/value as used by the live firmware. */
+    {
+        uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+        uint8_t effect_types[SONICELL_SECTION_COUNT] = {0u, 0u, 0u, 0u};
+        unsigned checked = 0u;
+        for (unsigned effect = 1u; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            effect_types[SONICELL_SECTION_MFX1] = (uint8_t)effect;
+            for (unsigned parameter = 0u; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                int32_t semantic = 0, wire = 0;
+                unsigned decoded_section = 99u, decoded_parameter = 99u;
+                int16_t decoded_value = INT16_MIN;
+                if (!sonicell_mfx_param_info(effect, parameter, &info)) break;
+                if (info.discrete_id) {
+                    bool found = false;
+                    for (int32_t candidate = -256; candidate <= 512; ++candidate) {
+                        if (sonicell_mfx_param_value_valid(&info, candidate)) {
+                            semantic = candidate;
+                            found = true;
+                            break;
+                        }
+                    }
+                    assert(found);
+                } else {
+                    semantic = info.minimum;
+                }
+                assert(sonicell_mfx_param_encode_wire(&info, semantic, &wire));
+                size_t length = sonicell_effect_param_build(message, sizeof message,
+                    0x10u, SONICELL_SECTION_MFX1, parameter, wire);
+                assert(length == sizeof message);
+                assert(sonicell_effect_param_response_decode(message, length,
+                    effect_types, &decoded_section, &decoded_parameter, &decoded_value));
+                assert(decoded_section == SONICELL_SECTION_MFX1);
+                assert(decoded_parameter == parameter);
+                assert(decoded_value == semantic);
+                ++checked;
+            }
+        }
+        assert(checked > 500u);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
