@@ -496,6 +496,13 @@ int main(void)
         assert(sonicell_effect_param_is_active(46,11,values,valid));
         assert(!sonicell_effect_param_is_active(45,2,values,0u));
         assert(sonicell_effect_param_is_active(44,0,values,0u));
+        assert(sonicell_effect_param_mode_peer(45,0,0)==1u);
+        assert(sonicell_effect_param_mode_peer(45,0,1)==2u);
+        assert(sonicell_effect_param_mode_peer(45,5,1)==7u);
+        assert(sonicell_effect_param_mode_peer(46,3,0)==4u);
+        assert(sonicell_effect_param_mode_peer(46,9,1)==11u);
+        assert(sonicell_effect_param_mode_peer(46,8,1)==SONICELL_EFFECT_PARAM_COUNT);
+
     }
 
     /* Roland Owner's Manual effects 49-54: multi-tap, reverse, shuffle and time-control delays. */

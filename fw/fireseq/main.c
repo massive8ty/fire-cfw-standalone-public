@@ -1450,12 +1450,25 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
+    bool mode_changed=sonicell_effect_param_valid[section][parameter] &&
+        sonicell_effect_params[section][parameter]!=semantic_value;
     sonicell_effect_params[section][parameter] = semantic_value;
     sonicell_effect_param_valid[section][parameter] = true;
     sonicell_effect_param_requested[section][parameter] = false;
     sonicell_effect_param_sent[section][parameter] = false;
     sonicell_effect_param_retry_ms[section][parameter] = 0u;
     sonicell_effect_param_attempts[section][parameter] = 0u;
+    if(mode_changed){
+        unsigned peer=sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
+        if(peer<SONICELL_EFFECT_PARAM_COUNT){
+            sonicell_effect_param_valid[section][peer]=false;
+            sonicell_effect_param_requested[section][peer]=false;
+            sonicell_effect_param_sent[section][peer]=false;
+            sonicell_effect_param_retry_ms[section][peer]=0u;
+            sonicell_effect_param_attempts[section][peer]=0u;
+            sonicell_effect_param_request_one(section,peer);
+        }
+    }
     return true;
 }
 
@@ -4426,6 +4439,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     sonicell_effect_param_requested[section][parameter] = false;
                     sonicell_effect_param_sent[section][parameter] = false;
                     sonicell_effect_param_retry_ms[section][parameter] = 0u;
+                    unsigned peer=sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,next);
+                    if(peer<SONICELL_EFFECT_PARAM_COUNT){
+                        sonicell_effect_param_valid[section][peer]=false;
+                        sonicell_effect_param_requested[section][peer]=false;
+                        sonicell_effect_param_sent[section][peer]=false;
+                        sonicell_effect_param_retry_ms[section][peer]=0u;
+                        sonicell_effect_param_attempts[section][peer]=0u;
+                        sonicell_effect_param_request_one(section,peer);
+                    }
                 }
             }
             char display[24];

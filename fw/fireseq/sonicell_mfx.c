@@ -177,23 +177,35 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
     return true;
 }
 
+unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value)
+{
+    if(mode_value!=0&&mode_value!=1)return SONICELL_EFFECT_PARAM_COUNT;
+    if(effect_type==45u){
+        if(mode_parameter==0u)return mode_value==0?1u:2u;
+        if(mode_parameter==5u)return mode_value==0?6u:7u;
+    }else if(effect_type==46u){
+        if(mode_parameter==0u)return mode_value==0?1u:2u;
+        if(mode_parameter==3u)return mode_value==0?4u:5u;
+        if(mode_parameter==9u)return mode_value==0?10u:11u;
+    }
+    return SONICELL_EFFECT_PARAM_COUNT;
+}
+
 bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint16_t valid_mask)
 {
-    unsigned mode=SONICELL_EFFECT_PARAM_COUNT,numeric=SONICELL_EFFECT_PARAM_COUNT,note=SONICELL_EFFECT_PARAM_COUNT;
+    unsigned mode=SONICELL_EFFECT_PARAM_COUNT;
     if(!values||parameter>=SONICELL_EFFECT_PARAM_COUNT)return false;
     if(effect_type==45u){
-        if(parameter<=2u){mode=0u;numeric=1u;note=2u;}
-        else if(parameter>=5u&&parameter<=7u){mode=5u;numeric=6u;note=7u;}
+        if(parameter<=2u)mode=0u;
+        else if(parameter>=5u&&parameter<=7u)mode=5u;
     }else if(effect_type==46u){
-        if(parameter<=2u){mode=0u;numeric=1u;note=2u;}
-        else if(parameter>=3u&&parameter<=5u){mode=3u;numeric=4u;note=5u;}
-        else if(parameter>=9u&&parameter<=11u){mode=9u;numeric=10u;note=11u;}
+        if(parameter<=2u)mode=0u;
+        else if(parameter>=3u&&parameter<=5u)mode=3u;
+        else if(parameter>=9u&&parameter<=11u)mode=9u;
     }
     if(mode==SONICELL_EFFECT_PARAM_COUNT||parameter==mode)return true;
     if(!(valid_mask&(uint16_t)(1u<<mode)))return false;
-    if(values[mode]==0)return parameter==numeric;
-    if(values[mode]==1)return parameter==note;
-    return false;
+    return parameter==sonicell_effect_param_mode_peer(effect_type,mode,values[mode]);
 }
 
 bool sonicell_mfx_output_address(unsigned section,unsigned parameter,uint8_t address[4])
