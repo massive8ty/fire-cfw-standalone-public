@@ -648,7 +648,9 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
            the documented order is Rate, Attack, Filter Type, Filter Slope,
            Filter Resonance, Filter Gain Level, Output Level. The packed map
            had these final slots shifted onto unrelated shared definitions. */
-        if(p==18u)i->discrete_id=DISC_FILTER_TYPE;
+        if(p==16u){*i=mfx_defs[15];}
+        else if(p==17u){*i=mfx_defs[6];}
+        else if(p==18u)i->discrete_id=DISC_FILTER_TYPE;
         else if(p==19u)i->discrete_id=DISC_FILTER_SLOPE;
         else if(p==20u){*i=mfx_defs[6];}
         else if(p==21u){*i=mfx_defs[10];}
