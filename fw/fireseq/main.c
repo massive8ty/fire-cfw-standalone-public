@@ -1355,17 +1355,24 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
         return;
     }
     unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
+    unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
+    bool serial_readback = effect_type == 1u || effect_type == 2u;
     for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter]) continue;
         if (sonicell_effect_param_sent[active_section][parameter]) {
-            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
+            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0) {
+                /* EQ and SPECTRUM use stop-and-wait readback: do not send the
+                   next parameter until this parameter's DT1 response arrives. */
+                if (serial_readback) return;
                 continue;
+            }
             /* Three transmissions total: initial request plus two retries.
                Leave exhausted parameters eligible for an explicit bank refresh. */
             if (sonicell_effect_param_attempts[active_section][parameter] >= 3u) {
                 sonicell_effect_param_requested[active_section][parameter] = false;
                 sonicell_effect_param_sent[active_section][parameter] = false;
                 sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
+                if (serial_readback) continue;
                 continue;
             }
             sonicell_effect_param_sent[active_section][parameter] = false;
