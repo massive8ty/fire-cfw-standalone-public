@@ -292,63 +292,6 @@ enum {
     DISC_MLT_STAGE_PHASER_MODE
 };
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
-static const int8_t d_eq_low_freq[]={1,2};
-
-static const int8_t d_q[]={5,10,20,40,80};
-
-static const int8_t d_eq_high_freq[]={1,2,3};
-
-static const int8_t d_filter_type[]={0,1,2,3};
-
-static const int8_t d_filter_slope[]={-12,-24,-36};
-
-static const int8_t d_on_off[]={0,1};
-
-static const int8_t d_wave[]={0,1,2,3,4};
-
-static const int8_t d_low_boost_width[]={0,1,2};
-
-static const int8_t d_simple_filter[]={0,1,2};
-static const int8_t d_auto_wah_filter[]={0,1};
-static const int8_t d_mlt_stage_phaser_mode[]={0,1,2,3,4,5};
-
-static const int8_t d_polarity[]={0,1};
-
-static const int8_t d_phaser_mode[]={0,1,2};
-
-static const int8_t d_infinite_mode[]={1,2,3,4};
-
-static const int8_t d_vowel[]={0,1,2,3,4};
-
-static const int8_t d_speaker[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};
-
-static const int8_t d_mic[]={1,2,3};
-
-static const int8_t d_slow_fast[]={0,1};
-
-static const int8_t d_inverse_synchro[]={0,1};
-
-static const int8_t d_legato_slash[]={0,1};
-
-static const int8_t d_output_mode[]={0,1};
-static const int8_t d_amp_type[]={0,1,2,3};
-static const int8_t d_preamp_type[]={0,1,2,3,4,5,6,7,8,9,10,11,12};
-static const int8_t d_preamp_gain[]={0,1,2};
-static const int8_t d_ratio[]={0,1,2,3};
-static const int8_t d_gate_mode[]={0,1};
-static const int8_t d_phase[]={0,1};
-static const int8_t d_feedback_mode[]={0,1};
-static const int8_t d_num_note[]={0,1};
-static const int8_t d_note_value[]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21};
-static const int8_t d_tape_mode[]={0,1,2,3,4,5,6};
-static const int8_t d_wp_type[]={0,1};
-static const int8_t d_disc_noise[]={0,1,2,3};
-static const int8_t d_hum_freq[]={50,60};
-static const int8_t d_disc_type[]={0,1,2};
-static const int8_t d_reverb_type[]={0,1,2,3,4,5};
-static const int8_t d_gated_reverb_type[]={0,1,2,3};
-
-
 static const char mfx_label_pool[] =
     "200 Hz\0"
     "400 Hz\0"
@@ -507,55 +450,34 @@ static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
     uint16_t offset=(uint16_t)((word>>shift)&0x03ffu);
     return offset<sizeof mfx_label_pool?offset:UINT16_MAX;
 }
-typedef struct { const int8_t *values; uint8_t count; } mfx_discrete_entry_t;
-#define MFX_ENTRY(v) {v,(uint8_t)(sizeof(v)/sizeof((v)[0]))}
-static const mfx_discrete_entry_t mfx_discrete_entries[] = {
-    {0,0},
-    MFX_ENTRY(d_eq_low_freq),
-    MFX_ENTRY(d_q),
-    MFX_ENTRY(d_eq_high_freq),
-    MFX_ENTRY(d_filter_type),
-    MFX_ENTRY(d_filter_slope),
-    MFX_ENTRY(d_on_off),
-    MFX_ENTRY(d_wave),
-    MFX_ENTRY(d_low_boost_width),
-    MFX_ENTRY(d_simple_filter),
-    MFX_ENTRY(d_polarity),
-    MFX_ENTRY(d_phaser_mode),
-    MFX_ENTRY(d_infinite_mode),
-    MFX_ENTRY(d_vowel),
-    MFX_ENTRY(d_speaker),
-    MFX_ENTRY(d_mic),
-    MFX_ENTRY(d_slow_fast),
-    MFX_ENTRY(d_inverse_synchro),
-    MFX_ENTRY(d_legato_slash),
-    MFX_ENTRY(d_output_mode),
-    MFX_ENTRY(d_amp_type),
-    MFX_ENTRY(d_preamp_type),
-    MFX_ENTRY(d_preamp_gain),
-    MFX_ENTRY(d_ratio),
-    MFX_ENTRY(d_gate_mode),
-    MFX_ENTRY(d_phase),
-    MFX_ENTRY(d_feedback_mode),
-    MFX_ENTRY(d_num_note),
-    MFX_ENTRY(d_note_value),
-    MFX_ENTRY(d_tape_mode),
-    MFX_ENTRY(d_wp_type),
-    MFX_ENTRY(d_disc_noise),
-    MFX_ENTRY(d_hum_freq),
-    MFX_ENTRY(d_disc_type),
-    MFX_ENTRY(d_reverb_type),
-    MFX_ENTRY(d_gated_reverb_type),
-    MFX_ENTRY(d_auto_wah_filter),
-    MFX_ENTRY(d_mlt_stage_phaser_mode)
+static const int8_t mfx_discrete_values[161] = {
+    1, 2, 5, 10, 20, 40, 80, 1, 2, 3, 0, 1, 2, 3, -12, -24, 
+    -36, 0, 1, 0, 1, 2, 3, 4, 0, 1, 2, 0, 1, 2, 0, 1, 
+    0, 1, 2, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 
+    4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 0, 
+    1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 0, 1, 2, 3, 4, 
+    5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 0, 1, 2, 3, 0, 
+    1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 
+    9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 0, 1, 2, 
+    3, 4, 5, 6, 0, 1, 0, 1, 2, 3, 50, 60, 0, 1, 2, 0, 
+    1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 4, 
+    5
 };
-#undef MFX_ENTRY
-static bool mfx_discrete_list(uint8_t id,const int8_t **values,uint8_t *count)
+static const uint8_t mfx_discrete_starts[38] = {
+    0, 0, 2, 7, 10, 14, 17, 19, 24, 27, 30, 32, 35, 39, 44, 60, 
+    63, 65, 67, 69, 71, 75, 88, 91, 95, 97, 99, 101, 103, 125, 132, 134, 
+    138, 140, 143, 149, 153, 155
+};
+static const uint8_t mfx_discrete_counts[38] = {
+    0, 2, 5, 3, 4, 3, 2, 5, 3, 3, 2, 3, 4, 5, 16, 3, 
+    2, 2, 2, 2, 4, 13, 3, 4, 2, 2, 2, 2, 22, 7, 2, 4, 
+    2, 3, 6, 4, 2, 6
+};
+static bool mfx_discrete_list(uint8_t id,const int8_t **values_out,uint8_t *count)
 {
-    if(!values||!count||!id||id>=sizeof mfx_discrete_entries/sizeof mfx_discrete_entries[0])return false;
-    const mfx_discrete_entry_t *entry=&mfx_discrete_entries[id];
-    if(!entry->values||!entry->count)return false;
-    *values=entry->values;*count=entry->count;
+    if(!values_out||!count||!id||id>=38u||!mfx_discrete_counts[id])return false;
+    *values_out=&mfx_discrete_values[mfx_discrete_starts[id]];
+    *count=mfx_discrete_counts[id];
     return true;
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
