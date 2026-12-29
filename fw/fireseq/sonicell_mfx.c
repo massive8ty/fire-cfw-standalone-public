@@ -662,6 +662,11 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
            the shared simple-filter enum used by the packed placeholder. */
         *i=mfx_defs[15];
     }
+    if(e==16u&&p==20u){
+        /* STEP RING MOD parameter 21 is continuous Balance (0–100),
+           not the packed discrete placeholder. */
+        *i=mfx_defs[32];
+    }
     if(e==57u){
         /* LOFI COMPRESS has eight documented parameters. The compact shared
            metadata IDs previously decoded these first four slots using
