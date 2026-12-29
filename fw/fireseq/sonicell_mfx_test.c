@@ -453,9 +453,22 @@ int main(void)
         assert(sonicell_mfx_param_info(45,0,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"MSEC")==0);
         assert(sonicell_mfx_param_info(45,2,&info) && info.discrete_id!=0);
-        assert(sonicell_mfx_param_format(&info,21,label,sizeof label) && strcmp(label,"2/1")==0);
+        {
+            static const char *const divisions[22]={
+                "1/64T","1/64","1/32T","1/32","1/32D","1/16T","1/16","1/16D",
+                "1/8T","1/8","1/8D","1/4T","1/4","1/4D","1/2T","1/2","1/2D",
+                "1/1T","1/1","1/1D","2/1T","2/1"
+            };
+            for(unsigned n=0;n<22u;n++)
+                assert(sonicell_mfx_param_format(&info,(int32_t)n,label,sizeof label) &&
+                       strcmp(label,divisions[n])==0);
+        }
+        assert(sonicell_mfx_param_info(45,0,&info) && info.discrete_id!=0);
+        assert(sonicell_mfx_param_format(&info,0,label,sizeof label) && strcmp(label,"MSEC")==0);
+        assert(sonicell_mfx_param_format(&info,1,label,sizeof label) && strcmp(label,"NOTE")==0);
         assert(sonicell_mfx_param_info(46,9,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_info(46,10,&info) && info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(46,11,&info) && info.discrete_id!=0);
         assert(sonicell_mfx_param_info(47,0,&info) && info.maximum==2600);
         assert(sonicell_mfx_param_info(48,13,&info) && info.maximum==127);
 
