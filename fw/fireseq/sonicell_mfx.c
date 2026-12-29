@@ -152,31 +152,56 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
     return true;
 }
 
+size_t sonicell_effect_param_bulk_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section,unsigned effect_type)
+{
+    uint8_t address[4],size[4];
+    sonicell_mfx_param_info_t info;
+    unsigned count=0u;
+    if(section>=SONICELL_SECTION_COUNT||section==SONICELL_SECTION_CHORUS)return 0u;
+    while(count<SONICELL_EFFECT_PARAM_COUNT&&sonicell_effect_param_info(section,effect_type,count,&info))count++;
+    if(!count||count>SONICELL_EFFECT_PARAM_COUNT||!sonicell_effect_param_address(section,0u,address))return 0u;
+    /* Roland RQ1 size is a four-byte 7-bit quantity: exact documented
+       parameter count multiplied by four wire bytes per parameter. */
+    unsigned bytes=count*4u;
+    size[0]=(uint8_t)((bytes>>21)&0x7fu);
+    size[1]=(uint8_t)((bytes>>14)&0x7fu);
+    size[2]=(uint8_t)((bytes>>7)&0x7fu);
+    size[3]=(uint8_t)(bytes&0x7fu);
+    return sonicell_rq1_build(out,capacity,device_id,address,size);
+}
+
 bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t length,unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t *valid_mask)
 {
     uint8_t address[4];
-    unsigned sum=0u;
+    unsigned count=0u,sum=0u;
     uint32_t mask=0u;
-    if(!message||!values||!valid_mask||length!=141u||section>=SONICELL_SECTION_COUNT||
-       message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||message[6]!=0x12u||message[140]!=0xf7u||
-       !sonicell_effect_param_address(section,0u,address)||memcmp(message+7u,address,4u)!=0)return false;
+    sonicell_mfx_param_info_t info;
+    if(!message||!values||!valid_mask||section>=SONICELL_SECTION_COUNT||section==SONICELL_SECTION_CHORUS||
+       !sonicell_effect_param_address(section,0u,address))return false;
+    while(count<SONICELL_EFFECT_PARAM_COUNT&&sonicell_effect_param_info(section,effect_type,count,&info))count++;
+    if(!count)return false;
+    /* DT1 frame: 7-byte header + 4-byte address + 4*count data +
+       checksum + F7. Reject oversized legacy 32-slot responses. */
+    size_t expected=13u+4u*count;
+    if(length!=expected||message[0]!=0xf0u||message[1]!=0x41u||message[5]!=0x25u||
+       message[6]!=0x12u||message[length-1u]!=0xf7u||
+       memcmp(message+7u,address,4u)!=0)return false;
     for(unsigned i=0;i<4u;i++)sum+=address[i];
-    for(unsigned i=0;i<128u;i++){
+    for(unsigned i=0;i<count*4u;i++){
         if(message[11u+i]>0x0fu)return false;
         sum+=message[11u+i];
     }
-    if(message[139]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
-    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+    if(message[11u+count*4u]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu))return false;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)values[p]=0;
+    for(unsigned p=0;p<count;p++){
         unsigned o=11u+p*4u;
-        int32_t wire=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
-                     ((int32_t)message[o+2u]<<4)|(int32_t)message[o+3u];
-        sonicell_mfx_param_info_t info;
+        int32_t raw=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
+                    ((int32_t)message[o+2u]<<4)|(int32_t)message[o+3u];
         int32_t semantic;
-        values[p]=0;
         if(!sonicell_effect_param_info(section,effect_type,p,&info)||
-           !sonicell_mfx_param_decode_wire(&info,wire-32768,&semantic)||
+           !sonicell_mfx_param_decode_wire(&info,raw-32768,&semantic)||
            semantic<INT16_MIN||semantic>INT16_MAX||
-           !sonicell_mfx_param_value_valid(&info,semantic))continue;
+           !sonicell_mfx_param_value_valid(&info,semantic))return false;
         values[p]=(int16_t)semantic;
         mask|=(uint32_t)(1u<<p);
     }
