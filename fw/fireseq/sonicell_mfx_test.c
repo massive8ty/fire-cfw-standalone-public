@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 int main(void)
 {
@@ -96,7 +97,9 @@ int main(void)
         }
         /* All four EQ gains are bipolar dB controls. In particular, Roland
            wire value 2 must decode to -13 dB, not +2 dB. */
-        for(unsigned p=1u;p<=9u;p+=2u){
+        static const unsigned gain_parameters[4]={1u,3u,6u,9u};
+        for(unsigned g=0;g<4u;g++){
+            unsigned p=gain_parameters[g];
             assert(sonicell_mfx_param_info(1u,p,&info));
             assert(info.minimum==-15 && info.maximum==15 &&
                    info.unit==SONICELL_MFX_UNIT_DB);
