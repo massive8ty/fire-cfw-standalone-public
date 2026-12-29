@@ -1435,15 +1435,14 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
             /* Apply the complete block as one coherent snapshot. In particular,
                process selector changes here too: the bulk path must not bypass
                the same NOTE/Hz-ms peer refresh used by single-parameter replies. */
-            uint16_t changed_mask = 0u;
+            uint16_t old_valid_mask=0u;
+            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+                if(sonicell_effect_param_valid[s][p])old_valid_mask|=(uint16_t)(1u<<p);
+            uint16_t peer_refresh_mask=sonicell_effect_param_peer_refresh_mask(
+                sonicell_effect_type_get(sonicell_effect_types,s),sonicell_effect_params[s],
+                old_valid_mask,values,valid_mask);
             for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
                 if (!(valid_mask & (uint16_t)(1u << p))) continue;
-                /* A first bulk snapshot is also authoritative selector
-                   readback. Treat an uninitialised selector as needing its
-                   peer refresh when that peer is absent from this snapshot. */
-                if (!sonicell_effect_param_valid[s][p] ||
-                    sonicell_effect_params[s][p] != values[p])
-                    changed_mask |= (uint16_t)(1u << p);
                 sonicell_effect_params[s][p] = values[p];
                 sonicell_effect_param_valid[s][p] = true;
                 sonicell_effect_param_requested[s][p] = false;
@@ -1454,13 +1453,8 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
             /* If the paired value was not present/valid in this block, refresh
                it after a selector change. Never discard a peer already supplied
                by the same authoritative SonicCell snapshot. */
-            unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, s);
-            for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-                if (!(changed_mask & (uint16_t)(1u << p))) continue;
-                unsigned peer = sonicell_effect_param_mode_peer(effect_type, p,
-                                                                 sonicell_effect_params[s][p]);
-                if (peer >= SONICELL_EFFECT_PARAM_COUNT ||
-                    (valid_mask & (uint16_t)(1u << peer))) continue;
+            for (unsigned peer = 0; peer < SONICELL_EFFECT_PARAM_COUNT; ++peer) {
+                if (!(peer_refresh_mask & (uint16_t)(1u << peer))) continue;
                 sonicell_effect_param_valid[s][peer] = false;
                 sonicell_effect_param_requested[s][peer] = false;
                 sonicell_effect_param_sent[s][peer] = false;

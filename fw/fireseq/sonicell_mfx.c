@@ -193,6 +193,22 @@ unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_para
     return SONICELL_EFFECT_PARAM_COUNT;
 }
 
+uint16_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
+    const int16_t old_values[SONICELL_EFFECT_PARAM_COUNT],uint16_t old_valid_mask,
+    const int16_t new_values[SONICELL_EFFECT_PARAM_COUNT],uint16_t new_valid_mask)
+{
+    uint16_t refresh=0u;
+    if(!old_values||!new_values)return 0u;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
+        if(!(new_valid_mask&(uint16_t)(1u<<p)))continue;
+        if((old_valid_mask&(uint16_t)(1u<<p))&&old_values[p]==new_values[p])continue;
+        unsigned peer=sonicell_effect_param_mode_peer(effect_type,p,new_values[p]);
+        if(peer<SONICELL_EFFECT_PARAM_COUNT&&!(new_valid_mask&(uint16_t)(1u<<peer)))
+            refresh|=(uint16_t)(1u<<peer);
+    }
+    return refresh;
+}
+
 bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint16_t valid_mask)
 {
     unsigned mode=SONICELL_EFFECT_PARAM_COUNT;

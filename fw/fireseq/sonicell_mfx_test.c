@@ -475,6 +475,33 @@ int main(void)
     }
 
 
+    /* Bulk snapshot peer refresh policy: initial selectors and selector changes
+       request only the selected peer missing from that same snapshot. */
+    {
+        int16_t old_values[SONICELL_EFFECT_PARAM_COUNT]={0};
+        int16_t new_values[SONICELL_EFFECT_PARAM_COUNT]={0};
+        uint16_t mask=0u;
+        new_values[0]=1;
+        mask=sonicell_effect_param_peer_refresh_mask(45,old_values,0u,new_values,(uint16_t)(1u<<0));
+        assert(mask==(uint16_t)(1u<<2));
+        /* If the selected peer is already in the coherent bulk snapshot, do not refresh it. */
+        mask=sonicell_effect_param_peer_refresh_mask(45,old_values,0u,new_values,(uint16_t)((1u<<0)|(1u<<2)));
+        assert(mask==0u);
+        /* An unchanged, previously valid selector must not cause repeat traffic. */
+        old_values[0]=1;
+        mask=sonicell_effect_param_peer_refresh_mask(45,old_values,(uint16_t)(1u<<0),new_values,(uint16_t)(1u<<0));
+        assert(mask==0u);
+        /* Changing the selector from NOTE to numeric requests the newly selected peer. */
+        new_values[0]=0;
+        mask=sonicell_effect_param_peer_refresh_mask(45,old_values,(uint16_t)(1u<<0),new_values,(uint16_t)(1u<<0));
+        assert(mask==(uint16_t)(1u<<1));
+        /* FX46 has independent selector/peer pairs; both missing peers are returned. */
+        memset(old_values,0,sizeof old_values);memset(new_values,0,sizeof new_values);
+        new_values[0]=1;new_values[3]=1;
+        mask=sonicell_effect_param_peer_refresh_mask(46,old_values,0u,new_values,(uint16_t)((1u<<0)|(1u<<3)));
+        assert(mask==(uint16_t)((1u<<2)|(1u<<5)));
+    }
+
     /* Only the parameter matching a confirmed MSEC/NOTE selector is active. */
     {
         int16_t values[SONICELL_EFFECT_PARAM_COUNT]={0};
