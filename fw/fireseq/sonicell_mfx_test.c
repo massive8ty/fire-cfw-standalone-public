@@ -106,7 +106,7 @@ int main(void)
             assert(sonicell_mfx_param_encode_wire(&info,-13,&wire) && wire==2);
             assert(sonicell_mfx_param_decode_wire(&info,wire,&semantic_decoded));
             assert(semantic_decoded==-13);
-            assert(sonicell_mfx_param_format(&info,decoded,shown,sizeof shown));
+            assert(sonicell_mfx_param_format(&info,semantic_decoded,shown,sizeof shown));
             assert(strcmp(shown,"-13 dB")==0);
         }
         assert(sonicell_mfx_param_info(1u,8u,&info) && info.discrete_id!=0u);
