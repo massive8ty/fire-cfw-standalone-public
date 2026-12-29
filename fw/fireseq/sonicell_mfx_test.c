@@ -739,6 +739,22 @@ int main(void)
         assert(wire == 30);
         assert(sonicell_mfx_param_decode_wire(&info, wire, &semantic) && semantic == 15);
 
+        /* Equalizer HGAIN is the fourth-bank's second knob (parameter 9).
+           Check the complete live-readback path at the reported -13 dB value:
+           wire value 2 must decode to -13 dB, never +2 dB. */
+        assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 1, 9, &info));
+        assert(info.minimum == -15 && info.maximum == 15 &&
+               info.unit == SONICELL_MFX_UNIT_DB && info.scale == 1);
+        assert(sonicell_mfx_param_decode_wire(&info, 2, &semantic) && semantic == -13);
+        assert(sonicell_mfx_param_encode_wire(&info, -13, &encoded) && encoded == 2);
+        {
+            char formatted[16];
+            assert(sonicell_mfx_param_format(&info, semantic, formatted, sizeof formatted));
+            assert(strcmp(formatted, "-13 dB") == 0);
+            assert(sonicell_mfx_param_format(&info, 2, formatted, sizeof formatted));
+            assert(strcmp(formatted, "+2 dB") == 0);
+        }
+
         /* Super Filter slope is a negative enum, not a min-offset continuous value. */
         assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1, 5, 1, &info));
         assert(sonicell_mfx_param_encode_wire(&info, -24, &encoded) && encoded == -24);
