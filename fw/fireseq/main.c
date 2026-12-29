@@ -2977,7 +2977,7 @@ static void __attribute__((noinline)) render(void)
                 char compact_label[13], shown[16];
                 sonicell_mfx_label_compact(label, compact_label);
                 /* Five characters fit a 32-pixel column at the OLED's 6px font. */
-                compact_label[5] = '\\0';
+                compact_label[5] = '\0';
                 int label_width = (int)strlen(compact_label) * 6;
                 draw_text(x + (32 - label_width) / 2, 19, compact_label, 1);
                 if (sonicell_effect_param_valid[section][parameter]) {
@@ -2986,7 +2986,7 @@ static void __attribute__((noinline)) render(void)
                     char compact_value[16]; unsigned out = 0u;
                     for (unsigned i = 0; shown[i] && out < 5u; ++i)
                         if (shown[i] != ' ') compact_value[out++] = shown[i];
-                    compact_value[out] = '\\0';
+                    compact_value[out] = '\0';
                     int value_width = (int)out * 6;
                     draw_text(x + (32 - value_width) / 2, 41, compact_value, 1);
                 } else {
