@@ -212,14 +212,7 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value)
 {
     if(mode_value!=0&&mode_value!=1)return SONICELL_EFFECT_PARAM_COUNT;
-    if(effect_type==45u){
-        if(mode_parameter==0u)return mode_value==0?1u:2u;
-        if(mode_parameter==5u)return mode_value==0?6u:7u;
-    }else if(effect_type==46u){
-        if(mode_parameter==0u)return mode_value==0?1u:2u;
-        if(mode_parameter==3u)return mode_value==0?4u:5u;
-        if(mode_parameter==9u)return mode_value==0?10u:11u;
-    }
+    (void)effect_type; (void)mode_parameter; (void)mode_value;
     return SONICELL_EFFECT_PARAM_COUNT;
 }
 
@@ -243,21 +236,8 @@ bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,con
 {
     unsigned mode=SONICELL_EFFECT_PARAM_COUNT;
     if(!values||parameter>=SONICELL_EFFECT_PARAM_COUNT)return false;
-    if(effect_type==45u){
-        if(parameter<=2u)mode=0u;
-        else if(parameter>=5u&&parameter<=7u)mode=5u;
-    }else if(effect_type==46u){
-        if(parameter<=2u)mode=0u;
-        else if(parameter>=3u&&parameter<=5u)mode=3u;
-        else if(parameter>=9u&&parameter<=11u)mode=9u;
-    }
-    /* The MSEC/NOTE selector is an internal mode switch, not an editable
-       parameter. Show only the selected time-value peer in the bank UI. */
-    if((effect_type==45u&&(parameter==0u||parameter==5u))||
-       (effect_type==46u&&(parameter==0u||parameter==3u||parameter==9u)))return false;
-    if(mode==SONICELL_EFFECT_PARAM_COUNT||parameter==mode)return true;
-    if(!(valid_mask&(uint16_t)(1u<<mode)))return false;
-    return parameter==sonicell_effect_param_mode_peer(effect_type,mode,values[mode]);
+    (void)effect_type; (void)valid_mask;
+    return values!=0 && parameter<SONICELL_EFFECT_PARAM_COUNT;
 }
 
 bool sonicell_mfx_output_address(unsigned section,unsigned parameter,uint8_t address[4])
@@ -591,54 +571,18 @@ MFX_INFO(-100,100,2,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE),
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids_packed[535] = {
+static const uint8_t mfx_ids_packed[66] = {
     64, 32, 12, 2, 49, 8, 68, 33, 24, 130, 32, 8, 130, 32, 8, 132,
-    113, 28, 7, 98, 32, 6, 98, 24, 137, 178, 8, 130, 193, 52, 134, 161,
-    32, 206, 99, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24,
-    6, 100, 52, 142, 177, 28, 134, 33, 8, 6, 100, 24, 70, 244, 24, 146,
-    32, 24, 136, 49, 77, 143, 129, 24, 148, 32, 84, 134, 117, 25, 134, 129,
-    25, 143, 145, 25, 154, 33, 8, 6, 102, 60, 70, 102, 104, 155, 33, 8,
-    6, 103, 60, 134, 97, 84, 130, 96, 116, 158, 97, 84, 130, 96, 24, 70,
-    36, 8, 159, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 1,
-    25, 130, 0, 26, 206, 99, 8, 130, 225, 60, 134, 32, 24, 85, 85, 85,
-    85, 85, 85, 85, 85, 85, 85, 85, 85, 134, 97, 24, 134, 97, 24, 134,
-    97, 24, 134, 97, 24, 224, 243, 132, 198, 243, 132, 134, 97, 128, 200, 243,
-    24, 134, 241, 60, 134, 97, 136, 130, 96, 64, 195, 248, 24, 146, 32, 124,
-    6, 52, 140, 143, 33, 105, 130, 240, 25, 208, 48, 62, 134, 164, 109, 130,
-    240, 25, 227, 99, 148, 102, 249, 25, 227, 99, 60, 134, 244, 25, 227, 99,
-    72, 130, 240, 25, 208, 48, 62, 134, 68, 10, 194, 103, 64, 195, 248, 24,
-    146, 70, 10, 194, 103, 64, 195, 248, 24, 146, 182, 145, 130, 240, 25, 195,
-    248, 24, 210, 248, 24, 210, 103, 12, 227, 99, 72, 218, 248, 24, 146, 246,
-    25, 195, 248, 24, 146, 182, 141, 143, 33, 105, 219, 103, 24, 167, 32, 84,
-    134, 113, 10, 66, 101, 24, 6, 114, 10, 66, 101, 24, 6, 114, 10, 66,
-    101, 32, 168, 97, 164, 134, 97, 24, 8, 98, 93, 134, 81, 25, 134, 42,
-    8, 134, 97, 172, 170, 32, 24, 6, 107, 24, 198, 103, 180, 45, 12, 199,
-    218, 43, 8, 159, 225, 194, 218, 91, 9, 194, 103, 200, 237, 172, 189, 114,
-    59, 107, 111, 37, 8, 159, 33, 183, 179, 220, 206, 177, 246, 202, 207, 108,
-    72, 130, 224, 186, 174, 246, 26, 134, 33, 8, 159, 225, 186, 174, 171, 189,
-    134, 97, 24, 130, 240, 25, 174, 235, 186, 218, 91, 85, 85, 101, 24, 134,
-    33, 8, 70, 171, 189, 149, 209, 182, 173, 246, 86, 149, 97, 8, 46, 21,
-    106, 175, 97, 24, 134, 32, 124, 134, 235, 186, 218, 107, 24, 6, 41, 8,
-    159, 209, 134, 218, 91, 9, 194, 103, 184, 161, 246, 86, 130, 240, 25, 183,
-    97, 8, 66, 85, 85, 180, 97, 24, 134, 81, 67, 3, 254, 26, 249, 107,
-    232, 175, 33, 8, 159, 97, 215, 208, 32, 8, 159, 81, 67, 131, 97, 124,
-    70, 40, 124, 134, 97, 236, 134, 97, 24, 134, 97, 24, 159, 225, 255, 173,
-    38, 8, 159, 225, 255, 173, 86, 25, 254, 223, 106, 149, 33, 8, 159, 225,
-    251, 190, 239, 251, 190, 239, 251, 190, 239, 251, 190, 207, 143, 198, 43, 8,
-    159, 209, 143, 163, 32, 124, 6
+    , 113, 28, 7, 98, 32, 6, 98, 24, 137, 178, 8, 130, 193, 52, 134, 161,
+    , 32, 206, 99, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24,
+    , 6, 100, 52, 142, 177, 28, 134, 33, 8, 6, 100, 24, 70, 244, 24, 146,
+    , 32, 0
 };
-static const uint8_t mfx_cnt_packed[42] = {
-    96, 41, 101, 214, 45, 171, 149, 197, 20, 58, 214, 24, 8, 23, 84, 139,
-    33, 132, 22, 107, 171, 61, 99, 16, 130, 230, 156, 149, 30, 100, 14, 194,
-    214, 82, 114, 16, 29, 210, 16, 132, 232, 0
+static const uint8_t mfx_cnt_packed[6] = {
+    96, 41, 101, 214, 45, 11
 };
-static const uint8_t mfx_off_packed[83] = {
-    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 81, 134, 26, 117,
-    4, 178, 200, 36, 154, 192, 98, 11, 47, 204, 112, 115, 206, 61, 1, 49,
-    132, 17, 72, 40, 193, 180, 211, 81, 84, 125, 197, 214, 94, 129, 29, 246,
-    216, 101, 167, 181, 70, 219, 110, 198, 61, 231, 157, 123, 250, 33, 136, 33,
-    138, 53, 10, 185, 36, 149, 98, 202, 169, 103, 160, 133, 74, 170, 169, 170,
-    186, 10, 11
+static const uint8_t mfx_off_packed[12] = {
+    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 0
 };
 static uint8_t mfx_id_at(uint16_t index)
 {
@@ -661,7 +605,7 @@ static uint8_t mfx_count_at(uint8_t effect)
 }
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 {
-    if(!i||!e||e>65||p>=mfx_count_at((uint8_t)e))return false;
+    if(!i||!e||e>9u||p>=mfx_count_at((uint8_t)e))return false;
     uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
@@ -695,27 +639,6 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
         else if(p==21u){*i=mfx_defs[10];}
         else if(p==22u){*i=mfx_defs[6];}
     }
-    if(e==16u&&p==16u){
-        /* STEP RING MOD (Owner's Manual p.198): after the sixteen step
-           values, parameter 17 is Rate (0.05–10.00 Hz or note), not
-           the shared simple-filter enum used by the packed placeholder. */
-        *i=mfx_defs[15];
-    }
-    if(e==16u&&p==20u){
-        /* STEP RING MOD parameter 21 is continuous Balance (0–100),
-           not the packed discrete placeholder. */
-        *i=mfx_defs[31];
-    }
-    if(e==57u){
-        /* LOFI COMPRESS has eight documented parameters. The compact shared
-           metadata IDs previously decoded these first four slots using
-           unrelated ranges, causing bulk readback to reject every value. */
-        if(p==0u){i->minimum=1;i->maximum=6;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;}
-        else if(p==1u){i->minimum=1;i->maximum=9;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;}
-        else if(p==2u){i->minimum=0;i->maximum=2;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=DISC_SIMPLE_FILTER;}
-        else if(p==3u){i->minimum=200;i->maximum=8000;i->step=1;i->scale=1;i->decimals=0;i->discrete_id=0;i->format=SONICELL_MFX_FMT_INTEGER;i->unit=SONICELL_MFX_UNIT_HZ;}
-    }
-    if(e==65u&&p==2u){i->minimum=5;i->maximum=500;i->scale=1;i->decimals=0;}
     return true;
 }
 
