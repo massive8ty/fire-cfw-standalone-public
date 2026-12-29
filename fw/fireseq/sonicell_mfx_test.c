@@ -256,7 +256,7 @@ int main(void)
         assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"2 kHz")==0);
         assert(sonicell_mfx_param_format(&info,3,value,sizeof value) && strcmp(value,"8 kHz")==0);
         {
-            int32_t semantic=0,wire=0;
+            int32_t wire=0;
             assert(sonicell_mfx_param_info(1,9,&info));
             /* Negative-minimum continuous parameters are offset on the wire:
                -15..+15 dB is transmitted as 0..30. */
@@ -972,7 +972,6 @@ int main(void)
             for (int32_t candidate=info.minimum;
                  candidate<=info.maximum; ++candidate) {
                 if (sonicell_mfx_param_encode_wire(&info,candidate,&wire)) {
-                    semantic=candidate;
                     found=true;
                     break;
                 }
