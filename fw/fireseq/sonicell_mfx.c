@@ -656,6 +656,12 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
         else if(p==21u){*i=mfx_defs[10];}
         else if(p==22u){*i=mfx_defs[6];}
     }
+    if(e==16u&&p==16u){
+        /* STEP RING MOD (Owner's Manual p.198): after the sixteen step
+           values, parameter 17 is Rate (0.05–10.00 Hz or note), not
+           the shared simple-filter enum used by the packed placeholder. */
+        *i=mfx_defs[15];
+    }
     if(e==57u){
         /* LOFI COMPRESS has eight documented parameters. The compact shared
            metadata IDs previously decoded these first four slots using
