@@ -809,6 +809,55 @@ int main(void)
         }
     }
 
+    /* Final bipolar audit: every continuous parameter with a negative
+       documented minimum must preserve both endpoints and representative
+       interior values through the wire codec and display formatter. */
+    {
+        unsigned checked = 0u;
+        for (unsigned effect = 1; effect <= SONICELL_MFX_TYPE_MAX; ++effect) {
+            for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
+                sonicell_mfx_param_info_t info;
+                int32_t probes[3], wire = 0, decoded = 0;
+                char formatted[24];
+                if (!sonicell_mfx_param_info(effect, parameter, &info) ||
+                    info.discrete_id || info.minimum >= 0) continue;
+                probes[0] = info.minimum;
+                probes[1] = info.minimum / 2;
+                probes[2] = info.maximum;
+                for (unsigned k = 0; k < 3u; ++k) {
+                    if (!sonicell_mfx_param_value_valid(&info, probes[k])) continue;
+                    assert(sonicell_mfx_param_encode_wire(&info, probes[k], &wire));
+                    assert(sonicell_mfx_param_decode_wire(&info, wire, &decoded));
+                    assert(decoded == probes[k]);
+                    assert(sonicell_mfx_param_format(&info, decoded, formatted, sizeof formatted));
+                    assert(formatted[0] != '\\0');
+                }
+                ++checked;
+            }
+        }
+        assert(checked > 0u);
+    }
+
+    /* Selector transitions must refresh the newly active NOTE/MSEC peer in
+       either direction; cached data from the previous mode is not authoritative. */
+    {
+        int16_t old_values[SONICELL_EFFECT_PARAM_COUNT] = {0};
+        int16_t new_values[SONICELL_EFFECT_PARAM_COUNT] = {0};
+        uint16_t mask;
+        old_values[0] = 0;
+        new_values[0] = 1;
+        mask = sonicell_effect_param_peer_refresh_mask(45, old_values,
+            (uint16_t)((1u << 0) | (1u << 1) | (1u << 2)),
+            new_values, (uint16_t)(1u << 0));
+        assert(mask == (uint16_t)(1u << 2));
+        old_values[0] = 1;
+        new_values[0] = 0;
+        mask = sonicell_effect_param_peer_refresh_mask(45, old_values,
+            (uint16_t)((1u << 0) | (1u << 1) | (1u << 2)),
+            new_values, (uint16_t)(1u << 0));
+        assert(mask == (uint16_t)(1u << 1));
+    }
+
     /* Exhaustively audit every discrete label offset used by all 65 effects.
        A corrupt packed offset must fail closed rather than read outside the pool. */
     {
