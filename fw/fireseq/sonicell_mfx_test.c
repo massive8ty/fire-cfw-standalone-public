@@ -1009,7 +1009,7 @@ int main(void)
             assert(strcmp(compact,labels[i].short_name)==0);
         }
         sonicell_mfx_param_label_compact(NULL,compact);
-        assert(compact[0]=='\\0');
+        assert(compact[0]=='\0');
     }
 
     puts("SonicCell Performance source/section/type/parameter tests: OK");
