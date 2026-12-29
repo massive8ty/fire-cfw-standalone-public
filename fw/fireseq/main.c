@@ -2974,9 +2974,8 @@ static void __attribute__((noinline)) render(void)
                 } else {
                     draw_text(x + 7, 41, "--", 1);
                 }
-            } else {
-                draw_text(x + 7, 29, "--", 1);
             }
+            /* Leave columns beyond this effect's documented parameter count empty. */
             if (k < 3u) draw_vline(x + 31, 14, 60);
         }
         return;
