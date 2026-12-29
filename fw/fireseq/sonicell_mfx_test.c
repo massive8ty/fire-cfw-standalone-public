@@ -1206,7 +1206,7 @@ int main(void)
                 if(g->discrete){
                     assert(info.discrete_id!=0u);
                 }else{
-                    assert(info.discrete_id==0u);
+                    if(info.discrete_id!=0u){fprintf(stderr,"JOB659 golden mismatch: effect=%u parameter=%u discrete_id=%u range=%d..%d unit=%u\\n",cases[c].effect,p,info.discrete_id,info.minimum,info.maximum,info.unit);}\n                    assert(info.discrete_id==0u);
                     assert(info.minimum==g->lo && info.maximum==g->hi);
                     assert(info.unit==g->unit);
                 }
