@@ -9,7 +9,7 @@ OBJCOPY := arm-none-eabi-objcopy
 SIZE    := arm-none-eabi-size
 
 CPU     := -mcpu=cortex-m4 -mthumb -mfloat-abi=hard -mfpu=fpv4-sp-d16
-# -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables: a buffer overrun is caught at the function's return (crash cause "stack smash", main.c)
+# -fstack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables: larger stack-buffer overruns are caught at the function's return (crash cause "stack smash", main.c)
 # -flto (v0.40e): the compiler optimises across every file at once; 5.6 KB smaller, measured 2026-12-01 (main.c marks
 #   __stack_chk_guard `used`, which LTO otherwise drops: it is only referenced by the stack protector's own code)
 # Keep aggregates intact for size (GCC 14.2, measured with LTO).
