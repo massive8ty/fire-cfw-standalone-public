@@ -516,7 +516,7 @@ int main(void)
     {
         int16_t values[SONICELL_EFFECT_PARAM_COUNT]={0};
         uint32_t valid=(uint16_t)((1u<<0)|(1u<<3)|(1u<<5)|(1u<<9));
-        assert(sonicell_effect_param_is_active(45,0,values,valid));
+        assert(!sonicell_effect_param_is_active(45,0,values,valid));
         assert(sonicell_effect_param_is_active(45,1,values,valid));
         assert(!sonicell_effect_param_is_active(45,2,values,valid));
         values[0]=1;
@@ -580,7 +580,7 @@ int main(void)
                 assert(sonicell_effect_param_mode_peer(e,m,-1)==SONICELL_EFFECT_PARAM_COUNT);
                 assert(sonicell_effect_param_mode_peer(e,m,2)==SONICELL_EFFECT_PARAM_COUNT);
                 values[m]=0;
-                assert(sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
+                assert(!sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
                 assert(sonicell_effect_param_is_active(e,n,values,(uint16_t)(1u<<m)));
                 assert(!sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
                 values[m]=1;

@@ -228,6 +228,10 @@ bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,con
         else if(parameter>=3u&&parameter<=5u)mode=3u;
         else if(parameter>=9u&&parameter<=11u)mode=9u;
     }
+    /* The MSEC/NOTE selector is an internal mode switch, not an editable
+       parameter. Show only the selected time-value peer in the bank UI. */
+    if((effect_type==45u&&(parameter==0u||parameter==5u))||
+       (effect_type==46u&&(parameter==0u||parameter==3u||parameter==9u)))return false;
     if(mode==SONICELL_EFFECT_PARAM_COUNT||parameter==mode)return true;
     if(!(valid_mask&(uint16_t)(1u<<mode)))return false;
     return parameter==sonicell_effect_param_mode_peer(effect_type,mode,values[mode]);

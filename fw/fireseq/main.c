@@ -1407,9 +1407,36 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
-    /* A newly selected effect must populate every knob bank, not only the
-       currently visible four parameters. Queue all documented parameters across the 32-slot address space;
-       the paced pump reads them one at a time to avoid flooding USB-MIDI. */
+    /* Delay effects 45/46 expose MSEC/NOTE selector slots. Hide those
+       selectors from the parameter banks and explicitly initialise them to
+       NOTE (1) whenever a new effect type is selected. Cache the write so the
+       request pump does not immediately read the selector back as a user control. */
+    if (section < 3u && (type == 45u || type == 46u)) {
+        static const uint8_t selectors_45[] = {0u, 5u};
+        static const uint8_t selectors_46[] = {0u, 3u, 9u};
+        const uint8_t *selectors = type == 45u ? selectors_45 : selectors_46;
+        unsigned selector_count = type == 45u ? sizeof selectors_45 : sizeof selectors_46;
+        for (unsigned i = 0; i < selector_count; ++i) {
+            unsigned p = selectors[i];
+            sonicell_mfx_param_info_t info;
+            int32_t wire = 0;
+            uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+            if (!sonicell_effect_param_info(section, type, p, &info) ||
+                !sonicell_mfx_param_encode_wire(&info, 1, &wire)) continue;
+            size_t n = sonicell_effect_param_build(message, sizeof message, 0x10u,
+                section, p, wire);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_effect_params[section][p] = 1;
+                sonicell_effect_param_valid[section][p] = true;
+                sonicell_effect_param_requested[section][p] = false;
+                sonicell_effect_param_sent[section][p] = false;
+                sonicell_effect_param_retry_ms[section][p] = 0u;
+                sonicell_effect_param_attempts[section][p] = 0u;
+            }
+        }
+    }
+    /* Populate all documented parameters across all eight banks. Selector
+       slots already initialised above are cached and therefore not re-requested. */
     for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
         sonicell_effect_param_request_one(section, p);
     return true;
