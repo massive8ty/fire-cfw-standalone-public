@@ -491,6 +491,12 @@ int main(void)
         old_values[0]=1;
         mask=sonicell_effect_param_peer_refresh_mask(45,old_values,(uint16_t)(1u<<0),new_values,(uint16_t)(1u<<0));
         assert(mask==0u);
+        /* A single-parameter reply uses the same policy: initial selector
+           readback refreshes its selected peer, not just later changes. */
+        memset(old_values,0,sizeof old_values);memset(new_values,0,sizeof new_values);
+        new_values[0]=1;
+        mask=sonicell_effect_param_peer_refresh_mask(45,old_values,0u,new_values,(uint16_t)(1u<<0));
+        assert(mask==(uint16_t)(1u<<2));
         /* Changing the selector from NOTE to numeric requests the newly selected peer. */
         new_values[0]=0;
         mask=sonicell_effect_param_peer_refresh_mask(45,old_values,(uint16_t)(1u<<0),new_values,(uint16_t)(1u<<0));

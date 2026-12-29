@@ -1471,8 +1471,15 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
-    bool mode_changed=sonicell_effect_param_valid[section][parameter] &&
-        sonicell_effect_params[section][parameter]!=semantic_value;
+    uint16_t old_valid_mask=0u;
+    int16_t new_values[SONICELL_EFFECT_PARAM_COUNT];
+    memcpy(new_values,sonicell_effect_params[section],sizeof new_values);
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+        if(sonicell_effect_param_valid[section][p])old_valid_mask|=(uint16_t)(1u<<p);
+    new_values[parameter]=semantic_value;
+    uint16_t peer_refresh_mask=sonicell_effect_param_peer_refresh_mask(
+        sonicell_effect_type_get(sonicell_effect_types,section),sonicell_effect_params[section],
+        old_valid_mask,new_values,(uint16_t)(1u<<parameter));
     sonicell_effect_params[section][parameter] = semantic_value;
     sonicell_effect_param_valid[section][parameter] = true;
     sonicell_effect_param_requested[section][parameter] = false;
@@ -1482,16 +1489,14 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     /* SonicCell readback is authoritative: never force NOTE on effect load.
        The selector value and its active peer are reflected from the device;
        a user can change Hz/ms versus NOTE on the SonicCell itself. */
-    if(mode_changed){
-        unsigned peer=sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
-        if(peer<SONICELL_EFFECT_PARAM_COUNT){
-            sonicell_effect_param_valid[section][peer]=false;
-            sonicell_effect_param_requested[section][peer]=false;
-            sonicell_effect_param_sent[section][peer]=false;
-            sonicell_effect_param_retry_ms[section][peer]=0u;
-            sonicell_effect_param_attempts[section][peer]=0u;
-            sonicell_effect_param_request_one(section,peer);
-        }
+    for(unsigned peer=0;peer<SONICELL_EFFECT_PARAM_COUNT;peer++){
+        if(!(peer_refresh_mask&(uint16_t)(1u<<peer)))continue;
+        sonicell_effect_param_valid[section][peer]=false;
+        sonicell_effect_param_requested[section][peer]=false;
+        sonicell_effect_param_sent[section][peer]=false;
+        sonicell_effect_param_retry_ms[section][peer]=0u;
+        sonicell_effect_param_attempts[section][peer]=0u;
+        sonicell_effect_param_request_one(section,peer);
     }
     return true;
 }
