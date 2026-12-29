@@ -775,7 +775,7 @@ int main(void)
        still allowing a self-consistent but incorrect catalog to pass round-trip tests. */
     {
         static const uint8_t expected_counts[SONICELL_MFX_TYPE_MAX] = {
-            11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,16,6,6,16,16,11,16,
+            11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,22,6,6,16,16,11,16,
             10,11,12,8,8,8,11,12,13,11,13,15,6,6,8,8,16,6,7,7,11,9,15,16,
             12,14,16,16,13,13,9,9,14,16,8,7,4,13,8,16,16,8,7
         };
@@ -994,6 +994,18 @@ int main(void)
         {sonicell_mfx_param_info_t info;assert(!sonicell_mfx_param_info(6u,23u,&info));}
     }
 
+    /* Roland Owner's Manual: STEP RING MOD has 16 step values plus six controls. */
+    {
+        sonicell_mfx_param_info_t info;
+        for(unsigned p=16u;p<22u;p++) assert(sonicell_mfx_param_info(16u,p,&info));
+        assert(!sonicell_mfx_param_info(16u,22u,&info));
+        assert(strcmp(sonicell_mfx_param_label(16u,16u),"Rate")==0);
+        assert(strcmp(sonicell_mfx_param_label(16u,17u),"Attack")==0);
+        assert(strcmp(sonicell_mfx_param_label(16u,18u),"Low Gain")==0);
+        assert(strcmp(sonicell_mfx_param_label(16u,19u),"High Gain")==0);
+        assert(strcmp(sonicell_mfx_param_label(16u,20u),"Bal")==0);
+        assert(strcmp(sonicell_mfx_param_label(16u,21u),"Level")==0);
+    }
     /* Explicit regression coverage for the reported missing parameter displays.
        VK ROTARY (22) uses two discrete enums; CHORUS (23), FLANGER (24), and
        3D FLANGER (30) expose a real 200..8000 Hz cutoff parameter. */
