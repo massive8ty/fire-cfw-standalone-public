@@ -533,8 +533,11 @@ int main(void)
         assert(sonicell_effect_param_is_active(46,11,values,valid));
         assert(!sonicell_effect_param_is_active(45,2,values,0u));
         assert(sonicell_effect_param_is_active(44,0,values,0u));
-        assert(sonicell_effect_param_mode_peer(8,9,0)==5u);
-        assert(sonicell_effect_param_mode_peer(8,9,1)==5u);
+        /* AUTO WAH has no selector parameter in its 11-item parameter
+           list: index 9 is High Gain and index 5 is Rate. Do not treat
+           High Gain as a hidden NOTE/MSEC selector. */
+        assert(sonicell_effect_param_mode_peer(8,9,0)==SONICELL_EFFECT_PARAM_COUNT);
+        assert(sonicell_effect_param_mode_peer(8,9,1)==SONICELL_EFFECT_PARAM_COUNT);
         assert(sonicell_effect_param_mode_peer(45,0,0)==1u);
         assert(sonicell_effect_param_mode_peer(45,0,1)==2u);
         assert(sonicell_effect_param_mode_peer(45,5,1)==7u);
@@ -547,11 +550,9 @@ int main(void)
            separate selector at slot 9. Both remain visible; current metadata
            does not define distinct numeric/NOTE peer slots for this effect. */
         values[9]=0;
-        assert(sonicell_effect_param_is_active(8,9,values,(uint16_t)(1u<<9)));
-        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<9)));
-        values[9]=1;
-        assert(sonicell_effect_param_is_active(8,9,values,(uint16_t)(1u<<9)));
-        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<9)));
+        assert(sonicell_effect_param_is_active(8,9,values,0u));
+        assert(sonicell_effect_param_is_active(8,5,values,0u));
+        assert(sonicell_effect_param_is_active(8,0,values,0u));
         values[9]=0;
 
         /* Initial selector readback may arrive before its paired parameter.
