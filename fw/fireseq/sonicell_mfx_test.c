@@ -116,6 +116,58 @@ int main(void)
         assert(sonicell_mfx_param_info(1u,10u,&info));
         assert(info.minimum==0 && info.maximum==127);
     }
+    /* Independent SonicCell EQ DT1 response fixtures. These frames are assembled
+       from the documented MFX1 parameter address sequence and raw nibble payload;
+       deliberately do not call sonicell_effect_param_build(), so request/write
+       address bugs cannot make this response test pass by round-trip symmetry. */
+    {
+        static const uint8_t eq_addresses[11][4]={
+            {0x10,0x00,0x02,0x11},{0x10,0x00,0x02,0x15},
+            {0x10,0x00,0x02,0x19},{0x10,0x00,0x02,0x1d},
+            {0x10,0x00,0x02,0x21},{0x10,0x00,0x02,0x25},
+            {0x10,0x00,0x02,0x29},{0x10,0x00,0x02,0x2d},
+            {0x10,0x00,0x02,0x31},{0x10,0x00,0x02,0x35},
+            {0x10,0x00,0x02,0x39}
+        };
+        static const int32_t semantic_values[11]={
+            2,-13,6300,7,3,1250,-4,4,3,-13,100
+        };
+        static const int32_t wire_values[11]={
+            2,2,6300,7,3,1250,11,4,3,2,100
+        };
+        for(unsigned p=0;p<11u;p++){
+            uint8_t frame[17]={0xf0,0x41,0x10,0x00,0x00,0x25,0x12};
+            unsigned sum=0u;
+            unsigned encoded=(unsigned)(wire_values[p]+32768);
+            memcpy(frame+7u,eq_addresses[p],4u);
+            frame[11]=(uint8_t)((encoded>>12)&0x0fu);
+            frame[12]=(uint8_t)((encoded>>8)&0x0fu);
+            frame[13]=(uint8_t)((encoded>>4)&0x0fu);
+            frame[14]=(uint8_t)(encoded&0x0fu);
+            for(unsigned i=0;i<4u;i++)sum+=eq_addresses[p][i];
+            for(unsigned i=0;i<4u;i++)sum+=frame[11u+i];
+            frame[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+            frame[16]=0xf7u;
+            assert(sonicell_effect_param_response_decode(frame,sizeof frame,
+                types,&section,&parameter,&decoded));
+            assert(section==SONICELL_SECTION_MFX1 && parameter==p);
+            assert(decoded==semantic_values[p]);
+        }
+        /* Reject an adjacent address and a checksum-corrupted response. */
+        {
+            uint8_t frame[17]={0xf0,0x41,0x10,0x00,0x00,0x25,0x12,
+                0x10,0x00,0x02,0x12,0x08,0x00,0x00,0x02,0x00,0xf7};
+            unsigned sum=0u;
+            for(unsigned i=7u;i<15u;i++)sum+=frame[i];
+            frame[15]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+            assert(!sonicell_effect_param_response_decode(frame,sizeof frame,
+                types,&section,&parameter,&decoded));
+            frame[7]=0x11u;
+            frame[15]^=1u;
+            assert(!sonicell_effect_param_response_decode(frame,sizeof frame,
+                types,&section,&parameter,&decoded));
+        }
+    }
     puts("SonicCell MFX effects 01-09 metadata/readback tests: OK");
     return 0;
 }
