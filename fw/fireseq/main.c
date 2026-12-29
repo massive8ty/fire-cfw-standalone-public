@@ -1366,9 +1366,12 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                 if (serial_readback) return;
                 continue;
             }
-            /* Three transmissions total: initial request plus two retries.
-               Leave exhausted parameters eligible for an explicit bank refresh. */
-            if (sonicell_effect_param_attempts[active_section][parameter] >= 3u) {
+            /* EQ and SPECTRUM use serial stop-and-wait reads. Give these
+               slower responses five bounded transmissions (initial + four
+               retries); other effects retain the existing three attempts.
+               Exhausted parameters remain eligible for an explicit bank refresh. */
+            unsigned max_attempts = serial_readback ? 5u : 3u;
+            if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
                 sonicell_effect_param_requested[active_section][parameter] = false;
                 sonicell_effect_param_sent[active_section][parameter] = false;
                 sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
