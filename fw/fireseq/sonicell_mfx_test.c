@@ -704,6 +704,7 @@ int main(void)
         assert(n==sizeof message);
         assert(sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
         assert(section==SONICELL_SECTION_MFX1 && parameter==0u && value==1);
+        types[SONICELL_SECTION_MFX1]=23u;
         assert(sonicell_mfx_param_info(23,1,&info));
         assert(sonicell_mfx_param_encode_wire(&info,2000,&wire));
         n=sonicell_effect_param_build(message,sizeof message,0x10u,SONICELL_SECTION_MFX1,1,wire);
