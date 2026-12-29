@@ -818,11 +818,6 @@ static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFF
 static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint32_t sonicell_effect_param_retry_ms[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint8_t sonicell_effect_param_attempts[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-/* EQ bulk snapshot transport state; one RQ1 covers all 32 parameter slots. */
-static bool sonicell_eq_bulk_requested[SONICELL_SECTION_COUNT];
-static bool sonicell_eq_bulk_sent[SONICELL_SECTION_COUNT];
-static uint8_t sonicell_eq_bulk_attempts[SONICELL_SECTION_COUNT];
-static uint32_t sonicell_eq_bulk_retry_ms[SONICELL_SECTION_COUNT];
 static uint32_t sonicell_effect_param_next_send_ms;
 static bool sonicell_mfx_output_page;
 static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
@@ -1300,10 +1295,6 @@ static void sonicell_effect_param_invalidate(unsigned section)
         sonicell_effect_param_retry_ms[section][p] = 0u;
         sonicell_effect_param_attempts[section][p] = 0u;
     }
-    sonicell_eq_bulk_requested[section]=false;
-    sonicell_eq_bulk_sent[section]=false;
-    sonicell_eq_bulk_attempts[section]=0u;
-    sonicell_eq_bulk_retry_ms[section]=0u;
     if(section<3u)for(unsigned p=0;p<SONICELL_MFX_OUTPUT_COUNT;p++){sonicell_mfx_output_valid[section][p]=false;sonicell_mfx_output_requested[section][p]=false;sonicell_mfx_output_sent[section][p]=false;}
 }
 
@@ -1323,12 +1314,6 @@ static void sonicell_effect_param_request_one(unsigned section, unsigned paramet
     if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
         !sonicell_effect_type_valid[section] || sonicell_effect_param_valid[section][parameter] ||
         sonicell_effect_param_requested[section][parameter]) return;
-    /* EQUALIZER is synchronised as one coherent bulk snapshot, never as
-       competing per-parameter requests. */
-    if (sonicell_effect_type_get(sonicell_effect_types,section)==1u) {
-        sonicell_eq_bulk_requested[section]=true;
-        return;
-    }
     sonicell_mfx_param_info_t info;
     if (!sonicell_effect_param_info(section,
             sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
@@ -1371,26 +1356,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     }
     unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
     unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
-    if(effect_type==1u && sonicell_eq_bulk_requested[active_section]) {
-        if(sonicell_eq_bulk_sent[active_section] &&
-           (int32_t)(now_ms-sonicell_eq_bulk_retry_ms[active_section])<0)return;
-        if(sonicell_eq_bulk_attempts[active_section]>=3u) {
-            /* Leave the failed snapshot eligible for a fresh bank/effect request. */
-            sonicell_eq_bulk_sent[active_section]=false;
-            sonicell_eq_bulk_requested[active_section]=false;
-            return;
-        }
-        uint8_t bulk_request[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t bulk_n=sonicell_effect_param_bulk_request_build(bulk_request,sizeof bulk_request,0x10u,active_section);
-        if(bulk_n && midi_sendn(bulk_request,(int)bulk_n)) {
-            sonicell_eq_bulk_sent[active_section]=true;
-            sonicell_eq_bulk_attempts[active_section]++;
-            sonicell_eq_bulk_retry_ms[active_section]=now_ms+500u;
-            sonicell_effect_param_next_send_ms=now_ms+8u;
-        } else sonicell_effect_param_next_send_ms=now_ms+25u;
-        return;
-    }
-    bool serial_readback = effect_type == 2u;
+    bool serial_readback = effect_type == 1u || effect_type == 2u;
     for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter]) continue;
         if (sonicell_effect_param_sent[active_section][parameter]) {
@@ -1440,15 +1406,6 @@ static void sonicell_effect_param_request_bank(unsigned section)
     if (section >= SONICELL_SECTION_COUNT) return;
     if (!sonicell_effect_type_valid[section]) {
         sonicell_effect_type_request(section);
-        return;
-    }
-    if (sonicell_effect_type_get(sonicell_effect_types,section)==1u) {
-        /* A bank change invalidates and refreshes the complete EQ snapshot. */
-        for(unsigned p=0;p<11u;p++)sonicell_effect_param_valid[section][p]=false;
-        sonicell_eq_bulk_requested[section]=true;
-        sonicell_eq_bulk_sent[section]=false;
-        sonicell_eq_bulk_attempts[section]=0u;
-        sonicell_eq_bulk_retry_ms[section]=0u;
         return;
     }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
@@ -1502,15 +1459,8 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     }
     /* Populate all documented parameters across all eight banks. Selector
        slots already initialised above are cached and therefore not re-requested. */
-    if(type==1u && section<3u) {
-        sonicell_eq_bulk_requested[section]=true;
-        sonicell_eq_bulk_sent[section]=false;
-        sonicell_eq_bulk_attempts[section]=0u;
-        sonicell_eq_bulk_retry_ms[section]=0u;
-    } else {
-        for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
-            sonicell_effect_param_request_one(section, p);
-    }
+    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p)
+        sonicell_effect_param_request_one(section, p);
     return true;
 }
 
@@ -1522,41 +1472,8 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* EQ bulk response: validate all 11 documented parameters before publishing
-       the snapshot, so the four-bank UI cannot mix values from different reads. */
-    if(length==57u) {
-        int16_t snapshot[SONICELL_EFFECT_PARAM_COUNT];
-        uint32_t valid_mask=0u,expected_mask=0u;
-        bool matched=false;
-        for(unsigned s=0;s<3u;s++) {
-            if(!sonicell_effect_type_valid[s] || sonicell_effect_type_get(sonicell_effect_types,s)!=1u ||
-               !sonicell_eq_bulk_requested[s] || !sonicell_eq_bulk_sent[s])continue;
-            if(!sonicell_effect_param_bulk_response_parse(message,length,s,1u,snapshot,&valid_mask))continue;
-            for(unsigned p=0;p<11u;p++)expected_mask|=(uint32_t)1u<<p;
-            if((valid_mask&expected_mask)!=expected_mask) {
-                sonicell_eq_bulk_sent[s]=false;
-                sonicell_eq_bulk_retry_ms[s]=0u;
-                return false;
-            }
-            for(unsigned p=0;p<11u;p++) {
-                sonicell_effect_params[s][p]=snapshot[p];
-                sonicell_effect_param_valid[s][p]=true;
-                sonicell_effect_param_requested[s][p]=false;
-                sonicell_effect_param_sent[s][p]=false;
-                sonicell_effect_param_retry_ms[s][p]=0u;
-                sonicell_effect_param_attempts[s][p]=0u;
-            }
-            sonicell_eq_bulk_requested[s]=false;
-            sonicell_eq_bulk_sent[s]=false;
-            sonicell_eq_bulk_attempts[s]=0u;
-            sonicell_eq_bulk_retry_ms[s]=0u;
-            matched=true;
-            break;
-        }
-        return matched;
-    }
-
-    /* Non-EQ effects retain the single-parameter response path. */
+    /* Use the documented single-parameter response path. Do not interpret an
+       unverified contiguous 32-slot DT1 payload as a live parameter snapshot. */
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
