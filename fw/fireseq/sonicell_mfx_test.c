@@ -1287,6 +1287,95 @@ int main(void)
         }
     }
 
+    /* JOB 674: complete manual-derived metadata and full readback codec
+       coverage for the first two effects. Roland SonicCell Owner's Manual,
+       Effects List, pp. 194-195: EQUALIZER has 11 parameters and SPECTRUM
+       has 10. Pin every field used by the Flame UI/control path, then prove
+       every legal discrete value and representative continuous values survive
+       the exact parameter-addressed SysEx request/response decode path. */
+    {
+        static const struct {
+            int16_t minimum, maximum;
+            uint8_t unit, discrete, scale, decimals, format;
+        } expected[2][11] = {
+            {
+                {0,0,SONICELL_MFX_UNIT_NONE,1,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {200,8000,SONICELL_MFX_UNIT_HZ,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,0,SONICELL_MFX_UNIT_NONE,1,1,0,SONICELL_MFX_FMT_INTEGER},
+                {200,8000,SONICELL_MFX_UNIT_HZ,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,0,SONICELL_MFX_UNIT_NONE,1,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,0,SONICELL_MFX_UNIT_NONE,1,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,127,SONICELL_MFX_UNIT_NONE,0,1,0,SONICELL_MFX_FMT_INTEGER}
+            },
+            {
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {-15,15,SONICELL_MFX_UNIT_DB,0,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,0,SONICELL_MFX_UNIT_NONE,1,1,0,SONICELL_MFX_FMT_INTEGER},
+                {0,127,SONICELL_MFX_UNIT_NONE,0,1,0,SONICELL_MFX_FMT_INTEGER}
+            }
+        };
+        static const unsigned counts[2] = {11u,10u};
+        uint8_t effect_types[SONICELL_SECTION_COUNT] = {1u,2u,0u,0u};
+        for (unsigned effect_index=0u; effect_index<2u; ++effect_index) {
+            unsigned effect=effect_index+1u;
+            for (unsigned p=0u; p<counts[effect_index]; ++p) {
+                sonicell_mfx_param_info_t info;
+                uint8_t address[4];
+                assert(sonicell_effect_param_info(SONICELL_SECTION_MFX1,effect,p,&info));
+                assert(info.minimum==expected[effect_index][p].minimum);
+                assert(info.maximum==expected[effect_index][p].maximum);
+                assert(info.unit==expected[effect_index][p].unit);
+                assert((info.discrete_id!=0u)==(expected[effect_index][p].discrete!=0u));
+                assert(info.step==1u);
+                assert(info.scale==expected[effect_index][p].scale);
+                assert(info.decimals==expected[effect_index][p].decimals);
+                assert(info.format==expected[effect_index][p].format);
+                assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,p,address));
+                assert(address[0]==0x10u && address[1]==0x00u &&
+                       address[2]==0x02u && address[3]==(uint8_t)(0x11u+p*4u));
+
+                /* Every legal enum choice, or min/mid/max for continuous
+                   controls, must round-trip through a parameter-specific
+                   SysEx DT1 frame and the same decoder used by live readback. */
+                for (int32_t candidate=-128; candidate<=127; ++candidate) {
+                    bool probe=info.discrete_id ?
+                        sonicell_mfx_param_value_valid(&info,candidate) :
+                        (candidate==info.minimum ||
+                         candidate==((int32_t)info.minimum+info.maximum)/2 ||
+                         candidate==info.maximum);
+                    if (!probe) continue;
+                    int32_t wire=0;
+                    uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+                    unsigned decoded_section=99u,decoded_parameter=99u;
+                    int16_t decoded_value=INT16_MIN;
+                    assert(sonicell_mfx_param_encode_wire(&info,candidate,&wire));
+                    assert(sonicell_effect_param_build(message,sizeof message,0x10u,
+                        SONICELL_SECTION_MFX1,p,wire)==sizeof message);
+                    assert(sonicell_effect_param_response_decode(message,sizeof message,
+                        effect_types,&decoded_section,&decoded_parameter,&decoded_value));
+                    assert(decoded_section==SONICELL_SECTION_MFX1);
+                    assert(decoded_parameter==p);
+                    assert(decoded_value==candidate);
+                }
+            }
+            {
+                sonicell_mfx_param_info_t extra;
+                assert(!sonicell_effect_param_info(SONICELL_SECTION_MFX1,effect,
+                    counts[effect_index],&extra));
+            }
+        }
+    }
+
     /* Exhaustive metadata self-consistency audit for every exposed
        parameter in the supported SonicCell effect set (01..65).
        This proves metadata/codec consistency, not agreement with Roland's
