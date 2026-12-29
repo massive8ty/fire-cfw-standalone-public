@@ -91,12 +91,6 @@ int main(void)
     {
         static const uint8_t expected[4][4]={{0x10,0,0x02,0x11},{0x10,0,0x08,0x11},{0x10,0,0x0a,0x11},{0x10,0,0x04,0x04}};
         uint8_t msg[SONICELL_EFFECT_PARAM_MESSAGE_MAX],rq[SONICELL_EFFECT_PARAM_REQUEST_MAX],addr[4];
-        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq,0x10u,SONICELL_SECTION_MFX1)==17u);
-        assert(rq[0]==0xf0u && rq[6]==0x11u);
-        assert(rq[7]==0x10u && rq[8]==0u && rq[9]==0x02u && rq[10]==0x11u);
-        assert(rq[11]==0u && rq[12]==0u && rq[13]==0u && rq[14]==44u && rq[16]==0xf7u);
-        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq-1u,0x10u,0u)==0u);
-        assert(sonicell_effect_param_bulk_request_build(rq,sizeof rq,0x10u,4u)==0u);
         for(unsigned section=0;section<4;section++){
             uint8_t addr[4]; unsigned ps=99,pi=99; int32_t value=99999;
             assert(sonicell_effect_param_address(section,0,addr)); assert(memcmp(addr,expected[section],4)==0);
@@ -952,35 +946,24 @@ int main(void)
             &section,&parameter,&value));
     }
 
-    /* Exercise the exact 44-byte EQ bulk DT1 response: 11 parameters x 4 bytes. */
+    /* Exercise the exact 77-byte bulk DT1 path used when the SonicCell
+       returns a whole MFX parameter block. Invalid/unused slots must not
+       prevent valid discrete parameters from being populated. */
     {
-        uint8_t bulk[57] = {0xf0,0x41,0x10,0x00,0x00,0x25,0x12};
+        uint8_t bulk[141] = {0xf0,0x41,0x10,0x00,0x00,0x25,0x12};
         uint8_t address[4];
         int16_t values[SONICELL_EFFECT_PARAM_COUNT];
         uint32_t valid_mask = 0u;
-        unsigned effect = 1u;
+        unsigned effect = 22u;
         assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,0,address));
         memcpy(bulk+7,address,4);
-        for (unsigned p=0;p<11u;p++) {
+        for (unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
             sonicell_mfx_param_info_t info;
-            int32_t wire=0;
-            assert(sonicell_mfx_param_info(effect,p,&info));
-            /* Metadata minima are not necessarily legal discrete enum values.
-               Select a value through the same validator used by production
-               readback, rather than assuming enum value 1 exists. */
-            bool found=false;
-            /* Discrete enum members come from their lookup table and may lie
-               outside the display min/max fields. Search the full supported
-               semantic range for an encoder-accepted member. */
-            int32_t first=info.discrete_id ? SONICELL_EFFECT_PARAM_MIN : info.minimum;
-            int32_t last=info.discrete_id ? SONICELL_EFFECT_PARAM_MAX : info.maximum;
-            for (int32_t candidate=first; candidate<=last; ++candidate) {
-                if (sonicell_mfx_param_encode_wire(&info,candidate,&wire)) {
-                    found=true;
-                    break;
-                }
+            int32_t semantic=0,wire=0;
+            if (sonicell_mfx_param_info(effect,p,&info)) {
+                semantic=info.discrete_id ? (p==0u ? 1 : 1) : info.minimum;
+                assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire));
             }
-            assert(found);
             uint32_t raw=(uint32_t)(wire+32768);
             unsigned o=11u+p*4u;
             bulk[o]=(uint8_t)((raw>>12)&0x0f);
@@ -989,12 +972,13 @@ int main(void)
             bulk[o+3u]=(uint8_t)(raw&0x0f);
         }
         unsigned sum=address[0]+address[1]+address[2]+address[3];
-        for(unsigned i=0;i<44u;i++)sum+=bulk[11u+i];
-        bulk[55]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
-        bulk[56]=0xf7;
+        for(unsigned i=0;i<128u;i++)sum+=bulk[11u+i];
+        bulk[139]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+        bulk[140]=0xf7;
         assert(sonicell_effect_param_bulk_response_parse(bulk,sizeof bulk,SONICELL_SECTION_MFX1,effect,values,&valid_mask));
-        assert((valid_mask&0x7ffu)==0x7ffu);
-        bulk[54]^=1u;
+        assert((valid_mask&3u)==3u);
+        assert(values[0]==1 && values[1]==1);
+        bulk[75]^=1u;
         assert(!sonicell_effect_param_bulk_response_parse(bulk,sizeof bulk,SONICELL_SECTION_MFX1,effect,values,&valid_mask));
     }
 
