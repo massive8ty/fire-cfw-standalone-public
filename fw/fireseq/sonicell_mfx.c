@@ -581,7 +581,7 @@ static const uint8_t mfx_cnt_packed[7] = {
     96, 41, 101, 214, 45, 171, 1
 };
 static const uint8_t mfx_off_packed[13] = {
-    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 1
+    0, 0, 176, 64, 5, 31, 148, 0, 195, 17, 76, 92, 1
 };
 static uint8_t mfx_id_at(uint16_t index)
 {
