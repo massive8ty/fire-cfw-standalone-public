@@ -974,6 +974,24 @@ int main(void)
         assert(info.minimum==200 && info.maximum==8000);
     }
 
+    /* LOFI COMPRESS (57) first-bank metadata: all four documented
+       parameters must decode and format instead of appearing as "--". */
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(57,0,&info) && info.minimum==1 && info.maximum==6 && info.discrete_id==0u);
+        assert(sonicell_mfx_param_value_valid(&info,1) && sonicell_mfx_param_value_valid(&info,6));
+        assert(sonicell_mfx_param_format(&info,6,value,sizeof value) && strcmp(value,"6")==0);
+        assert(sonicell_mfx_param_info(57,1,&info) && info.minimum==1 && info.maximum==9 && info.discrete_id==0u);
+        assert(sonicell_mfx_param_value_valid(&info,9));
+        assert(sonicell_mfx_param_info(57,2,&info) && info.discrete_id==DISC_SIMPLE_FILTER);
+        assert(sonicell_mfx_param_format(&info,0,value,sizeof value) && strcmp(value,"OFF")==0);
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"LPF")==0);
+        assert(sonicell_mfx_param_format(&info,2,value,sizeof value) && strcmp(value,"HPF")==0);
+        assert(sonicell_mfx_param_info(57,3,&info) && info.minimum==200 && info.maximum==8000 && info.unit==SONICELL_MFX_UNIT_HZ);
+        assert(sonicell_mfx_param_format(&info,200,value,sizeof value) && strcmp(value,"200 Hz")==0);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
