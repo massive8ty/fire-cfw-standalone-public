@@ -478,6 +478,16 @@ int main(void)
     }
 
 
+    /* EQ bulk RQ1 must request exactly 11 documented parameters (44 bytes). */
+    {
+        uint8_t request[SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX];
+        assert(sonicell_effect_param_bulk_request_build(request,sizeof request,0x10u,
+            SONICELL_SECTION_MFX1,1u)==17u);
+        assert(request[6]==0x11u);
+        assert(request[11]==0u && request[12]==0u && request[13]==0u && request[14]==44u);
+        assert(request[16]==0xf7u);
+    }
+
     /* Bulk snapshot peer refresh policy: initial selectors and selector changes
        request only the selected peer missing from that same snapshot. */
     {
