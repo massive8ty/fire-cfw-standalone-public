@@ -1116,6 +1116,105 @@ int main(void)
         assert(info.unit == SONICELL_MFX_UNIT_DB);
     }
 
+    /* JOB 659: Roland Owner's Manual pp.193-196 golden metadata checks
+       for effects 01-08 and 10. Assert each parameter's semantic range,
+       unit and discrete/continuous kind against the printed parameter table.
+       Effect 09 is held for a separate pass because its two adjacent manual
+       tables need their split/ordering resolved before pinning parameter order. */
+    {
+        typedef struct { int16_t lo, hi; uint8_t unit, discrete; } golden_t;
+        static const golden_t e01[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {200,8000,SONICELL_MFX_UNIT_HZ,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{200,8000,SONICELL_MFX_UNIT_HZ,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e02[] = {
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e03[] = {
+            {-60,4,SONICELL_MFX_UNIT_DB,0},{-60,4,SONICELL_MFX_UNIT_DB,0},
+            {-60,4,SONICELL_MFX_UNIT_DB,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e04[] = {
+            {50,125,SONICELL_MFX_UNIT_HZ,0},{0,12,SONICELL_MFX_UNIT_DB,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e05[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,12,SONICELL_MFX_UNIT_DB,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{5,1000,SONICELL_MFX_UNIT_HZ,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e06[] = {
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,12,SONICELL_MFX_UNIT_DB,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e07[] = {
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e08[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{5,1000,SONICELL_MFX_UNIT_HZ,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,180,SONICELL_MFX_UNIT_DEG,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e10[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{1,3,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        const struct { unsigned effect; const golden_t *params; unsigned count; } cases[] = {
+            {1,e01,sizeof e01/sizeof e01[0]},{2,e02,sizeof e02/sizeof e02[0]},
+            {3,e03,sizeof e03/sizeof e03[0]},{4,e04,sizeof e04/sizeof e04[0]},
+            {5,e05,sizeof e05/sizeof e05[0]},{6,e06,sizeof e06/sizeof e06[0]},
+            {7,e07,sizeof e07/sizeof e07[0]},{8,e08,sizeof e08/sizeof e08[0]},
+            {10,e10,sizeof e10/sizeof e10[0]}
+        };
+        for(unsigned c=0;c<sizeof cases/sizeof cases[0];++c){
+            assert(cases[c].count>0u);
+            for(unsigned p=0;p<cases[c].count;++p){
+                sonicell_mfx_param_info_t info;
+                const golden_t *g=&cases[c].params[p];
+                assert(sonicell_mfx_param_info(cases[c].effect,p,&info));
+                if(g->discrete){
+                    assert(info.discrete_id!=0u);
+                }else{
+                    assert(info.discrete_id==0u);
+                    assert(info.minimum==g->lo && info.maximum==g->hi);
+                    assert(info.unit==g->unit);
+                }
+            }
+            {sonicell_mfx_param_info_t info;assert(!sonicell_mfx_param_info(cases[c].effect,cases[c].count,&info));}
+        }
+    }
+
     /* Exhaustive metadata self-consistency audit for every exposed
        parameter in the supported SonicCell effect set (01..65).
        This proves metadata/codec consistency, not agreement with Roland's
