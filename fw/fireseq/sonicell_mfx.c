@@ -665,7 +665,7 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
     if(e==16u&&p==20u){
         /* STEP RING MOD parameter 21 is continuous Balance (0–100),
            not the packed discrete placeholder. */
-        *i=mfx_defs[32];
+        *i=mfx_defs[31];
     }
     if(e==57u){
         /* LOFI COMPRESS has eight documented parameters. The compact shared
