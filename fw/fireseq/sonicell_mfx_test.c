@@ -969,8 +969,12 @@ int main(void)
                Select a value through the same validator used by production
                readback, rather than assuming enum value 1 exists. */
             bool found=false;
-            for (int32_t candidate=info.minimum;
-                 candidate<=info.maximum; ++candidate) {
+            /* Discrete enum members come from their lookup table and may lie
+               outside the display min/max fields. Search the full supported
+               semantic range for an encoder-accepted member. */
+            int32_t first=info.discrete_id ? SONICELL_EFFECT_PARAM_MIN : info.minimum;
+            int32_t last=info.discrete_id ? SONICELL_EFFECT_PARAM_MAX : info.maximum;
+            for (int32_t candidate=first; candidate<=last; ++candidate) {
                 if (sonicell_mfx_param_encode_wire(&info,candidate,&wire)) {
                     found=true;
                     break;
