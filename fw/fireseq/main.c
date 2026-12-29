@@ -2960,23 +2960,42 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 12);
         if(section<3u && sonicell_mfx_output_page){static const uint8_t order[3]={1u,2u,0u};static const char *const labels[3]={"CHORUS SEND","REVERB SEND","OUTPUT"};for(unsigned k=0;k<3u;k++){unsigned p=order[k];int y=20+(int)k*14;char number[8];draw_text(0,y,labels[k],1);if(sonicell_mfx_output_valid[section][p]){char *q=number;q=cat_int(q,sonicell_mfx_output_values[section][p]);draw_text(88,y,number,1);}else draw_text(88,y,"--",1);}return;}
+        /* Four equal horizontal columns mirror the MUTE CC-bank inspector:
+           each physical knob owns one column, with the current bank's four
+           SonicCell parameters shown as a compact label/value pair. */
         for (unsigned k = 0; k < 4u; ++k) {
             unsigned parameter = bank * 4u + k;
-            int y = 14 + (int)k * 12;
+            int x = (int)k * 32;
             const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
             uint16_t valid_mask=0u;
             for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(uint16_t)(1u<<p);
-            if (!label[0] || !native || !sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask)) continue; /* only catalogued Roland parameters are editable */
-            char compact_label[13];
-            sonicell_mfx_label_compact(label, compact_label);
-            draw_text(0, y, compact_label, 1);
-            if (sonicell_effect_param_valid[section][parameter]) {
-                int raw = sonicell_effect_params[section][parameter];
-                (void)sonicell_mfx_param_format(&info, raw, value, sizeof value);
-            } else strcpy(value, "--");
-            draw_text(88, y + 6, value, 1);
+            bool active = label[0] && native &&
+                sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask);
+            if (active) {
+                char compact_label[13], shown[16];
+                sonicell_mfx_label_compact(label, compact_label);
+                /* Five characters fit a 32-pixel column at the OLED's 6px font. */
+                compact_label[5] = '\\0';
+                int label_width = (int)strlen(compact_label) * 6;
+                draw_text(x + (32 - label_width) / 2, 19, compact_label, 1);
+                if (sonicell_effect_param_valid[section][parameter]) {
+                    (void)sonicell_mfx_param_format(&info, sonicell_effect_params[section][parameter], shown, sizeof shown);
+                    /* Remove the separator before units so common values such as -13 dB fit. */
+                    char compact_value[16]; unsigned out = 0u;
+                    for (unsigned i = 0; shown[i] && out < 5u; ++i)
+                        if (shown[i] != ' ') compact_value[out++] = shown[i];
+                    compact_value[out] = '\\0';
+                    int value_width = (int)out * 6;
+                    draw_text(x + (32 - value_width) / 2, 41, compact_value, 1);
+                } else {
+                    draw_text(x + 7, 41, "--", 1);
+                }
+            } else {
+                draw_text(x + 7, 29, "--", 1);
+            }
+            if (k < 3u) draw_vline(x + 31, 14, 60);
         }
         return;
     }
