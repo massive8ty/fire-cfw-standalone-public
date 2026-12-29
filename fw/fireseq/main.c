@@ -2059,10 +2059,16 @@ static void __attribute__((noinline)) paint(void)
         } else if (mode == MODE_DRUM) {
             unsigned fx_section = (unsigned)sonicell_section_get(sonicell_selected_section);
             if (fx_section < 3u) {
-                /* Both GRID keys are live page toggles; the brighter side points
-                   toward the alternate MFX page (parameters <-> sends). */
-                led_set(LED_GRID_L, sonicell_mfx_output_page ? 7 : 5);
-                led_set(LED_GRID_R, sonicell_mfx_output_page ? 5 : 7);
+                if (sonicell_mfx_output_page) {
+                    /* SHIFT + either GRID key returns to parameter banks. */
+                    led_set(LED_GRID_L, 5);
+                    led_set(LED_GRID_R, 5);
+                } else {
+                    unsigned banks=fx_section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                    unsigned bank=sonicell_effect_param_banks[fx_section];
+                    led_set(LED_GRID_L, bank>0u ? 5 : 0);
+                    led_set(LED_GRID_R, bank+1u<banks ? 5 : 0);
+                }
             } else {
                 led_set(LED_GRID_L, 0); led_set(LED_GRID_R, 0);
             }
@@ -4198,11 +4204,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             knob_key = false;
             if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
             else if (mode == MODE_DRUM) {
-                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-                unsigned banks=section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
-                sonicell_effect_param_banks[section]=(uint8_t)((sonicell_effect_param_banks[section]+1u)%banks);
-                sonicell_effect_param_request_bank(section);
-                char *ko=cat(status_line,"Effect bank "); cat_int(ko,sonicell_effect_param_banks[section]+1u);
+                /* MFX banks are selected with GRID Left/Right; KNOB MODE is
+                   deliberately not a second, cyclic bank-navigation control. */
             }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
@@ -4263,7 +4266,25 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
-            if(mode==MODE_DRUM&&sonicell_section_get(sonicell_selected_section)<3u){sonicell_mfx_output_page=!sonicell_mfx_output_page;if(sonicell_mfx_output_page)sonicell_mfx_output_request_all(sonicell_section_get(sonicell_selected_section));dirty=true;}
+            if (mode == MODE_DRUM) {
+                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
+                if (section < 3u && fire_held(IN_SHIFT)) {
+                    /* SHIFT + GRID toggles the retained FX output/send page. */
+                    sonicell_mfx_output_page=!sonicell_mfx_output_page;
+                    if (sonicell_mfx_output_page) sonicell_mfx_output_request_all(section);
+                    dirty=true;
+                } else if (!sonicell_mfx_output_page) {
+                    unsigned banks=section==SONICELL_SECTION_CHORUS?2u:SONICELL_EFFECT_PARAM_BANKS;
+                    unsigned bank=sonicell_effect_param_banks[section];
+                    if (idx==IN_GRID_L && bank>0u) bank--;
+                    if (idx==IN_GRID_R && bank+1u<banks) bank++;
+                    if (bank!=sonicell_effect_param_banks[section]) {
+                        sonicell_effect_param_banks[section]=(uint8_t)bank;
+                        sonicell_effect_param_request_bank(section);
+                    }
+                    dirty=true;
+                }
+            }
             else if (mode == MODE_STEP && held_row >= 0 && row_clear_ok()) {
                 rt_track_length_step(held_row_t, idx == IN_GRID_R ? 1 : -1);
                 held_row_turned = true;
