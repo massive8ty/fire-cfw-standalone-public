@@ -41,6 +41,8 @@ size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned
 bool sonicell_effect_param_address(unsigned section, unsigned parameter, uint8_t address[4]);
 size_t sonicell_effect_param_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter, int32_t value);
 size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter);
+/* Read the complete 32-slot MFX parameter block (128 data bytes) in one RQ1. */
+size_t sonicell_effect_param_bulk_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section);
 bool sonicell_effect_param_response_parse(const uint8_t *message, size_t length, unsigned *section, unsigned *parameter, int32_t *value);
 bool sonicell_effect_param_response_decode(const uint8_t *message, size_t length, const uint8_t effect_types[SONICELL_SECTION_COUNT], unsigned *section, unsigned *parameter, int16_t *value);
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value);
