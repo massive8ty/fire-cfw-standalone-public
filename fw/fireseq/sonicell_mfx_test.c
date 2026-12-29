@@ -500,8 +500,37 @@ int main(void)
         assert(sonicell_effect_param_mode_peer(45,0,1)==2u);
         assert(sonicell_effect_param_mode_peer(45,5,1)==7u);
         assert(sonicell_effect_param_mode_peer(46,3,0)==4u);
-        assert(sonicell_effect_param_mode_peer(46,9,1)==11u);
         assert(sonicell_effect_param_mode_peer(46,8,1)==SONICELL_EFFECT_PARAM_COUNT);
+
+        /* Exhaustively verify every currently documented selector pair and
+           reject invalid selector values/unsupported effect positions. */
+        {
+            static const struct { unsigned effect,mode,numeric,note; } pairs[] = {
+                {45u,0u,1u,2u},{45u,5u,6u,7u},
+                {46u,0u,1u,2u},{46u,3u,4u,5u},{46u,9u,10u,11u}
+            };
+            for(unsigned i=0;i<sizeof pairs/sizeof pairs[0];++i){
+                const unsigned e=pairs[i].effect,m=pairs[i].mode,n=pairs[i].numeric,q=pairs[i].note;
+                assert(sonicell_effect_param_mode_peer(e,m,0)==n);
+                assert(sonicell_effect_param_mode_peer(e,m,1)==q);
+                assert(sonicell_effect_param_mode_peer(e,m,-1)==SONICELL_EFFECT_PARAM_COUNT);
+                assert(sonicell_effect_param_mode_peer(e,m,2)==SONICELL_EFFECT_PARAM_COUNT);
+                values[m]=0;
+                assert(sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
+                assert(sonicell_effect_param_is_active(e,n,values,(uint16_t)(1u<<m)));
+                assert(!sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
+                values[m]=1;
+                assert(sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
+                assert(!sonicell_effect_param_is_active(e,n,values,(uint16_t)(1u<<m)));
+                assert(sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
+                values[m]=0;
+            }
+            for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
+                if(e==45u||e==46u)continue;
+                for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
+                    assert(sonicell_effect_param_mode_peer(e,p,0)==SONICELL_EFFECT_PARAM_COUNT);
+            }
+        }
 
     }
 
