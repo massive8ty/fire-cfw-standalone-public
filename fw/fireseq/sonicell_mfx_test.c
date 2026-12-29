@@ -688,6 +688,31 @@ int main(void)
         assert(checked > 0u);
     }
 
+    /* Explicit regression coverage for the reported missing parameter displays.
+       VK ROTARY (22) uses two discrete enums; CHORUS (23), FLANGER (24), and
+       3D FLANGER (30) expose a real 200..8000 Hz cutoff parameter. */
+    {
+        sonicell_mfx_param_info_t info;
+        char value[24];
+        assert(sonicell_mfx_param_info(22,0,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_format(&info,0,value,sizeof value) && strcmp(value,"SLOW")==0);
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"FAST")==0);
+        assert(sonicell_mfx_param_info(22,1,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_format(&info,0,value,sizeof value) && strcmp(value,"OFF")==0);
+        assert(sonicell_mfx_param_format(&info,1,value,sizeof value) && strcmp(value,"ON")==0);
+        for (unsigned effect=23; effect<=24; ++effect) {
+            assert(sonicell_mfx_param_info(effect,1,&info));
+            assert(info.minimum==200 && info.maximum==8000);
+            assert(info.unit==SONICELL_MFX_UNIT_HZ);
+            assert(sonicell_mfx_param_value_valid(&info,200));
+            assert(sonicell_mfx_param_value_valid(&info,8000));
+            assert(!sonicell_mfx_param_value_valid(&info,199));
+            assert(!sonicell_mfx_param_value_valid(&info,8001));
+        }
+        assert(sonicell_mfx_param_info(30,1,&info));
+        assert(info.minimum==200 && info.maximum==8000);
+    }
+
     puts("SonicCell Performance source/section/type/parameter tests: OK");
     return 0;
 }
