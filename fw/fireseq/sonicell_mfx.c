@@ -885,6 +885,19 @@ void sonicell_mfx_param_label_compact(const char *source,char out[6])
     if(!out)return;
     out[0]='\0';
     if(!source)return;
+    /* Preserve the distinguishing suffixes of the eleven EQ controls. */
+    static const struct { const char *from; const char *to; } eq_labels[] = {
+        {"Low Freq","LoFq"},{"Low Gain","LoGn"},
+        {"Mid1 Freq","M1Fq"},{"Mid1 Gain","M1Gn"},{"Mid1 Q","M1Q"},
+        {"Mid2 Freq","M2Fq"},{"Mid2 Gain","M2Gn"},{"Mid2 Q","M2Q"},
+        {"High Freq","HiFq"},{"High Gain","HiGn"},{"Level","Level"}
+    };
+    for(unsigned i=0;i<sizeof eq_labels/sizeof eq_labels[0];++i){
+        if(strcmp(source,eq_labels[i].from)==0){
+            memcpy(out,eq_labels[i].to,strlen(eq_labels[i].to)+1u);
+            return;
+        }
+    }
     while(*source&&n+1u<sizeof expanded)expanded[n++]=*source++;
     expanded[n]='\0';
     for(unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a){
