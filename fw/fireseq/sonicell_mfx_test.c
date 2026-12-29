@@ -100,19 +100,20 @@ int main(void)
             assert(rq[6]==0x11 && memcmp(rq+7,expected[section],4)==0);
             assert(sonicell_effect_param_request_build(rq,sizeof rq-1u,0x10,section,0)==0u);
             for(int32_t v=-20000;v<=20000;v+=40000){
-                assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,15,v)==17u);
+                assert(sonicell_effect_param_build(msg,sizeof msg,0x10,section,31,v)==17u);
                 assert(sonicell_effect_param_response_parse(msg,17u,&ps,&pi,&value));
-                assert(ps==section && pi==15u && value==v);
+                assert(ps==section && pi==31u && value==v);
             }
         }
-        /* Roland MIDI implementation defines MFX Parameter 1 through 26. */
+        /* Roland MIDI implementation defines MFX Parameter 1 through 32. */
         for (unsigned p=0;p<SONICELL_EFFECT_PARAM_ADDRESS_COUNT;p++) {
             assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,p,addr));
             assert(addr[0]==0x10 && addr[1]==0x00 && addr[2]==0x02);
             assert(addr[3]==(uint8_t)(0x11u+p*4u));
         }
-        assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,25,addr));
-        assert(!sonicell_effect_param_address(SONICELL_SECTION_MFX1,26,addr));
+        assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,31,addr));
+        assert(addr[3]==(uint8_t)(0x11u+31u*4u));
+        assert(!sonicell_effect_param_address(SONICELL_SECTION_MFX1,32,addr));
         assert(!sonicell_effect_param_address(4,0,(uint8_t[4]){0}));
         assert(sonicell_effect_param_build(msg,sizeof msg,0x10,0,0,20001)==0u);
         assert(sonicell_effect_param_build(msg,sizeof msg,0x10,16,0,0)==0u);
