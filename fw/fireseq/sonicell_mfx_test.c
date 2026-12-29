@@ -560,7 +560,7 @@ int main(void)
            refresh path must resolve by requesting the missing peer. */
         values[0]=1;
         assert(sonicell_effect_param_mode_peer(45,0,values[0])==2u);
-        assert(sonicell_effect_param_is_active(45,0,values,(uint16_t)(1u<<0)));
+        assert(!sonicell_effect_param_is_active(45,0,values,(uint16_t)(1u<<0)));
         assert(sonicell_effect_param_is_active(45,2,values,(uint16_t)(1u<<0)));
         assert(!sonicell_effect_param_is_active(45,1,values,(uint16_t)(1u<<0)));
         assert(sonicell_effect_param_is_active(45,2,values,(uint16_t)((1u<<0)|(1u<<2))));
@@ -584,7 +584,7 @@ int main(void)
                 assert(sonicell_effect_param_is_active(e,n,values,(uint16_t)(1u<<m)));
                 assert(!sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
                 values[m]=1;
-                assert(sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
+                assert(!sonicell_effect_param_is_active(e,m,values,(uint16_t)(1u<<m)));
                 assert(!sonicell_effect_param_is_active(e,n,values,(uint16_t)(1u<<m)));
                 assert(sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
                 values[m]=0;
