@@ -1199,12 +1199,74 @@ int main(void)
             {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
             {0,127,SONICELL_MFX_UNIT_NONE,0}
         };
+        static const golden_t e11[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-98,98,SONICELL_MFX_UNIT_PERCENT,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e12[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-98,98,SONICELL_MFX_UNIT_PERCENT,0},{10,2000,SONICELL_MFX_UNIT_HZ,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e13[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-64,63,SONICELL_MFX_UNIT_PAN,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e14[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{-100,100,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-64,63,SONICELL_MFX_UNIT_PAN,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e15[] = {
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,0,SONICELL_MFX_UNIT_NONE,1},
+            {0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e16[] = {
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {5,1000,SONICELL_MFX_UNIT_HZ,0},{0,127,SONICELL_MFX_UNIT_NONE,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e17[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{5,1000,SONICELL_MFX_UNIT_HZ,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
+        static const golden_t e18[] = {
+            {0,0,SONICELL_MFX_UNIT_NONE,1},{5,1000,SONICELL_MFX_UNIT_HZ,0},
+            {0,127,SONICELL_MFX_UNIT_NONE,0},{-15,15,SONICELL_MFX_UNIT_DB,0},
+            {-15,15,SONICELL_MFX_UNIT_DB,0},{0,127,SONICELL_MFX_UNIT_NONE,0}
+        };
         const struct { unsigned effect; const golden_t *params; unsigned count; } cases[] = {
             {1,e01,sizeof e01/sizeof e01[0]},{2,e02,sizeof e02/sizeof e02[0]},
             {3,e03,sizeof e03/sizeof e03[0]},{4,e04,sizeof e04/sizeof e04[0]},
             {5,e05,sizeof e05/sizeof e05[0]},{6,e06,sizeof e06/sizeof e06[0]},
             {7,e07,sizeof e07/sizeof e07[0]},{8,e08,sizeof e08/sizeof e08[0]},
-            {9,e09,sizeof e09/sizeof e09[0]},{10,e10,sizeof e10/sizeof e10[0]}
+            {9,e09,sizeof e09/sizeof e09[0]},{10,e10,sizeof e10/sizeof e10[0]},
+            {11,e11,sizeof e11/sizeof e11[0]},{12,e12,sizeof e12/sizeof e12[0]},
+            {13,e13,sizeof e13/sizeof e13[0]},{14,e14,sizeof e14/sizeof e14[0]},
+            {15,e15,sizeof e15/sizeof e15[0]},{16,e16,sizeof e16/sizeof e16[0]},
+            {17,e17,sizeof e17/sizeof e17[0]},{18,e18,sizeof e18/sizeof e18[0]}
         };
         for(unsigned c=0;c<sizeof cases/sizeof cases[0];++c){
             assert(cases[c].count>0u);
