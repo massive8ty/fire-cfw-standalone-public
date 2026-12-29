@@ -994,24 +994,25 @@ int main(void)
         }
     }
 
-    /* Exercise the exact 77-byte bulk DT1 path used when the SonicCell
-       returns a whole MFX parameter block. Invalid/unused slots must not
-       prevent valid discrete parameters from being populated. */
+    /* Exercise exact metadata-sized bulk DT1 parsing. The response must
+       contain only the documented parameters, not 32 padded slots. */
     {
         uint8_t bulk[141] = {0xf0,0x41,0x10,0x00,0x00,0x25,0x12};
         uint8_t address[4];
         int16_t values[SONICELL_EFFECT_PARAM_COUNT];
         uint32_t valid_mask = 0u;
-        unsigned effect = 22u;
+        unsigned effect = 22u, count=0u;
+        sonicell_mfx_param_info_t info;
+        while(count<SONICELL_EFFECT_PARAM_COUNT&&sonicell_mfx_param_info(effect,count,&info))count++;
+        assert(count>0u);
+        size_t response_length=13u+count*4u;
         assert(sonicell_effect_param_address(SONICELL_SECTION_MFX1,0,address));
         memcpy(bulk+7,address,4);
-        for (unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
-            sonicell_mfx_param_info_t info;
-            int32_t semantic=0,wire=0;
-            if (sonicell_mfx_param_info(effect,p,&info)) {
-                semantic=info.discrete_id ? (p==0u ? 1 : 1) : info.minimum;
-                assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire));
-            }
+        for(unsigned p=0;p<count;p++){
+            int32_t semantic=info.minimum,wire=0;
+            assert(sonicell_mfx_param_info(effect,p,&info));
+            semantic=info.discrete_id ? 1 : info.minimum;
+            assert(sonicell_mfx_param_encode_wire(&info,semantic,&wire));
             uint32_t raw=(uint32_t)(wire+32768);
             unsigned o=11u+p*4u;
             bulk[o]=(uint8_t)((raw>>12)&0x0f);
@@ -1020,14 +1021,15 @@ int main(void)
             bulk[o+3u]=(uint8_t)(raw&0x0f);
         }
         unsigned sum=address[0]+address[1]+address[2]+address[3];
-        for(unsigned i=0;i<128u;i++)sum+=bulk[11u+i];
-        bulk[139]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
-        bulk[140]=0xf7;
-        assert(sonicell_effect_param_bulk_response_parse(bulk,sizeof bulk,SONICELL_SECTION_MFX1,effect,values,&valid_mask));
-        assert((valid_mask&3u)==3u);
-        assert(values[0]==1 && values[1]==1);
-        bulk[75]^=1u;
-        assert(!sonicell_effect_param_bulk_response_parse(bulk,sizeof bulk,SONICELL_SECTION_MFX1,effect,values,&valid_mask));
+        for(unsigned i=0;i<count*4u;i++)sum+=bulk[11u+i];
+        bulk[11u+count*4u]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+        bulk[12u+count*4u]=0xf7u;
+        assert(sonicell_effect_param_bulk_response_parse(bulk,response_length,
+            SONICELL_SECTION_MFX1,effect,values,&valid_mask));
+        assert(valid_mask==((1u<<count)-1u));
+        bulk[11u+count*4u]^=1u;
+        assert(!sonicell_effect_param_bulk_response_parse(bulk,response_length,
+            SONICELL_SECTION_MFX1,effect,values,&valid_mask));
     }
 
     /* Roland Owner's Manual p.195: STEP FILTER has 16 step values plus
