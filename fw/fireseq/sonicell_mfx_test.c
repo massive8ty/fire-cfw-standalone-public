@@ -121,6 +121,8 @@ int main(void)
        deliberately do not call sonicell_effect_param_build(), so request/write
        address bugs cannot make this response test pass by round-trip symmetry. */
     {
+        unsigned section=99u,parameter=99u;
+        int16_t decoded=INT16_MIN;
         static const uint8_t eq_addresses[11][4]={
             {0x10,0x00,0x02,0x11},{0x10,0x00,0x02,0x15},
             {0x10,0x00,0x02,0x19},{0x10,0x00,0x02,0x1d},
