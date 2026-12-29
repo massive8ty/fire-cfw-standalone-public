@@ -177,6 +177,40 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
     return true;
 }
 
+
+/* NOTE-capable parameters from the SonicCell Owner's Manual, Effects List.
+   Bits are zero-based MFX parameter addresses (0..25), not UI bank slots.
+   This inventory records capability only: the num/note selector encoding
+   remains effect-specific and must be mapped separately before editing. */
+typedef struct { uint8_t effect; uint32_t parameters; } sonicell_note_param_entry_t;
+static const sonicell_note_param_entry_t sonicell_note_param_entries[] = {
+    {5u,1ul<<7},{6u,1ul<<16},{8u,1ul<<5},{11u,1ul<<2},
+    {12u,(1ul<<2)|(1ul<<7)},{13u,1ul<<2},{16u,1ul<<16},
+    {17u,1ul<<1},{18u,1ul<<1},{19u,1ul<<16},{20u,1ul<<16},
+    {23u,1ul<<3},{24u,1ul<<3},{25u,(1ul<<3)|(1ul<<7)},
+    {26u,1ul<<1},{27u,(1ul<<1)|(1ul<<3)},{28u,1ul<<1},
+    {29u,1ul<<3},{30u,1ul<<3},{31u,(1ul<<3)|(1ul<<7)},
+    {32u,(1ul<<2)|(1ul<<6)},{33u,(1ul<<2)|(1ul<<7)},
+    {34u,(1ul<<2)|(1ul<<8)|(1ul<<12)},
+    {43u,(1ul<<0)|(1ul<<1)},{44u,1ul<<0},
+    {45u,(1ul<<2)|(1ul<<7)},{46u,(1ul<<2)|(1ul<<5)|(1ul<<11)},
+    {47u,(1ul<<0)|(1ul<<1)|(1ul<<2)},
+    {48u,(1ul<<0)|(1ul<<1)|(1ul<<2)|(1ul<<3)},
+    {49u,(1ul<<0)|(1ul<<1)|(1ul<<2)|(1ul<<3)},
+    {50u,(1ul<<1)|(1ul<<6)|(1ul<<7)|(1ul<<8)},
+    {51u,1ul<<0},{52u,(1ul<<0)|(1ul<<1)|(1ul<<2)},
+    {53u,1ul<<0},{54u,1ul<<0},{61u,1ul<<2},
+    {62u,(1ul<<2)|(1ul<<8)},{63u,(1ul<<16)|(1ul<<20)}
+};
+
+uint32_t sonicell_mfx_note_param_mask(unsigned effect_type)
+{
+    for (unsigned i=0u;i<sizeof sonicell_note_param_entries/sizeof sonicell_note_param_entries[0];++i)
+        if (sonicell_note_param_entries[i].effect==effect_type)
+            return sonicell_note_param_entries[i].parameters;
+    return 0u;
+}
+
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value)
 {
     if(mode_value!=0&&mode_value!=1)return SONICELL_EFFECT_PARAM_COUNT;

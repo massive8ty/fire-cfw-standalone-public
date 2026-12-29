@@ -525,6 +525,22 @@ int main(void)
                 assert(sonicell_effect_param_is_active(e,q,values,(uint16_t)(1u<<m)));
                 values[m]=0;
             }
+    /* Manual-derived NOTE capability inventory: all 26 parameter addresses,
+       including tempo controls beyond the current 16-slot UI window. */
+    {
+        static const struct { unsigned effect; uint32_t mask; } note_params[] = {{5u,128ul},{6u,65536ul},{8u,32ul},{11u,4ul},{12u,132ul},{13u,4ul},{16u,65536ul},{17u,2ul},{18u,2ul},{19u,65536ul},{20u,65536ul},{23u,8ul},{24u,8ul},{25u,136ul},{26u,2ul},{27u,10ul},{28u,2ul},{29u,8ul},{30u,8ul},{31u,136ul},{32u,68ul},{33u,132ul},{34u,4356ul},{43u,3ul},{44u,1ul},{45u,132ul},{46u,2084ul},{47u,7ul},{48u,15ul},{49u,15ul},{50u,450ul},{51u,1ul},{52u,7ul},{53u,1ul},{54u,1ul},{61u,4ul},{62u,260ul},{63u,1114112ul}};
+        for(unsigned i=0;i<sizeof note_params/sizeof note_params[0];++i)
+            assert(sonicell_mfx_note_param_mask(note_params[i].effect)==note_params[i].mask);
+        for(unsigned e=1u;e<=SONICELL_MFX_TYPE_MAX;++e){
+            bool listed=false;
+            for(unsigned i=0;i<sizeof note_params/sizeof note_params[0];++i)
+                if(note_params[i].effect==e){listed=true;break;}
+            if(!listed)assert(sonicell_mfx_note_param_mask(e)==0u);
+        }
+        assert(sonicell_mfx_note_param_mask(0u)==0u);
+        assert(sonicell_mfx_note_param_mask(66u)==0u);
+    }
+
             for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
                 if(e==45u||e==46u)continue;
                 for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
