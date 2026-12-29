@@ -1069,6 +1069,53 @@ int main(void)
         assert(compact[0]=='\0');
     }
 
+    /* Roland SonicCell Owner's Manual pp.193-215: parameter counts for
+       each of the 65 supported MFX types. These are independent golden
+       counts transcribed from the effect-specific parameter tables; they
+       prevent a self-consistent codec from silently exposing extra/missing
+       parameter slots. */
+    {
+        static const uint8_t manual_parameter_counts[65] = {
+            11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,22,6,6,16,16,
+            11,16,10,11,12,8,8,8,11,12,13,11,13,15,6,6,8,8,16,6,
+            7,7,11,9,15,16,12,14,16,16,13,13,9,9,14,16,8,7,4,13,
+            8,16,16,8,7
+        };
+        unsigned total = 0u;
+        for (unsigned effect = 1u; effect <= 65u; ++effect) {
+            sonicell_mfx_param_info_t info;
+            unsigned count = 0u;
+            while (count < SONICELL_EFFECT_PARAM_COUNT &&
+                   sonicell_mfx_param_info(effect, count, &info)) ++count;
+            assert(count == manual_parameter_counts[effect - 1u]);
+            assert(!sonicell_mfx_param_info(effect, count, &info));
+            total += count;
+        }
+        assert(total == 535u);
+    }
+
+    /* Roland Owner's Manual p.193 EQ and p.194 SUPER FILTER: pin the
+       reported bipolar-gain and discrete filter-slope semantics to the
+       documented ranges/units, not merely encode/decode round trips. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(1u, 1u, &info));
+        assert(info.minimum == -15 && info.maximum == 15);
+        assert(info.unit == SONICELL_MFX_UNIT_DB && info.discrete_id == 0u);
+        assert(sonicell_mfx_param_info(1u, 9u, &info));
+        assert(info.minimum == -15 && info.maximum == 15);
+        assert(info.unit == SONICELL_MFX_UNIT_DB && info.discrete_id == 0u);
+        assert(sonicell_mfx_param_info(5u, 1u, &info));
+        assert(info.discrete_id != 0u);
+        assert(sonicell_mfx_param_value_valid(&info, -12));
+        assert(sonicell_mfx_param_value_valid(&info, -24));
+        assert(sonicell_mfx_param_value_valid(&info, -36));
+        assert(!sonicell_mfx_param_value_valid(&info, -18));
+        assert(sonicell_mfx_param_info(5u, 4u, &info));
+        assert(info.minimum == 0 && info.maximum == 12);
+        assert(info.unit == SONICELL_MFX_UNIT_DB);
+    }
+
     /* Exhaustive metadata self-consistency audit for every exposed
        parameter in the supported SonicCell effect set (01..65).
        This proves metadata/codec consistency, not agreement with Roland's
