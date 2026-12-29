@@ -116,6 +116,15 @@ size_t sonicell_effect_param_request_build(uint8_t *out, size_t capacity, uint8_
     return sonicell_rq1_build(out,capacity,device_id,address,size);
 }
 
+size_t sonicell_effect_param_bulk_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section)
+{
+    uint8_t address[4];
+    /* 128 bytes encoded as four 7-bit RQ1 size digits: 0,0,1,0. */
+    static const uint8_t size[4]={0,0,1,0};
+    if(!sonicell_effect_param_address(section,0u,address))return 0u;
+    return sonicell_rq1_build(out,capacity,device_id,address,size);
+}
+
 bool sonicell_effect_param_response_parse(const uint8_t *message,size_t length,unsigned *section,unsigned *parameter,int32_t *value)
 {
     if(!message || !section || !parameter || !value || length!=17u ||
