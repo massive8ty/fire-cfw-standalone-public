@@ -2956,8 +2956,8 @@ static void __attribute__((noinline)) render(void)
             const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            uint16_t valid_mask=0u;
-            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(uint16_t)(1u<<p);
+            uint32_t valid_mask=0u;
+            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(UINT32_C(1)<<p);
             bool active = label[0] && native &&
                 sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask);
             if (active) {
