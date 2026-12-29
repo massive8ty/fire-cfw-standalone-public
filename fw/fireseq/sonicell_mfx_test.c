@@ -1277,6 +1277,7 @@ int main(void)
                 if(g->discrete){
                     assert(info.discrete_id!=0u);
                 }else{
+                    if(info.discrete_id!=0u) fprintf(stderr,"MFX golden mismatch: effect %u parameter %u expected continuous, got discrete_id=%u range=%d..%d unit=%u\\n",cases[c].effect,p,info.discrete_id,info.minimum,info.maximum,info.unit);
                     assert(info.discrete_id==0u);
                     assert(info.minimum==g->lo && info.maximum==g->hi);
                     assert(info.unit==g->unit);
