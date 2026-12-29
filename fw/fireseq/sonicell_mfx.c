@@ -470,16 +470,21 @@ static const int8_t mfx_discrete_values[161] = {
     1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 4, 
     5
 };
+static const uint8_t mfx_discrete_starts[38] = {
+    0, 0, 2, 7, 10, 14, 17, 19, 24, 27, 30, 32, 35, 39, 44, 60,
+    63, 65, 67, 69, 71, 75, 88, 91, 95, 97, 99, 101, 103, 125, 132, 134,
+    138, 140, 143, 149, 153, 155
+};
+static const uint8_t mfx_discrete_counts[38] = {
+    0, 2, 5, 3, 4, 3, 2, 5, 3, 3, 2, 3, 4, 5, 16, 3,
+    2, 2, 2, 2, 4, 13, 3, 4, 2, 2, 2, 2, 22, 7, 2, 4,
+    2, 3, 6, 4, 2, 6
+};
 static bool mfx_discrete_list(uint8_t id,const int8_t **values_out,uint8_t *count)
 {
-    /* The label and value lists share the same packed-list boundaries. */
-    if(!values_out||!count||!id||
-       id+1u>=sizeof mfx_discrete_label_starts/sizeof mfx_discrete_label_starts[0])return false;
-    unsigned start=mfx_discrete_label_starts[id];
-    unsigned end=mfx_discrete_label_starts[id+1u];
-    if(end<=start)return false;
-    *values_out=&mfx_discrete_values[start];
-    *count=(uint8_t)(end-start);
+    if(!values_out||!count||!id||id>=38u||!mfx_discrete_counts[id])return false;
+    *values_out=&mfx_discrete_values[mfx_discrete_starts[id]];
+    *count=mfx_discrete_counts[id];
     return true;
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
