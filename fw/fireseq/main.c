@@ -1522,9 +1522,9 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* EQ bulk response: validate all documented parameters before publishing
+    /* EQ bulk response: validate all 11 documented parameters before publishing
        the snapshot, so the four-bank UI cannot mix values from different reads. */
-    if(length==141u) {
+    if(length==57u) {
         int16_t snapshot[SONICELL_EFFECT_PARAM_COUNT];
         uint32_t valid_mask=0u,expected_mask=0u;
         bool matched=false;
