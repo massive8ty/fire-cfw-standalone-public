@@ -1104,7 +1104,7 @@ int main(void)
        be reduced to at most five visible characters before it reaches render. */
     {
         static const struct { const char *full; const char *short_name; } labels[] = {
-            {"Low Frequency","Low F"}, {"High Gain","High"},
+            {"Low Frequency","Low F"}, {"High Gain","HiGn"},
             {"Feedback","Fbk"}, {"Preamp Volume","Pre V"},
             {"Delay1 Time","Dly1"}, {"Sensitivity","Sens"},
             {"Depth","Dpth"}, {"Band8 (8000Hz","Band8"}
