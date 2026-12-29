@@ -1477,7 +1477,10 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     if(selector_changed){
         unsigned peer=sonicell_effect_param_mode_peer(
             sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
-        if(peer<SONICELL_EFFECT_PARAM_COUNT && !sonicell_effect_param_valid[section][peer])
+        /* A selector transition changes which stored value SonicCell considers
+           authoritative. Even if the alternate peer was valid in the previous
+           mode, it may now be stale; always invalidate and re-read it. */
+        if(peer<SONICELL_EFFECT_PARAM_COUNT)
             peer_refresh_mask=(uint16_t)(1u<<peer);
     }
     sonicell_effect_params[section][parameter] = semantic_value;
