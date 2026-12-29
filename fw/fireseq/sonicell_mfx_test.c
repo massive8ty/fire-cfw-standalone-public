@@ -985,7 +985,7 @@ int main(void)
     /* Roland Owner's Manual p.195: STEP FILTER has 16 step values plus
        Rate, Attack, Filter Type, Filter Slope, Resonance, Filter Gain and Level. */
     {
-        static const uint8_t is_enum[] = {0,0,1,1,0,0,0};
+        static const uint8_t is_enum[] = {0,1,1,1,1,0,0};
         static const int16_t mins[] = {5,0,0,0,0,0,0};
         static const int16_t maxs[] = {1000,127,0,0,127,12,127};
         for(unsigned p=16u;p<23u;p++){
