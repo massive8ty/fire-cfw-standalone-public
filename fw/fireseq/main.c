@@ -1447,17 +1447,11 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         return false;
     }
 
-    if (!sonicell_effect_param_response_parse(message, length, &section, &parameter, &value))
+    int16_t semantic_value;
+    if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
+            &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
-    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
-        !sonicell_effect_type_valid[section]) return false;
-    sonicell_mfx_param_info_t info;
-    int32_t semantic_value;
-    if (!sonicell_effect_param_info(section,
-            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info) ||
-        !sonicell_mfx_param_decode_wire(&info, value, &semantic_value) ||
-        semantic_value < INT16_MIN || semantic_value > INT16_MAX) return false;
-    sonicell_effect_params[section][parameter] = (int16_t)semantic_value;
+    sonicell_effect_params[section][parameter] = semantic_value;
     sonicell_effect_param_valid[section][parameter] = true;
     sonicell_effect_param_requested[section][parameter] = false;
     sonicell_effect_param_sent[section][parameter] = false;

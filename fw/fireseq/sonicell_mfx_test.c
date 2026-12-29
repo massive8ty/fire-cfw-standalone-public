@@ -688,6 +688,32 @@ int main(void)
         assert(checked > 0u);
     }
 
+
+    /* The single-parameter receive path must share semantic decoding with
+       firmware: enum indexes stay discrete and cutoff wire values retain Hz. */
+    {
+        uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
+        uint8_t types[SONICELL_SECTION_COUNT]={22,23,0,0};
+        unsigned section=99u,parameter=99u;
+        int16_t value=0;
+        int32_t wire=0;
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(22,0,&info));
+        assert(sonicell_mfx_param_encode_wire(&info,1,&wire));
+        size_t n=sonicell_effect_param_build(message,sizeof message,0x10u,SONICELL_SECTION_MFX1,0,wire);
+        assert(n==sizeof message);
+        assert(sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
+        assert(section==SONICELL_SECTION_MFX1 && parameter==0u && value==1);
+        assert(sonicell_mfx_param_info(23,1,&info));
+        assert(sonicell_mfx_param_encode_wire(&info,2000,&wire));
+        n=sonicell_effect_param_build(message,sizeof message,0x10u,SONICELL_SECTION_MFX1,1,wire);
+        assert(n==sizeof message);
+        assert(sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
+        assert(section==SONICELL_SECTION_MFX1 && parameter==1u && value==2000);
+        message[15]^=1u;
+        assert(!sonicell_effect_param_response_decode(message,n,types,&section,&parameter,&value));
+    }
+
     /* Exercise the exact 77-byte bulk DT1 path used when the SonicCell
        returns a whole MFX parameter block. Invalid/unused slots must not
        prevent valid discrete parameters from being populated. */
