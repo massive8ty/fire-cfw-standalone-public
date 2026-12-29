@@ -496,6 +496,19 @@ int main(void)
         assert(sonicell_effect_param_is_active(46,11,values,valid));
         assert(!sonicell_effect_param_is_active(45,2,values,0u));
         assert(sonicell_effect_param_is_active(44,0,values,0u));
+        /* Auto Wah (FX08): captured DT1 address 10 00 02 37 is
+           parameter slot 9; 00=Hz and 01=NOTE. Both modes use Rate slot 5. */
+        values[9]=0;
+        assert(sonicell_effect_param_mode_peer(8,9,0)==5u);
+        assert(sonicell_effect_param_mode_peer(8,9,1)==5u);
+        assert(sonicell_effect_param_mode_peer(8,9,-1)==SONICELL_EFFECT_PARAM_COUNT);
+        assert(!sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<5)));
+        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)((1u<<5)|(1u<<9))));
+        assert(!sonicell_effect_param_is_active(8,9,values,(uint16_t)((1u<<5)|(1u<<9))));
+        values[9]=1;
+        assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)((1u<<5)|(1u<<9))));
+        assert(!sonicell_effect_param_is_active(8,9,values,(uint16_t)((1u<<5)|(1u<<9))));
+        values[9]=0;
         assert(sonicell_effect_param_mode_peer(45,0,0)==1u);
         assert(sonicell_effect_param_mode_peer(45,0,1)==2u);
         assert(sonicell_effect_param_mode_peer(45,5,1)==7u);
@@ -526,7 +539,7 @@ int main(void)
                 values[m]=0;
             }
             for(unsigned e=1;e<=SONICELL_MFX_TYPE_MAX;++e){
-                if(e==45u||e==46u)continue;
+                if(e==8u||e==45u||e==46u)continue;
                 for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;++p)
                     assert(sonicell_effect_param_mode_peer(e,p,0)==SONICELL_EFFECT_PARAM_COUNT);
             }
