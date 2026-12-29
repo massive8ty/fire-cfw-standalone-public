@@ -517,6 +517,18 @@ int main(void)
         assert(sonicell_effect_param_is_active(8,5,values,(uint16_t)(1u<<9)));
         values[9]=0;
 
+        /* Initial selector readback may arrive before its paired parameter.
+           The selector is authoritative, but an absent peer must remain inactive
+           until its own value has been received. This is the state the runtime
+           refresh path must resolve by requesting the missing peer. */
+        values[0]=1;
+        assert(sonicell_effect_param_mode_peer(45,0,values[0])==2u);
+        assert(sonicell_effect_param_is_active(45,0,values,(uint16_t)(1u<<0)));
+        assert(!sonicell_effect_param_is_active(45,2,values,(uint16_t)(1u<<0)));
+        assert(sonicell_effect_param_is_active(45,1,values,(uint16_t)((1u<<0)|(1u<<1)))==false);
+        assert(sonicell_effect_param_is_active(45,2,values,(uint16_t)((1u<<0)|(1u<<2))));
+        values[0]=0;
+
         /* Exhaustively verify every currently documented selector pair and
            reject invalid selector values/unsupported effect positions. */
         {
