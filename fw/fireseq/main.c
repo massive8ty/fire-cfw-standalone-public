@@ -1356,7 +1356,9 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     }
     unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
     unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
-    bool serial_readback = true; /* One metadata-sized contiguous snapshot per effect. */
+    /* EQUALIZER uses one addressed RQ1/DT1 transaction per parameter. The SonicCell's
+       contiguous bulk response is not reliably returned on the hardware MIDI path. */
+    bool serial_readback = active_section < 3u && effect_type == 1u;
     for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter]) continue;
         if (sonicell_effect_param_sent[active_section][parameter]) {
@@ -1372,17 +1374,8 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                Exhausted parameters remain eligible for an explicit bank refresh. */
             unsigned max_attempts = serial_readback ? 5u : 3u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
-                if (active_section < 3u) {
-                    /* A bulk snapshot is all-or-nothing; reset its metadata-sized queue. */
-                    unsigned count=sonicell_effect_param_count(active_section,effect_type);
-                    for (unsigned p = 0; p < count; ++p) {
-                        sonicell_effect_param_requested[active_section][p] = false;
-                        sonicell_effect_param_sent[active_section][p] = false;
-                        sonicell_effect_param_retry_ms[active_section][p] = 0u;
-                        sonicell_effect_param_attempts[active_section][p] = 0u;
-                    }
-                    return;
-                }
+                /* Exhaust only this address. Keep other queued parameters intact so
+                   one missing response cannot blank the complete effect page. */
                 sonicell_effect_param_requested[active_section][parameter] = false;
                 sonicell_effect_param_sent[active_section][parameter] = false;
                 sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
@@ -1393,27 +1386,13 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
         }
         uint8_t message[SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX];
         size_t n;
-        bool bulk_snapshot = active_section < 3u;
-        if (bulk_snapshot) {
-            if (parameter != 0u) return;
-            n = sonicell_effect_param_bulk_request_build(message, sizeof message,
-                0x10u, active_section, effect_type);
-        } else {
-            n = sonicell_effect_param_request_build(message, sizeof message,
-                0x10u, active_section, parameter);
-        }
+        /* Always use individual addressed reads. This is slower than a bulk
+           snapshot, but each response can be matched and validated independently. */
+        n = sonicell_effect_param_request_build(message, sizeof message,
+            0x10u, active_section, parameter);
         if (n && midi_sendn(message, (int)n)) {
-            if (bulk_snapshot) {
-                unsigned count=sonicell_effect_param_count(active_section,effect_type);
-                for (unsigned p = 0; p < count; ++p) {
-                    sonicell_effect_param_requested[active_section][p] = true;
-                    sonicell_effect_param_sent[active_section][p] = true;
-                    sonicell_effect_param_retry_ms[active_section][p] = now_ms + 300u;
-                }
-            } else {
-                sonicell_effect_param_sent[active_section][parameter] = true;
-                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
-            }
+            sonicell_effect_param_sent[active_section][parameter] = true;
+            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
             sonicell_effect_param_attempts[active_section][parameter]++;
             sonicell_effect_param_next_send_ms = now_ms + 8u;
         } else {
@@ -1440,7 +1419,8 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    /* MFX effects use one contiguous snapshot sized from their own metadata. */
+    /* Refresh every documented MFX parameter using independent addressed reads.
+       Preserve the per-effect metadata count; EQ frequencies remain discrete choices. */
     if (section < 3u) {
         unsigned count=sonicell_effect_param_count(section,
             sonicell_effect_type_get(sonicell_effect_types,section));
@@ -1450,9 +1430,8 @@ static void sonicell_effect_param_request_bank(unsigned section)
             sonicell_effect_param_sent[section][p] = false;
             sonicell_effect_param_retry_ms[section][p] = 0u;
             sonicell_effect_param_attempts[section][p] = 0u;
+            sonicell_effect_param_request_one(section,p);
         }
-        /* Parameter zero is the metadata-sized bulk-snapshot queue sentinel. */
-        sonicell_effect_param_request_one(section, 0u);
         return;
     }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
@@ -1504,10 +1483,15 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
             }
         }
     }
-    /* Queue one metadata-sized bulk readback for the selected MFX effect. */
-    if(section<3u)sonicell_effect_param_request_one(section,0u);
-    else for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
-        sonicell_effect_param_request_one(section,p);
+    /* Queue each documented parameter independently. MFX counts come from
+       effect metadata; Chorus retains its existing 16-slot parameter scan. */
+    if(section<3u){
+        for(unsigned p=0;p<sonicell_effect_param_count(section,type);p++)
+            sonicell_effect_param_request_one(section,p);
+    }else{
+        for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+            sonicell_effect_param_request_one(section,p);
+    }
     return true;
 }
 
@@ -1519,30 +1503,9 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* Every MFX effect has a metadata-sized bulk DT1 response. */
-    unsigned active=(unsigned)sonicell_section_get(sonicell_selected_section);
-    if(active<3u){
-        unsigned type=sonicell_effect_type_get(sonicell_effect_types,active);
-        unsigned count=sonicell_effect_param_count(active,type);
-        size_t expected=13u+4u*count;
-        if(count && length==expected){
-        int16_t values[SONICELL_EFFECT_PARAM_COUNT];
-        uint32_t valid_mask = 0u;
-        if(!sonicell_effect_param_bulk_response_parse(message,length,active,type,
-            values,&valid_mask) || valid_mask != ((UINT32_C(1)<<count)-1u))
-            return false;
-        for (unsigned p = 0; p < count; ++p) {
-            sonicell_effect_params[active][p] = values[p];
-            sonicell_effect_param_valid[active][p] = true;
-            sonicell_effect_param_requested[active][p] = false;
-            sonicell_effect_param_sent[active][p] = false;
-            sonicell_effect_param_retry_ms[active][p] = 0u;
-            sonicell_effect_param_attempts[active][p] = 0u;
-        }
-        return true;
-        }
-    }
-    /* Chorus retains the individual-parameter response path. */
+    /* MFX and Chorus both use individual addressed DT1 responses. The parser
+       verifies the exact parameter address, checksum, wire encoding and metadata
+       range before a value is allowed into the display cache. */
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
