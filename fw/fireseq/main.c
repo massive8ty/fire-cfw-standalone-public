@@ -1617,7 +1617,10 @@ static bool sonicell_manual_resync_start(unsigned section)
 static void sonicell_manual_resync_pump(uint32_t now_ms)
 {
     if (!sonicell_manual_resync_phase) return;
-    if (!tud_midi_mounted()) { sonicell_manual_resync_phase = 0u; return; }
+    if (sonicell_manual_resync_phase && !tud_midi_mounted()) {
+        sonicell_manual_resync_phase = 0u;
+        return;
+    }
 
     /* 1: wait for temporary type echo. 2: send restore. 3: wait for original
        type echo. 4: full parameter readback is in progress. */
@@ -1756,8 +1759,9 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     /* During the deliberate temporary effect switch, replies may belong to
        either effect. Discard them; the restored effect's fresh bank requests
        are queued only after its original type is acknowledged. */
-    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section && sonicell_manual_resync_phase != 4u)
-        return true;
+    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section) {
+        if (sonicell_manual_resync_phase != 4u) return true;
+    }
 
     uint32_t peer_refresh_mask=0u;
     bool selector_changed=!sonicell_effect_param_valid[section][parameter] ||
