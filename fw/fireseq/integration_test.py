@@ -264,9 +264,6 @@ check("sonicell_sources_sent = false;" in MAIN
       and "sonicell_effect_param_invalidate(section);" in MAIN,
       "USB-MIDI reconnect resets SonicCell ownership, scan and MFX readback state for a clean session")
 
-print(f"integration_test: {passed} passed, {failed} failed")
-sys.exit(1 if failed else 0)
-
 # Roland SonicCell Owner's Manual pp. 199: STEP PAN has 16 steps plus
 # Rate, Attack, Input Sync Sw, Input Sync Threshold and Level (21 total).
 # SLICER has those controls plus Mode and Shuffle (23 total).
@@ -291,14 +288,17 @@ check(mfx_counts is not None and mfx_counts[19] == 21 and mfx_counts[20] == 23,
       "STEP PAN and SLICER expose all manual-documented parameters")
 check(mfx_offsets is not None and mfx_ids is not None
       and mfx_offsets[19] + 21 <= len(mfx_ids)
-      and mfx_offsets[20] + 23 <= len(mfx_ids),
+      and mfx_offsets[20] == 209\n      and mfx_offsets[20] + 23 <= len(mfx_ids),
       "STEP PAN and SLICER parameter metadata ranges are fully backed by packed IDs")
 if mfx_ids is not None and len(mfx_ids) >= 232:
     check(mfx_ids[204:209] == [15, 6, 8, 6, 6],
           "STEP PAN global controls map to Rate, Attack, Input Sync, Threshold and Level metadata")
-    check(mfx_ids[220:227] == [15, 6, 8, 6, 48, 6, 6],
+    check(mfx_ids[225:232] == [15, 6, 8, 6, 48, 6, 6],
           "SLICER global controls map to Rate, Attack, Input Sync, Threshold, Mode, Shuffle and Level metadata")
 else:
     check(False, "SLICER packed metadata contains all 23 parameter IDs")
-check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C,
+check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C\n      and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
       "SLICER Mode uses the documented LEGATO/SLASH discrete choices")
+
+print(f"integration_test: {passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)
