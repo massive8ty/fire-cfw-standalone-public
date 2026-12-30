@@ -635,7 +635,22 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
             *i=mfx_defs[5]; /* High-band frequency choices */
         }
     }
-    if(e==8u&&p==0u)i->discrete_id=DISC_AUTO_WAH_FILTER;
+    if(e==8u){
+        /* AUTO WAH (Roland SonicCell Owner's Manual, effect 08):
+           Filter Type, Manual, Peak, Sens, Polarity, Rate, Depth, Phase,
+           Low Gain, High Gain, Level. Override every slot explicitly so
+           packed shared metadata cannot shift the controls onto one another. */
+        switch(p){
+        case 0u: *i=mfx_defs[16]; i->discrete_id=DISC_AUTO_WAH_FILTER; break;
+        case 1u: case 2u: case 3u: case 6u: case 10u:
+            *i=MFX_INFO(0,127,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE); break;
+        case 4u: *i=MFX_ENUM(DISC_POLARITY); break;
+        case 5u: *i=RATE10; break;
+        case 7u: *i=MFX_INFO(0,180,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_DEG); break;
+        case 8u: case 9u: *i=DB15; break;
+        default: break;
+        }
+    }
     if(e==6u){
         /* STEP FILTER (Owner's Manual p.195): after the sixteen step values,
            the documented order is Rate, Attack, Filter Type, Filter Slope,
