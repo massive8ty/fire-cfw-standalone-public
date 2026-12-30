@@ -4388,8 +4388,22 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_SELECT:                             /* v0.48: a push ends an ALT + tap pick (DRUM / CHORD); v0.47 STEP held: jump */
-            if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
+        case IN_SELECT:                             /* SELECT push: manual SonicCell MFX re-sync in DRUM mode */
+            if (mode == MODE_DRUM && !pick_on) {
+                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
+                if(section<3u && sonicell_effect_type_valid[section]) {
+                    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+                    unsigned effect_type=sonicell_effect_type_get(sonicell_effect_types,section);
+                    size_t n=sonicell_effect_type_build(message,sizeof message,0x10u,
+                        section,(uint8_t)effect_type);
+                    if(n && midi_sendn(message,(int)n)) {
+                        sonicell_effect_param_request_visible_bank(section);
+                        status_brief("FX re-sync");
+                    } else status_brief("FX re-sync failed");
+                } else status_brief("FX type pending");
+                dirty=true;
+            }
+            else if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
             else if (mode == MODE_MUTE) {
                 int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
                          held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
