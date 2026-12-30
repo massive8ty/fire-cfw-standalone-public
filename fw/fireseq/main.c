@@ -1574,36 +1574,6 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         return false;
     if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)
         return true; /* Discard values belonging to either side of the temporary switch. */
-    uint32_t peer_refresh_mask=0u;
-    bool selector_changed=!sonicell_effect_param_valid[section][parameter] ||
-        sonicell_effect_params[section][parameter]!=semantic_value;
-    if(selector_changed){
-        unsigned peer=sonicell_effect_param_mode_peer(
-            sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
-        /* A selector transition changes which stored value SonicCell considers
-           authoritative. Even if the alternate peer was valid in the previous
-           mode, it may now be stale; always invalidate and re-read it. */
-        if(peer<SONICELL_EFFECT_PARAM_COUNT)
-            peer_refresh_mask=(uint32_t)(1u<<peer);
-    }
-    sonicell_effect_params[section][parameter] = semantic_value;
-    sonicell_effect_param_valid[section][parameter] = true;
-    sonicell_effect_param_requested[section][parameter] = false;
-    sonicell_effect_param_sent[section][parameter] = false;
-    sonicell_effect_param_retry_ms[section][parameter] = 0u;
-    sonicell_effect_param_attempts[section][parameter] = 0u;
-    /* SonicCell readback is authoritative: never force NOTE on effect load.
-       The selector value and its active peer are reflected from the device;
-       a user can change Hz/ms versus NOTE on the SonicCell itself. */
-    for(unsigned peer=0;peer<SONICELL_EFFECT_PARAM_COUNT;peer++){
-        if(!(peer_refresh_mask&(uint32_t)(1u<<peer)))continue;
-        sonicell_effect_param_valid[section][peer]=false;
-        sonicell_effect_param_requested[section][peer]=false;
-        sonicell_effect_param_sent[section][peer]=false;
-        sonicell_effect_param_retry_ms[section][peer]=0u;
-        sonicell_effect_param_attempts[section][peer]=0u;
-        sonicell_effect_param_request_one(section,peer);
-    }
     return true;
 }
 
@@ -3050,11 +3020,7 @@ static void __attribute__((noinline)) render(void)
             const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
             sonicell_mfx_param_info_t info;
             bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            uint32_t valid_mask=0u;
-            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(UINT32_C(1)<<p);
-            bool active = label[0] && native &&
-                sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types, section),parameter,sonicell_effect_params[section],valid_mask);
-            if (active) {
+            if (label[0] && native) {
                 char compact_label[6], shown[16];
                 sonicell_mfx_param_label_compact(label, compact_label);
                 int label_width = (int)strlen(compact_label) * 6;
@@ -4559,9 +4525,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             unsigned bank=sonicell_effect_param_banks[section];
             unsigned parameter=bank*4u+(unsigned)k;
             if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
-            uint16_t valid_mask=0u;
-            for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)if(sonicell_effect_param_valid[section][p])valid_mask|=(uint16_t)(1u<<p);
-            if(sonicell_effect_type_valid[section]&&!sonicell_effect_param_is_active(sonicell_effect_type_get(sonicell_effect_types,section),parameter,sonicell_effect_params[section],valid_mask))continue;
             /* Never write against a guessed effect type or a fabricated zero.
                The SonicCell readback is the only source of the starting value. */
             if (!sonicell_effect_type_valid[section] ||
@@ -4594,15 +4557,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     sonicell_effect_param_requested[section][parameter] = false;
                     sonicell_effect_param_sent[section][parameter] = false;
                     sonicell_effect_param_retry_ms[section][parameter] = 0u;
-                    unsigned peer=sonicell_effect_param_mode_peer(sonicell_effect_type_get(sonicell_effect_types,section),parameter,next);
-                    if(peer<SONICELL_EFFECT_PARAM_COUNT){
-                        sonicell_effect_param_valid[section][peer]=false;
-                        sonicell_effect_param_requested[section][peer]=false;
-                        sonicell_effect_param_sent[section][peer]=false;
-                        sonicell_effect_param_retry_ms[section][peer]=0u;
-                        sonicell_effect_param_attempts[section][peer]=0u;
-                        sonicell_effect_param_request_one(section,peer);
-                    }
                 }
             }
             char display[24];
