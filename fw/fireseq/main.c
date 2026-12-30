@@ -1440,6 +1440,22 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
+    /* EQ 01 is transported as one contiguous 44-byte snapshot. A bank
+       change must therefore invalidate and re-request all eleven parameters;
+       queuing only the visible four leaves the bulk pump waiting forever for
+       parameter zero after the initial snapshot has completed. */
+    if (section < 3u && sonicell_effect_type_get(sonicell_effect_types, section) == 1u) {
+        for (unsigned p = 0; p < 11u; ++p) {
+            sonicell_effect_param_valid[section][p] = false;
+            sonicell_effect_param_requested[section][p] = false;
+            sonicell_effect_param_sent[section][p] = false;
+            sonicell_effect_param_retry_ms[section][p] = 0u;
+            sonicell_effect_param_attempts[section][p] = 0u;
+        }
+        /* Parameter zero is the single bulk-snapshot queue sentinel. */
+        sonicell_effect_param_request_one(section, 0u);
+        return;
+    }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
     for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
         /* Refresh the four visible parameters when entering this bank. */
