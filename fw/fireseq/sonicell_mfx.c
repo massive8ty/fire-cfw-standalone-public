@@ -152,6 +152,31 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
     return true;
 }
 
+size_t sonicell_effect_param_bulk_write_build(uint8_t *out,size_t capacity,uint8_t device_id,
+    unsigned section,unsigned effect_type,const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t valid_mask)
+{
+    uint8_t address[4];
+    uint8_t data[SONICELL_EFFECT_PARAM_COUNT*4u];
+    unsigned count=sonicell_effect_param_count(section,effect_type);
+    if(!out||!values||!count||count>SONICELL_EFFECT_PARAM_COUNT||
+       !sonicell_effect_param_address(section,0u,address))return 0u;
+    uint32_t required=count==32u?UINT32_MAX:((UINT32_C(1)<<count)-1u);
+    if((valid_mask&required)!=required)return 0u;
+    for(unsigned p=0;p<count;p++){
+        sonicell_mfx_param_info_t info;
+        int32_t wire;
+        if(!sonicell_effect_param_info(section,effect_type,p,&info)||
+           !sonicell_mfx_param_encode_wire(&info,values[p],&wire)||
+           wire<0||wire>0xffff)return 0u;
+        uint32_t encoded=(uint32_t)(wire+32768);
+        data[p*4u]=(uint8_t)((encoded>>12)&0x0fu);
+        data[p*4u+1u]=(uint8_t)((encoded>>8)&0x0fu);
+        data[p*4u+2u]=(uint8_t)((encoded>>4)&0x0fu);
+        data[p*4u+3u]=(uint8_t)(encoded&0x0fu);
+    }
+    return sonicell_dt1_build(out,capacity,device_id,address,data,count*4u);
+}
+
 unsigned sonicell_effect_param_count(unsigned section,unsigned effect_type)
 {
     sonicell_mfx_param_info_t info;
