@@ -268,10 +268,10 @@ check("sonicell_sources_sent = false;" in MAIN
 # Rate, Attack, Input Sync Sw, Input Sync Threshold and Level (21 total).
 # SLICER has those controls plus Mode and Shuffle (23 total).
 def packed_u_values(source, symbol, width, count):
-    match = re.search(rf"static const uint8_t\\s+{re.escape(symbol)}\\[\\d+\\]\\s*=\\s*\\{{([\\s\\S]*?)\\}};", source)
+    match = re.search(rf"static const uint8_t\s+{re.escape(symbol)}\[\d+\]\s*=\s*\{{([\s\S]*?)\}};", source)
     if not match:
         return None
-    data = [int(value) for value in re.findall(r"-?\\d+", match.group(1))]
+    data = [int(value) for value in re.findall(r"-?\d+", match.group(1))]
     result = []
     for index in range(count):
         bit = index * width
@@ -288,7 +288,8 @@ check(mfx_counts is not None and mfx_counts[19] == 21 and mfx_counts[20] == 23,
       "STEP PAN and SLICER expose all manual-documented parameters")
 check(mfx_offsets is not None and mfx_ids is not None
       and mfx_offsets[19] + 21 <= len(mfx_ids)
-      and mfx_offsets[20] == 209\n      and mfx_offsets[20] + 23 <= len(mfx_ids),
+      and mfx_offsets[20] == 209
+      and mfx_offsets[20] + 23 <= len(mfx_ids),
       "STEP PAN and SLICER parameter metadata ranges are fully backed by packed IDs")
 if mfx_ids is not None and len(mfx_ids) >= 232:
     check(mfx_ids[204:209] == [15, 6, 8, 6, 6],
@@ -297,7 +298,8 @@ if mfx_ids is not None and len(mfx_ids) >= 232:
           "SLICER global controls map to Rate, Attack, Input Sync, Threshold, Mode, Shuffle and Level metadata")
 else:
     check(False, "SLICER packed metadata contains all 23 parameter IDs")
-check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C\n      and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
+check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C
+      and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
       "SLICER Mode uses the documented LEGATO/SLASH discrete choices")
 
 print(f"integration_test: {passed} passed, {failed} failed")
