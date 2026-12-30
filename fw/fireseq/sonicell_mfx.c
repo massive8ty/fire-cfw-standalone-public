@@ -177,6 +177,32 @@ size_t sonicell_effect_param_bulk_write_build(uint8_t *out,size_t capacity,uint8
     return sonicell_dt1_build(out,capacity,device_id,address,data,count*4u);
 }
 
+/* Build the full MFX Performance DT1 block: 17 common bytes followed by
+   every effect-specific four-byte parameter. The common bytes are supplied by
+   a live Performance readback; only byte zero (effect type) is overridden. */
+size_t sonicell_effect_performance_block_build(uint8_t *out,size_t capacity,uint8_t device_id,
+    unsigned section,unsigned effect_type,const uint8_t common[17],
+    const int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t valid_mask)
+{
+    uint8_t address[4],data[17u+SONICELL_EFFECT_PARAM_COUNT*4u];
+    uint8_t params[SONICELL_EFFECT_PARAM_COUNT*4u];
+    unsigned count=sonicell_effect_param_count(section,effect_type);
+    size_t n;
+    if(!out||!common||!values||section>=3u||!count||count>SONICELL_EFFECT_PARAM_COUNT)
+        return 0u;
+    uint32_t required=count==32u?UINT32_MAX:((UINT32_C(1)<<count)-1u);
+    if((valid_mask&required)!=required)return 0u;
+    if(!sonicell_effect_param_address(section,0u,address))return 0u;
+    address[3]=0u; /* MFX common data begins 0x11 bytes before Parameter 1. */
+    memcpy(data,common,17u);
+    data[0]=(uint8_t)effect_type;
+    n=sonicell_effect_param_bulk_write_build(params,sizeof params,device_id,
+        section,effect_type,values,valid_mask);
+    if(!n||n!=13u+count*4u)return 0u;
+    memcpy(data+17u,params+11u,count*4u);
+    return sonicell_dt1_build(out,capacity,device_id,address,data,17u+count*4u);
+}
+
 unsigned sonicell_effect_param_count(unsigned section,unsigned effect_type)
 {
     sonicell_mfx_param_info_t info;
