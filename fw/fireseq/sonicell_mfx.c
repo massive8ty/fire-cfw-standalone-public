@@ -697,6 +697,15 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
         default: break;
         }
     }
+    if(e==16u&&p==16u){
+        /* Restore the historical STEP RING MOD correction: parameter 17 is
+           Rate, not the generic packed placeholder. */
+        *i=mfx_defs[15];
+    }
+    if(e==16u&&p==20u){
+        /* STEP RING MOD parameter 21 is continuous Balance (0..100). */
+        *i=mfx_defs[31];
+    }
     if(e==6u){
         /* STEP FILTER (Owner's Manual p.195): after the sixteen step values,
            the documented order is Rate, Attack, Filter Type, Filter Slope,
