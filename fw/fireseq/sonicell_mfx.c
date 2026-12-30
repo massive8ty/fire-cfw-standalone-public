@@ -777,8 +777,18 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
     if(info->discrete_id==DISC_EQ_MID_FREQ){
         if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
         for(unsigned i=0;i<count;i++)if(raw==values[i]){
-            used=mfx_append_i32(out,capacity,used,raw);
-            (void)mfx_append(out,capacity,used," Hz");
+            if(raw>=1000){
+                /* Display 1 kHz and above in kHz, rounded to one decimal:
+                   1250 Hz -> 1.3 kHz, 3150 Hz -> 3.2 kHz. */
+                int32_t tenths=(raw+50)/100;
+                used=mfx_append_i32(out,capacity,used,tenths/10);
+                used=mfx_append(out,capacity,used,".");
+                used=mfx_append_i32(out,capacity,used,tenths%10);
+                (void)mfx_append(out,capacity,used," kHz");
+            }else{
+                used=mfx_append_i32(out,capacity,used,raw);
+                (void)mfx_append(out,capacity,used," Hz");
+            }
             return true;
         }
         (void)mfx_append(out,capacity,used,"?");return true;
