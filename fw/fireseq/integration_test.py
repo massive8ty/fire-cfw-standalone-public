@@ -311,7 +311,7 @@ check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C
 
 # SonicCell parameter DT1 replies must populate the cache consumed by the Flame UI.
 receive_start = MAIN.rfind("static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)")
-receive_end = MAIN.find("\\nstatic uint32_t step_us", receive_start)
+receive_end = MAIN.find("\nstatic uint32_t step_us", receive_start)
 receive_body = MAIN[receive_start:receive_end] if receive_start >= 0 and receive_end > receive_start else ""
 check("sonicell_effect_param_response_decode" in receive_body
       and "sonicell_effect_params[section][parameter] = semantic_value;" in receive_body
