@@ -176,6 +176,7 @@ int main(void)
         static const unsigned gains[4]={1u,3u,6u,9u};
         static const int8_t q_values[5]={5,10,20,40,80};
         sonicell_mfx_param_info_t info;
+        int32_t semantic_decoded;
         char shown[20];
         for(unsigned p=0;p<11u;p++){
             assert(sonicell_effect_param_request_build(message,sizeof message,0x10u,
