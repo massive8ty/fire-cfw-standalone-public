@@ -124,15 +124,15 @@ int main(void)
             sonicell_mfx_param_label_compact(labels[p],compact);
             assert(compact[0]!='\0' && compact[5]=='\0');
         }
-        /* Both middle-band frequency controls must accept a live 6300 Hz
-           readback and preserve it through the DT1 response decoder. */
+        /* Both middle-band frequency controls use the same 17 discrete
+           SonicCell choices, not a continuous 200-8000 Hz integer range. */
         for(unsigned p=2u;p<=5u;p+=3u){
             assert(sonicell_mfx_param_info(1u,p,&info));
-            assert(info.minimum==200 && info.maximum==8000 &&
-                   info.unit==SONICELL_MFX_UNIT_HZ && info.scale==1u);
+            assert(info.discrete_id!=0u && info.unit==SONICELL_MFX_UNIT_NONE);
             assert(sonicell_mfx_param_value_valid(&info,6300));
+            assert(sonicell_mfx_param_encode_wire(&info,6300,&wire) && wire==15);
             assert(sonicell_effect_param_build(message,sizeof message,0x10u,
-                SONICELL_SECTION_MFX1,p,6100)==sizeof message);
+                SONICELL_SECTION_MFX1,p,wire)==sizeof message);
             assert(sonicell_effect_param_response_decode(message,sizeof message,
                 types,&section,&parameter,&decoded));
             assert(section==SONICELL_SECTION_MFX1 && parameter==p && decoded==6300);
