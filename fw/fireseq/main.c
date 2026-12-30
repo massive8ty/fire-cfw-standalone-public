@@ -4580,7 +4580,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_SELECT:                             /* SELECT push: manual SonicCell MFX re-sync in DRUM mode */
+        case IN_KNOB_SELECT:                        /* Top-left grey KNOB SELECT push (chain input 82): manual MFX re-sync. */
             if (mode == MODE_DRUM && !pick_on) {
                 unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
                 if(section<3u && sonicell_effect_type_valid[section]) {
