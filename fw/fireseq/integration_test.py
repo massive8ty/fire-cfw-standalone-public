@@ -309,5 +309,17 @@ check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C
       and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
       "SLICER Mode uses the documented LEGATO/SLASH discrete choices")
 
+# SonicCell parameter DT1 replies must populate the cache consumed by the Flame UI.
+receive_start = MAIN.rfind("static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)")
+receive_end = MAIN.find("\\nstatic uint32_t step_us", receive_start)
+receive_body = MAIN[receive_start:receive_end] if receive_start >= 0 and receive_end > receive_start else ""
+check("sonicell_effect_param_response_decode" in receive_body
+      and "sonicell_effect_params[section][parameter] = semantic_value;" in receive_body
+      and "sonicell_effect_param_valid[section][parameter] = true;" in receive_body
+      and "sonicell_effect_param_requested[section][parameter] = false;" in receive_body,
+      "SonicCell parameter readback stores decoded values and marks them valid for the Flame display")
+check("if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)" in receive_body,
+      "manual MFX re-sync discards temporary-switch replies without disabling normal readback")
+
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
