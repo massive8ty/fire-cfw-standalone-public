@@ -109,6 +109,27 @@ check(not re.search(r"\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_p
 check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snapshot_recall(void)" in MAIN,
       "removing Undo/Redo preserves normal MUTE snapshot save and recall")
 
+# Exact-string audits for the three retained MFX dictionaries. These tables are already
+# deduplicated; keep the invariant so future metadata additions do not silently waste flash.
+def string_initializer_entries(source, symbol):
+    match = re.search(
+        rf"static const char\\s+{re.escape(symbol)}\\s*\\[?[^=;]*=\\s*([\\s\\S]*?);",
+        source,
+    )
+    if not match:
+        return None
+    return re.findall(r'"((?:\\\\.|[^"\\\\])*)"', match.group(1))
+
+names = string_initializer_entries(MAIN, "sonicell_mfx_names")
+params = string_initializer_entries(MAIN, "sonicell_mfx_param_pool")
+labels = string_initializer_entries((HERE / "sonicell_mfx.c").read_text(encoding="utf-8"), "mfx_label_pool")
+check(names is not None and len(names) == len(set(names)),
+      "SonicCell MFX effect-name dictionary contains no exact duplicate strings")
+check(params is not None and len(params) == len(set(params)),
+      "SonicCell MFX parameter-name dictionary contains no exact duplicate strings")
+check(labels is not None and len(labels) == len(set(labels)),
+      "MFX discrete-value label dictionary contains no exact duplicate strings")
+
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
       and "fireseq-play-test" in WORKFLOW and "fireseq-screens-test" in WORKFLOW,
