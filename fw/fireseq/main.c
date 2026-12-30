@@ -1377,13 +1377,13 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                initial acquisition without changing the Roland message format. */
             unsigned max_attempts = 4u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
-                /* Exhaust only this address. Keep other queued parameters intact so
-                   one missing response cannot blank the complete effect page. */
-                sonicell_effect_param_requested[active_section][parameter] = false;
-                sonicell_effect_param_sent[active_section][parameter] = false;
-                sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
-                if (serial_readback) continue;
-                continue;
+                /* A missing initial DT1 must not leave the parameter permanently
+                   invalid until the user touches the SonicCell control. Keep this
+                   address queued and periodically restart its stop-and-wait retry
+                   cycle; continue to block later addresses during the backoff. */
+                sonicell_effect_param_attempts[active_section][parameter] = 0u;
+                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 2000u;
+                return;
             }
             sonicell_effect_param_sent[active_section][parameter] = false;
         }
