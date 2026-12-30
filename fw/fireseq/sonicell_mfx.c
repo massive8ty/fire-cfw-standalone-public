@@ -459,9 +459,9 @@ static const uint8_t mfx_discrete_label_offsets_packed[202] = {
 };
 static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
 {
-    if(!id||id>=sizeof mfx_discrete_label_starts/sizeof mfx_discrete_label_starts[0] ||
-       index>=(unsigned)mfx_discrete_label_starts[id]-(unsigned)mfx_discrete_label_starts[id-1u])return UINT16_MAX;
-    unsigned n=(unsigned)mfx_discrete_label_starts[id-1u]+index,bit=n*10u,byte=bit>>3,shift=bit&7u;
+    if(!id||id>=39u ||
+       index>=(unsigned)mfx_discrete_starts[id+1u]-(unsigned)mfx_discrete_starts[id])return UINT16_MAX;
+    unsigned n=(unsigned)mfx_discrete_starts[id]+index,bit=n*10u,byte=bit>>3,shift=bit&7u;
     if(byte>=sizeof mfx_discrete_label_offsets_packed)return UINT16_MAX;
     uint32_t word=mfx_discrete_label_offsets_packed[byte];
     if(byte+1u<sizeof mfx_discrete_label_offsets_packed)word|=(uint32_t)mfx_discrete_label_offsets_packed[byte+1u]<<8;
