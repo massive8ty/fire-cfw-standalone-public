@@ -685,9 +685,20 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
     int32_t semantic;
+    const int8_t *choices;
+    uint8_t count;
     if(!info||!value)return false;
-    semantic=wire_value;
-    if(!info->discrete_id && info->minimum<0) semantic+=info->minimum;
+    if(info->discrete_id){
+        /* Roland stores selectable MFX values as zero-based choice indexes.
+           The display/value table is one-based or contains physical values;
+           convert the wire index through that table instead of displaying it. */
+        if(!mfx_discrete_list(info->discrete_id,&choices,&count) ||
+           wire_value<0 || wire_value>=count)return false;
+        semantic=choices[wire_value];
+    }else{
+        semantic=wire_value;
+        if(info->minimum<0)semantic+=info->minimum;
+    }
     if(!sonicell_mfx_param_value_valid(info,semantic))return false;
     *value=semantic;
     return true;
@@ -695,9 +706,16 @@ bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
     int32_t encoded;
+    const int8_t *choices;
+    uint8_t count;
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
+    if(info->discrete_id){
+        if(!mfx_discrete_list(info->discrete_id,&choices,&count))return false;
+        for(unsigned i=0;i<count;i++)if(choices[i]==value){*wire_value=(int32_t)i;return true;}
+        return false;
+    }
     encoded=value;
-    if(!info->discrete_id && info->minimum<0) encoded-=info->minimum;
+    if(info->minimum<0)encoded-=info->minimum;
     if(encoded<SONICELL_EFFECT_PARAM_MIN||encoded>SONICELL_EFFECT_PARAM_MAX)return false;
     *wire_value=encoded;
     return true;
