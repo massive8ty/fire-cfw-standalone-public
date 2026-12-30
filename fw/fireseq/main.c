@@ -1368,11 +1368,11 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                 if (serial_readback) return;
                 continue;
             }
-            /* EQUALIZER readback is one addressed RQ1 per parameter.
-               Do not resend the same address: after its single response window,
-               advance to the next queued parameter. This keeps the wire traffic
-               deterministic and avoids retry bursts against the SonicCell. */
-            unsigned max_attempts = serial_readback ? 1u : 3u;
+            /* EQUALIZER uses one addressed RQ1 per parameter. Retry an unanswered
+               address up to three times, retaining the 300 ms response window;
+               a valid DT1 response clears the request immediately. This improves
+               initial acquisition without changing the Roland message format. */
+            unsigned max_attempts = 3u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
                 /* Exhaust only this address. Keep other queued parameters intact so
                    one missing response cannot blank the complete effect page. */
