@@ -1368,11 +1368,11 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                 if (serial_readback) return;
                 continue;
             }
-            /* EQ and SPECTRUM use serial stop-and-wait reads. Give these
-               slower responses five bounded transmissions (initial + four
-               retries); other effects retain the existing three attempts.
-               Exhausted parameters remain eligible for an explicit bank refresh. */
-            unsigned max_attempts = serial_readback ? 5u : 3u;
+            /* EQUALIZER readback is one addressed RQ1 per parameter.
+               Do not resend the same address: after its single response window,
+               advance to the next queued parameter. This keeps the wire traffic
+               deterministic and avoids retry bursts against the SonicCell. */
+            unsigned max_attempts = serial_readback ? 1u : 3u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
                 /* Exhaust only this address. Keep other queued parameters intact so
                    one missing response cannot blank the complete effect page. */
