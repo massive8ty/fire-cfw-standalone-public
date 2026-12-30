@@ -301,7 +301,7 @@ enum {
     DISC_PHASE, DISC_FEEDBACK_MODE, DISC_NUM_NOTE, DISC_NOTE_VALUE,
     DISC_TAPE_MODE, DISC_WP_TYPE, DISC_DISC_NOISE, DISC_HUM_FREQ, DISC_DISC_TYPE,
     DISC_REVERB_TYPE, DISC_GATED_REVERB_TYPE, DISC_AUTO_WAH_FILTER,
-    DISC_MLT_STAGE_PHASER_MODE
+    DISC_MLT_STAGE_PHASER_MODE, DISC_EQ_MID_FREQ
 };
 /* SonicCell SysEx uses one-based enum indexes for these selectable values. */
 static const char mfx_label_pool[] =
@@ -462,7 +462,7 @@ static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
     uint16_t offset=(uint16_t)((word>>shift)&0x03ffu);
     return offset<sizeof mfx_label_pool?offset:UINT16_MAX;
 }
-static const int8_t mfx_discrete_values[161] = {
+static const int16_t mfx_discrete_values[178] = {
     1, 2, 5, 10, 20, 40, 80, 1, 2, 3, 0, 1, 2, 3, -12, -24, 
     -36, 0, 1, 0, 1, 2, 3, 4, 0, 1, 2, 0, 1, 2, 0, 1, 
     0, 1, 2, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 
@@ -473,19 +473,20 @@ static const int8_t mfx_discrete_values[161] = {
     9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 0, 1, 2, 
     3, 4, 5, 6, 0, 1, 0, 1, 2, 3, 50, 60, 0, 1, 2, 0, 
     1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 4, 
-    5
+    5,
+    200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000
 };
-static const uint8_t mfx_discrete_starts[38] = {
+static const uint8_t mfx_discrete_starts[39] = {
     0, 0, 2, 7, 10, 14, 17, 19, 24, 27, 30, 32, 35, 39, 44, 60,
     63, 65, 67, 69, 71, 75, 88, 91, 95, 97, 99, 101, 103, 125, 132, 134,
-    138, 140, 143, 149, 153, 155
+    138, 140, 143, 149, 153, 155, 161
 };
-static const uint8_t mfx_discrete_counts[38] = {
+static const uint8_t mfx_discrete_counts[39] = {
     0, 2, 5, 3, 4, 3, 2, 5, 3, 3, 2, 3, 4, 5, 16, 3,
     2, 2, 2, 2, 4, 13, 3, 4, 2, 2, 2, 2, 22, 7, 2, 4,
-    2, 3, 6, 4, 2, 6
+    2, 3, 6, 4, 2, 6, 17
 };
-static bool mfx_discrete_list(uint8_t id,const int8_t **values_out,uint8_t *count)
+static bool mfx_discrete_list(uint8_t id,const int16_t **values_out,uint8_t *count)
 {
     if(!values_out||!count||!id||id>=38u||!mfx_discrete_counts[id])return false;
     *values_out=&mfx_discrete_values[mfx_discrete_starts[id]];
@@ -618,7 +619,8 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
         if(p==1u || p==3u || p==6u || p==9u){
             *i=mfx_defs[2]; /* -15..+15 dB */
         }else if(p==2u || p==5u){
-            *i=mfx_defs[3]; /* Mid-band frequency, 200..8000 Hz */
+            *i=mfx_defs[3]; /* Mid-band frequency: 17 discrete SonicCell values */
+            i->discrete_id=DISC_EQ_MID_FREQ;
         }else if(p==4u || p==7u){
             *i=mfx_defs[4]; /* Mid-band Q choices */
         }else if(p==8u){
@@ -685,7 +687,7 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
     int32_t semantic;
-    const int8_t *choices;
+    const int16_t *choices;
     uint8_t count;
     if(!info||!value)return false;
     if(info->discrete_id){
@@ -724,7 +726,7 @@ bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_
 
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int8_t *values;uint8_t count;
+    const int16_t *values;uint8_t count;
     if(!info)return false;
     /* Zero is BYPASS only for Hz parameters whose metadata explicitly has
        a zero minimum. Positive-minimum controls (e.g. EQ Mid Freq) must not
@@ -733,6 +735,14 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
         if(raw==0)return true;
         /* This SonicCell delay-frequency family has a 200 Hz active floor. */
         if(info->maximum==8000)return raw>=200&&raw<=8000;
+    }
+    if(info->discrete_id==DISC_EQ_MID_FREQ){
+        for(unsigned i=0;i<17u;i++)if(raw==mfx_discrete_values[161u+i]){
+            used=mfx_append_i32(out,capacity,used,raw);
+            (void)mfx_append(out,capacity,used," Hz");
+            return true;
+        }
+        (void)mfx_append(out,capacity,used,"?");return true;
     }
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
