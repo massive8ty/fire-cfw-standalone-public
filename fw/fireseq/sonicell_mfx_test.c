@@ -300,6 +300,16 @@ int main(void)
                 types,&section,&parameter,&decoded));
         }
     }
+    /* Recovered historical STEP RING MOD corrections (effect 16):
+       parameter 17 is Rate and parameter 21 is continuous Balance. */
+    {
+        sonicell_mfx_param_info_t info;
+        assert(sonicell_mfx_param_info(16u,16u,&info));
+        assert(info.unit==SONICELL_MFX_UNIT_HZ && info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(16u,20u,&info));
+        assert(info.discrete_id==0u && info.minimum==0 && info.maximum==100);
+        assert(info.unit==SONICELL_MFX_UNIT_BALANCE);
+    }
     /* Speaker Simulator (Owner's Manual p.196): 16 speaker types,
        three mic positions, then three 0..127 level controls. */
     {
