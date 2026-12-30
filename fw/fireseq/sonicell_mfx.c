@@ -703,22 +703,11 @@ bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_
            The display/value table is one-based or contains physical values;
            convert the wire index through that table instead of displaying it. */
         if(!mfx_discrete_list(info->discrete_id,&choices,&count))return false;
-        /* SonicCell MFX discrete parameters are not encoded uniformly:
-           some DT1 replies contain a zero-based choice index, while others
-           return the native table value. Accept both representations. */
-        if(wire_value>=0 && wire_value<count) semantic=choices[wire_value];
-        else {
-            bool matched=false;
-            for(unsigned i=0;i<count;i++)if(wire_value==choices[i]){
-                semantic=choices[i];matched=true;break;
-            }
-            /* EQ High Freq has a legacy device readback code 7 for 8 kHz;
-               interactive edits use the normal zero-based values 0..2. */
-            if(!matched && info->discrete_id==DISC_EQ_HIGH_FREQ && wire_value==7){
-                semantic=choices[2];matched=true;
-            }
-            if(!matched)return false;
-        }
+        /* SonicCell discrete parameters use zero-based choice indexes.
+           Reject values outside the documented choice range; never invent
+           legacy aliases or accept display-table values as wire encodings. */
+        if(wire_value<0 || wire_value>=count)return false;
+        semantic=choices[wire_value];
     }else{
         /* Continuous parameter data is offset from that parameter's
            documented minimum. This applies to positive-minimum controls
