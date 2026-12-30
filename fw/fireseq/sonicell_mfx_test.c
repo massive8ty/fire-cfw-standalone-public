@@ -155,10 +155,12 @@ int main(void)
         assert(sonicell_mfx_param_value_valid(&info,1));
         assert(sonicell_mfx_param_value_valid(&info,2));
         assert(sonicell_mfx_param_value_valid(&info,3));
-        /* Hardware capture: initial EQ HiFq readback uses legacy wire code 7
-           for the third choice, while subsequent edits report indexes 0..2. */
-        assert(sonicell_mfx_param_decode_wire(&info,7,&semantic_decoded));
-        assert(semantic_decoded==3);
+        /* Hardware DT1 edits use zero-based indexes 0..2. */
+        for(int32_t wire_index=0;wire_index<3;wire_index++){
+            assert(sonicell_mfx_param_decode_wire(&info,wire_index,&semantic_decoded));
+            assert(semantic_decoded==wire_index+1);
+        }
+        assert(!sonicell_mfx_param_decode_wire(&info,7,&semantic_decoded));
         assert(sonicell_mfx_param_info(1u,10u,&info));
         assert(info.minimum==0 && info.maximum==127);
     }
@@ -200,10 +202,12 @@ int main(void)
         for(unsigned p=4u;p<=7u;p+=3u){
             assert(sonicell_mfx_param_info(1u,p,&info));
             if(p==7u){
-                /* Hardware capture: M2Q DT1 returns native value 10 (1.0),
-                   not the zero-based choice index expected by older decoder. */
-                assert(sonicell_mfx_param_decode_wire(&info,10,&semantic_decoded));
-                assert(semantic_decoded==10);
+                /* M2Q uses the five zero-based choice indexes 0..4. */
+                for(int32_t wire_index=0;wire_index<5;wire_index++){
+                    assert(sonicell_mfx_param_decode_wire(&info,wire_index,&semantic_decoded));
+                    assert(semantic_decoded==q_values[wire_index]);
+                }
+                assert(!sonicell_mfx_param_decode_wire(&info,10,&semantic_decoded));
             }
             for(unsigned q=0;q<5u;q++){
                 assert(sonicell_mfx_param_value_valid(&info,q_values[q]));
