@@ -822,8 +822,6 @@ static bool sonicell_effect_param_final_reselect_pending[SONICELL_SECTION_COUNT]
 static uint32_t sonicell_effect_param_next_send_ms;
 /* Manual SELECT re-sync: briefly select the next effect, then restore the original. */
 static uint8_t sonicell_manual_resync_phase, sonicell_manual_resync_section;
-static uint8_t sonicell_manual_resync_original, sonicell_manual_resync_temporary;
-static uint32_t sonicell_manual_resync_deadline_ms;
 static bool sonicell_mfx_output_page;
 static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool sonicell_mfx_output_valid[3][SONICELL_MFX_OUTPUT_COUNT];
@@ -1533,7 +1531,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     unsigned active_section = sonicell_manual_resync_phase
         ? sonicell_manual_resync_section
         : (unsigned)sonicell_section_get(sonicell_selected_section);
-    if (sonicell_mfx_output_page && active_section < 3u) {
+    if (!sonicell_manual_resync_phase && sonicell_mfx_output_page && active_section < 3u) {
         (void)sonicell_mfx_output_request_pump(now_ms);
         return;
     }
@@ -1643,8 +1641,6 @@ static bool sonicell_manual_resync_start(unsigned section)
     sonicell_effect_param_invalidate(section);
     sonicell_effect_param_final_reselect_pending[section] = false;
     sonicell_manual_resync_section = (uint8_t)section;
-    sonicell_manual_resync_original = (uint8_t)effect_type;
-    sonicell_manual_resync_temporary = 0u; /* no temporary effect is selected */
     sonicell_manual_resync_phase = 1u;
     sonicell_effect_param_banks[section] = 0u;
     for (unsigned parameter = 0; parameter < count; ++parameter)
