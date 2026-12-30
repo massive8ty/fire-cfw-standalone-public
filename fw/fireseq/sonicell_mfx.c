@@ -772,46 +772,68 @@ int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t 
 }
 void sonicell_mfx_param_label_compact(const char *source,char out[6])
 {
-    static const struct { const char *from; const char *to; } abbreviations[] = {
-        {"Frequency","Freq"},{"Sensitivity","Sens"},{"Resonance","Res"},
-        {"Modulation","Mod"},{"Acceleration","Accel"},{"Feedback","Fbk"},
-        {"Balance","Bal"},{"Threshold","Thrs"},{"Parameter","Param"},
-        {"Velocity","Vel"},{"Position","Pos"},{"Preamp","Pre"},
-        {"Delay","Dly"},{"Level","Lvl"},{"Depth","Dpth"},
-        {"Width","Wdth"},{"Phase","Phas"}
+    /* Explicit labels for every distinct parameter name used by MFX 01-20.
+       Mixed case is intentional: it keeps the five-character OLED labels
+       readable without changing the underlying Roland metadata strings. */
+    static const struct { const char *from; const char *to; } labels[] = {
+        {"Low Freq","LoFrq"},{"Low Gain","LoGn"},
+        {"Mid1 Freq","M1Frq"},{"Mid1 Gain","M1Gn"},{"Mid1 Q","M1Q"},
+        {"Mid2 Freq","M2Frq"},{"Mid2 Gain","M2Gn"},{"Mid2 Q","M2Q"},
+        {"High Freq","HiFrq"},{"High Gain","HiGn"},{"Level","Level"},
+        {"Band1 (250Hz","B1-25"},{"Band2 (500Hz","B2-50"},
+        {"Band3 (1000H","B3-1K"},{"Band4 (1250H","B4-1K"},
+        {"Band5 (2000H","B5-2K"},{"Band6 (3150H","B6-3K"},
+        {"Band7 (4000H","B7-4K"},{"Band8 (8000H","B8-8K"},
+        {"Q","Q"},{"Boost/Cut Lo","BstLo"},{"Boost/Cut Mi","BstMd"},
+        {"Boost/Cut Hi","BstHi"},{"Anti Phase L","AntPL"},
+        {"Anti Phase M","AntPM"},{"Low Boost SW","LoBst"},
+        {"Low Boost Le","LoLvl"},{"Boost Freq","BstFr"},
+        {"Boost Gain","BstGn"},{"Boost Width","BstWd"},
+        {"Filter Type","FilTp"},{"Filter Slope","FilSl"},
+        {"Cutoff Freq","CutFr"},{"Res","Res"},{"F Gain","FGn"},
+        {"Mod SW","ModSw"},{"Mod Wave","ModWv"},{"Rate","Rate"},
+        {"Depth","Dpth"},{"Attack","Atk"},{"Manual","Man"},
+        {"Sens","Sens"},{"Mix","Mix"},{"Peak","Peak"},
+        {"Polarity","Pol"},{"Phase","Phas"},{"Drive SW","DrvSw"},
+        {"Drive","Drive"},{"Vowel 1","Vwl1"},{"Vowel 2","Vwl2"},
+        {"Input Sync","InSyn"},{"Input Thresh","InThr"},{"Pan","Pan"},
+        {"Speaker","Spkr"},{"Mic Set","MicSt"},{"Mic Level","MicLv"},
+        {"Direct Level","DirLv"},{"Mode","Mode"},{"X Fbk","XFbk"},
+        {"Step Rate","StpRt"},{"Speed","Spd"},{"Freq","Frq"},{"Bal","Bal"}
     };
-    char expanded[48];size_t n=0u;
     if(!out)return;
     out[0]='\0';
     if(!source)return;
-    /* Preserve the distinguishing suffixes of the eleven EQ controls. */
-    static const struct { const char *from; const char *to; } eq_labels[] = {
-        {"Low Freq","LoFq"},{"Low Gain","LoGn"},
-        {"Mid1 Freq","M1Fq"},{"Mid1 Gain","M1Gn"},{"Mid1 Q","M1Q"},
-        {"Mid2 Freq","M2Fq"},{"Mid2 Gain","M2Gn"},{"Mid2 Q","M2Q"},
-        {"High Freq","HiFq"},{"High Gain","HiGn"},{"Level","Level"}
-    };
-    for(unsigned i=0;i<sizeof eq_labels/sizeof eq_labels[0];++i){
-        if(strcmp(source,eq_labels[i].from)==0){
-            memcpy(out,eq_labels[i].to,strlen(eq_labels[i].to)+1u);
+    for(unsigned i=0;i<sizeof labels/sizeof labels[0];++i){
+        if(strcmp(source,labels[i].from)==0){
+            size_t n=strlen(labels[i].to);
+            if(n>5u)n=5u;
+            memcpy(out,labels[i].to,n);
+            out[n]='\0';
             return;
         }
     }
-    while(*source&&n+1u<sizeof expanded)expanded[n++]=*source++;
-    expanded[n]='\0';
-    for(unsigned a=0;a<sizeof abbreviations/sizeof abbreviations[0];++a){
-        char *at=strstr(expanded,abbreviations[a].from);
-        if(at){
-            char temp[48];size_t prefix=(size_t)(at-expanded);
-            size_t old_len=strlen(abbreviations[a].from),new_len=strlen(abbreviations[a].to);
-            size_t suffix=strlen(at+old_len);
-            memcpy(temp,expanded,prefix);
-            memcpy(temp+prefix,abbreviations[a].to,new_len);
-            memcpy(temp+prefix+new_len,at+old_len,suffix+1u);
-            memcpy(expanded,temp,sizeof expanded);
-        }
+    /* STEP 01-16 share one rule and retain their two-digit identity. */
+    if(strncmp(source,"STEP ",5u)==0&&source[5]>='0'&&source[5]<='9'&&
+       source[6]>='0'&&source[6]<='9'&&source[7]=='\0'){
+        memcpy(out,"Stp",3u);
+        out[3]=source[5];out[4]=source[6];out[5]='\0';
+        return;
     }
-    size_t i=0u;while(i<5u&&expanded[i]){out[i]=expanded[i];++i;}
-    while(i&&out[i-1u]==' ')--i;
-    out[i]='\0';
+    /* Safe mixed-case fallback for any later metadata additions. */
+    size_t used=0u;
+    bool word_start=true;
+    for(const unsigned char *p=(const unsigned char *)source;*p&&used<5u;++p){
+        if(*p==' '||*p=='/'||*p=='-'||*p=='('||*p==')'){
+            word_start=true;
+            continue;
+        }
+        char ch=(char)*p;
+        if(word_start){
+            if(ch>='a'&&ch<='z')ch=(char)(ch-'a'+'A');
+            word_start=false;
+        }else if(ch>='A'&&ch<='Z')ch=(char)(ch-'A'+'a');
+        out[used++]=ch;
+    }
+    out[used]='\0';
 }
