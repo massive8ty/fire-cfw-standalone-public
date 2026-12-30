@@ -553,6 +553,7 @@ MFX_ENUM(DISC_GATE_MODE),
 MFX_INFO(0,1300,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_MS),
 MFX_INFO(0,2600,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_MS),
 MFX_INFO(0,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
+MFX_ENUM(DISC_LEGATO_SLASH),
 };
 #undef MFX_INFO
 #undef MFX_ENUM
@@ -560,7 +561,7 @@ MFX_INFO(0,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
 #undef DB15
 #undef RATE10
 #undef MS100
-static const uint8_t mfx_ids_packed[165] = {
+static const uint8_t mfx_ids_packed[174] = {
     64, 32, 12, 2, 49, 8, 68, 33, 24, 130, 32, 8, 130, 32, 8, 132,
     113, 28, 7, 98, 32, 6, 98, 24, 137, 178, 8, 130, 193, 52, 134, 161,
     32, 206, 99, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24,
@@ -571,10 +572,10 @@ static const uint8_t mfx_ids_packed[165] = {
     36, 8, 159, 97, 24, 134, 97, 24, 134, 97, 24, 134, 97, 24, 134, 1,
     25, 130, 0, 26, 206, 99, 8, 130, 225, 60, 134, 32, 24, 85, 85, 85,
     85, 85, 85, 85, 85, 85, 85, 85, 85, 134, 97, 24, 134, 97, 24, 134,
-    97, 24, 134, 97, 24
+    97, 24, 134, 97, 24, 143, 129, 24, 198, 99, 32, 6, 108, 24
 };
 static const uint8_t mfx_cnt_packed[14] = {
-    96, 41, 101, 214, 45, 171, 149, 197, 20, 58, 214, 24, 8, 1
+    96, 41, 101, 214, 45, 171, 149, 197, 20, 58, 214, 152, 122, 1
 };
 static const uint8_t mfx_off_packed[27] = {
     0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 81, 134, 26, 117,
