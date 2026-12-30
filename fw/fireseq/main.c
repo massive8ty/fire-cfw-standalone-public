@@ -818,6 +818,7 @@ static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFF
 static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint32_t sonicell_effect_param_retry_ms[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static uint8_t sonicell_effect_param_attempts[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
+static bool sonicell_effect_param_final_reselect_pending[SONICELL_SECTION_COUNT];
 static uint32_t sonicell_effect_param_next_send_ms;
 static bool sonicell_mfx_output_page;
 static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
@@ -1361,6 +1362,26 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     unsigned end = first + 4u;
     if (end > count) end = count;
 
+    /* Once the complete visible bank has been read, reselect the same effect
+       once. SonicCell refreshes values that can remain stale after a type change. */
+    if (sonicell_effect_param_final_reselect_pending[active_section] && end > first) {
+        bool complete = true;
+        for (unsigned parameter = first; parameter < end; ++parameter)
+            if (!sonicell_effect_param_valid[active_section][parameter]) complete = false;
+        if (complete) {
+            uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+            size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u,
+                active_section, (uint8_t)effect_type);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_effect_param_final_reselect_pending[active_section] = false;
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            } else {
+                sonicell_effect_param_next_send_ms = now_ms + 20u;
+            }
+            return;
+        }
+    }
+
     /* First retry expired slots, then send any not-yet-sent slots. A failed
        slot never holds up its neighbours; each address owns its own deadline. */
     for (unsigned pass = 0u; pass < 2u; ++pass) {
@@ -1423,6 +1444,7 @@ static void sonicell_effect_param_request_visible_bank(unsigned section)
         sonicell_effect_param_retry_ms[section][p]=0u;
         sonicell_effect_param_attempts[section][p]=0u;
     }
+    sonicell_effect_param_final_reselect_pending[section] = false;
     unsigned count=sonicell_effect_param_count(section,
         sonicell_effect_type_get(sonicell_effect_types,section));
     unsigned first=(unsigned)sonicell_effect_param_banks[section]*4u;
@@ -1432,6 +1454,7 @@ static void sonicell_effect_param_request_visible_bank(unsigned section)
         sonicell_effect_param_valid[section][p]=false;
         sonicell_effect_param_request_one(section,p);
     }
+    sonicell_effect_param_final_reselect_pending[section] = end > first;
 }
 
 static void sonicell_effect_param_request_bank(unsigned section)
@@ -4412,6 +4435,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
                                           sysex, sizeof sysex, 0x10u);
             if (n) {
+                /* A new effect always opens on its first four-parameter bank. */
+                sonicell_effect_param_banks[section] = 0u;
+                sonicell_effect_param_final_reselect_pending[section] = false;
                 /* Do not invent zero-valued parameters after changing an effect.
                    Wait for the SonicCell's type and parameter readback instead. */
                 midi_sendn(sysex, (int)n);
