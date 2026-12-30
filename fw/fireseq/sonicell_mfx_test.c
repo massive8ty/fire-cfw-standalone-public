@@ -132,7 +132,7 @@ int main(void)
                    info.unit==SONICELL_MFX_UNIT_HZ && info.scale==1u);
             assert(sonicell_mfx_param_value_valid(&info,6300));
             assert(sonicell_effect_param_build(message,sizeof message,0x10u,
-                SONICELL_SECTION_MFX1,p,6300)==sizeof message);
+                SONICELL_SECTION_MFX1,p,6100)==sizeof message);
             assert(sonicell_effect_param_response_decode(message,sizeof message,
                 types,&section,&parameter,&decoded));
             assert(section==SONICELL_SECTION_MFX1 && parameter==p && decoded==6300);
