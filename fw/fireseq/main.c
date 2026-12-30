@@ -1358,7 +1358,10 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
     unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
     /* EQUALIZER uses one addressed RQ1/DT1 transaction per parameter. The SonicCell's
        contiguous bulk response is not reliably returned on the hardware MIDI path. */
-    bool serial_readback = active_section < 3u && effect_type == 1u;
+    /* All MFX effects use stop-and-wait addressed reads. This prevents a burst of
+       responses from overlapping when the user changes effect or parameter bank;
+       EQ and SPECTRUM are particularly sensitive to missing late replies. */
+    bool serial_readback = active_section < 3u;
     for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter]) continue;
         if (sonicell_effect_param_sent[active_section][parameter]) {
@@ -1372,7 +1375,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                address up to three times, retaining the 300 ms response window;
                a valid DT1 response clears the request immediately. This improves
                initial acquisition without changing the Roland message format. */
-            unsigned max_attempts = 3u;
+            unsigned max_attempts = 4u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
                 /* Exhaust only this address. Keep other queued parameters intact so
                    one missing response cannot blank the complete effect page. */
@@ -1392,7 +1395,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
             0x10u, active_section, parameter);
         if (n && midi_sendn(message, (int)n)) {
             sonicell_effect_param_sent[active_section][parameter] = true;
-            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
+            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 500u;
             sonicell_effect_param_attempts[active_section][parameter]++;
             sonicell_effect_param_next_send_ms = now_ms + 8u;
         } else {
@@ -1477,34 +1480,9 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
     sonicell_effect_param_invalidate(section);
-    /* Delay effects 45/46 expose MSEC/NOTE selector slots. Hide those
-       selectors from the parameter banks and explicitly initialise them to
-       NOTE (1) whenever a new effect type is selected. Cache the write so the
-       request pump does not immediately read the selector back as a user control. */
-    if (section < 3u && (type == 45u || type == 46u)) {
-        static const uint8_t selectors_45[] = {0u, 5u};
-        static const uint8_t selectors_46[] = {0u, 3u, 9u};
-        const uint8_t *selectors = type == 45u ? selectors_45 : selectors_46;
-        unsigned selector_count = type == 45u ? sizeof selectors_45 : sizeof selectors_46;
-        for (unsigned i = 0; i < selector_count; ++i) {
-            unsigned p = selectors[i];
-            sonicell_mfx_param_info_t info;
-            int32_t wire = 0;
-            uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
-            if (!sonicell_effect_param_info(section, type, p, &info) ||
-                !sonicell_mfx_param_encode_wire(&info, 1, &wire)) continue;
-            size_t n = sonicell_effect_param_build(message, sizeof message, 0x10u,
-                section, p, wire);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_params[section][p] = 1;
-                sonicell_effect_param_valid[section][p] = true;
-                sonicell_effect_param_requested[section][p] = false;
-                sonicell_effect_param_sent[section][p] = false;
-                sonicell_effect_param_retry_ms[section][p] = 0u;
-                sonicell_effect_param_attempts[section][p] = 0u;
-            }
-        }
-    }
+    /* Keep the SonicCell's MSEC/NOTE selectors authoritative and visible.
+       Do not force NOTE on effect selection: read the selector like every other
+       parameter so the displayed mode and the delay-time knob mapping agree. */
     /* Queue each documented parameter independently. MFX counts come from
        effect metadata; Chorus retains its existing 16-slot parameter scan. */
     if(section<3u){
