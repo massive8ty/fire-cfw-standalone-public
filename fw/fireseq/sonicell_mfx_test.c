@@ -6,7 +6,7 @@
 
 int main(void)
 {
-    static const uint8_t counts[20]={11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,22,6,6,16,16};
+    static const uint8_t counts[20]={11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,22,6,6,21,23};
     uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
     uint8_t types[SONICELL_SECTION_COUNT]={0};
     unsigned total=0;
@@ -45,7 +45,7 @@ int main(void)
             assert(!sonicell_mfx_param_info(effect,counts[effect-1u],&extra));
         }
     }
-    assert(total==219u);
+    assert(total==231u);
     /* Explicit checks for the recovered 10-20 parameter schemas. */
     {
         sonicell_mfx_param_info_t info;
@@ -62,6 +62,43 @@ int main(void)
         assert(sonicell_mfx_param_info(16u,20u,&info) &&
                info.unit==SONICELL_MFX_UNIT_BALANCE && !info.discrete_id &&
                info.minimum==0 && info.maximum==100);
+        /* STEP FILTER (06), final seven parameters must match the manual:
+           Rate, Attack, Filter Type, Filter Slope, Resonance, Gain, Level. */
+        assert(sonicell_mfx_param_info(6u,16u,&info) && info.unit==SONICELL_MFX_UNIT_HZ &&
+               info.minimum==5 && info.maximum==1000 && info.scale==100 && info.decimals==2);
+        assert(sonicell_mfx_param_info(6u,17u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(6u,18u,&info) && info.discrete_id!=0u &&
+               info.unit==SONICELL_MFX_UNIT_NONE && info.minimum==0 && info.maximum==0);
+        assert(sonicell_mfx_param_value_valid(&info,0) &&
+               sonicell_mfx_param_value_valid(&info,3) &&
+               !sonicell_mfx_param_value_valid(&info,4));
+        assert(sonicell_mfx_param_info(6u,19u,&info) && info.discrete_id!=0u &&
+               info.unit==SONICELL_MFX_UNIT_NONE && info.minimum==0 && info.maximum==0);
+        assert(sonicell_mfx_param_value_valid(&info,-12) &&
+               sonicell_mfx_param_value_valid(&info,-24) &&
+               sonicell_mfx_param_value_valid(&info,-36) &&
+               !sonicell_mfx_param_value_valid(&info,-48));
+        assert(sonicell_mfx_param_info(6u,20u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(6u,21u,&info) && !info.discrete_id &&
+               info.unit==SONICELL_MFX_UNIT_DB && info.minimum==0 && info.maximum==12);
+        assert(sonicell_mfx_param_info(6u,22u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
+
+        /* STEP PAN (19) and SLICER (20) must expose their sequence-wide
+           controls after the 16 per-step values, not truncate at step 16. */
+        assert(sonicell_mfx_param_info(19u,16u,&info) && info.unit==SONICELL_MFX_UNIT_HZ &&
+               info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(19u,20u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
+        assert(sonicell_mfx_param_info(20u,16u,&info) && info.unit==SONICELL_MFX_UNIT_HZ &&
+               info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(20u,20u,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_info(20u,21u,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_info(20u,22u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
+
     }
     {
         sonicell_mfx_param_info_t info;
