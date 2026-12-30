@@ -1669,25 +1669,22 @@ static void sonicell_effect_param_request_visible_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    /* Cancel all queued work for this section, then queue just the four
-       parameters in the newly visible bank. Valid hidden-bank cache is retained. */
+    /* A manual SonicCell effect change away and back refreshes the effect
+       state as a whole. Re-read every documented parameter, not only the
+       four currently visible on Flame, so all banks are repopulated. */
     for (unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
         sonicell_effect_param_requested[section][p]=false;
         sonicell_effect_param_sent[section][p]=false;
         sonicell_effect_param_retry_ms[section][p]=0u;
         sonicell_effect_param_attempts[section][p]=0u;
+        sonicell_effect_param_valid[section][p]=false;
     }
     sonicell_effect_param_final_reselect_pending[section] = false;
     unsigned count=sonicell_effect_param_count(section,
         sonicell_effect_type_get(sonicell_effect_types,section));
-    unsigned first=(unsigned)sonicell_effect_param_banks[section]*4u;
-    unsigned end=first+4u;
-    if(end>count)end=count;
-    for(unsigned p=first;p<end;p++) {
-        sonicell_effect_param_valid[section][p]=false;
+    for(unsigned p=0;p<count;p++)
         sonicell_effect_param_request_one(section,p);
-    }
-    sonicell_effect_param_final_reselect_pending[section] = end > first;
+    sonicell_effect_param_final_reselect_pending[section] = count > 0u;
 }
 
 static void sonicell_effect_param_request_bank(unsigned section)
