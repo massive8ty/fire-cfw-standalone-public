@@ -52,7 +52,7 @@ uint32_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
 unsigned sonicell_effect_param_count(unsigned section, unsigned effect_type);
 /* Build one complete effect-specific parameter DT1 block from semantic values.
    Every documented parameter must be present in valid_mask. */
-size_t sonicell_effect_param_bulk_write_build(uint8_t *out, size_t capacity, uint8_t device_id,
+size_t sonicell_effect_performance_block_build(uint8_t *out, size_t capacity, uint8_t device_id,\n    unsigned section, unsigned effect_type, const uint8_t common[17],\n    const int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t valid_mask);\nsize_t sonicell_effect_param_bulk_write_build(uint8_t *out, size_t capacity, uint8_t device_id,
     unsigned section, unsigned effect_type,
     const int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t valid_mask);
 size_t sonicell_effect_param_bulk_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned effect_type);
