@@ -113,13 +113,12 @@ check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snaps
 # deduplicated; keep the invariant so future metadata additions do not silently waste flash.
 def string_initializer_entries(source, symbol):
     match = re.search(
-        rf"static const char\\s+{re.escape(symbol)}\\s*\\[?[^=;]*=\\s*([\\s\\S]*?);",
+        rf"static const char\s+{re.escape(symbol)}\s*\[?[^=;]*=\s*([\s\S]*?);",
         source,
     )
     if not match:
         return None
-    return re.findall(r'"((?:\\\\.|[^"\\\\])*)"', match.group(1))
-
+    return re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
 names = string_initializer_entries(MAIN, "sonicell_mfx_names")
 params = string_initializer_entries(MAIN, "sonicell_mfx_param_pool")
 labels = string_initializer_entries((HERE / "sonicell_mfx.c").read_text(encoding="utf-8"), "mfx_label_pool")
