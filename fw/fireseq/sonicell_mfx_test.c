@@ -95,7 +95,8 @@ int main(void)
         assert(sonicell_mfx_param_info(20u,16u,&info) && info.unit==SONICELL_MFX_UNIT_HZ &&
                info.minimum==5 && info.maximum==1000);
         assert(sonicell_mfx_param_info(20u,20u,&info) && info.discrete_id!=0u);
-        assert(sonicell_mfx_param_info(20u,21u,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_info(20u,21u,&info) && !info.discrete_id &&
+               info.minimum==0 && info.maximum==127);
         assert(sonicell_mfx_param_info(20u,22u,&info) && !info.discrete_id &&
                info.minimum==0 && info.maximum==127);
 
