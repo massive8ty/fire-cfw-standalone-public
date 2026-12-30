@@ -1636,6 +1636,21 @@ static void sonicell_manual_resync_pump(uint32_t now_ms)
     if (!sonicell_manual_resync_phase) return;
     if (!tud_midi_mounted()) { sonicell_manual_resync_phase = 0u; return; }
     if ((int32_t)(now_ms - sonicell_manual_resync_deadline_ms) < 0) return;
+
+    /* Some SonicCell firmware revisions do not echo the restored effect type.
+       Never leave parameter traffic blocked waiting for that optional echo:
+       after the restore command's grace period, trust the type we just sent
+       and explicitly request a fresh visible-bank readback. */
+    if (sonicell_manual_resync_phase == 2u) {
+        unsigned section = sonicell_manual_resync_section;
+        sonicell_manual_resync_phase = 0u;
+        sonicell_effect_types[section] = sonicell_manual_resync_original;
+        sonicell_effect_type_valid[section] = true;
+        sonicell_effect_param_invalidate(section);
+        sonicell_effect_param_request_visible_bank(section);
+        return;
+    }
+
     uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
     size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u,
         sonicell_manual_resync_section, sonicell_manual_resync_original);
