@@ -820,8 +820,10 @@ static uint32_t sonicell_effect_param_retry_ms[SONICELL_SECTION_COUNT][SONICELL_
 static uint8_t sonicell_effect_param_attempts[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
 static bool sonicell_effect_param_final_reselect_pending[SONICELL_SECTION_COUNT];
 static uint32_t sonicell_effect_param_next_send_ms;
-/* Manual SELECT re-sync: briefly select the next effect, then restore the original. */
+/* KNOB SELECT: switch the actual SonicCell effect, restore it, then read every parameter. */
 static uint8_t sonicell_manual_resync_phase, sonicell_manual_resync_section;
+static uint8_t sonicell_manual_resync_original_type, sonicell_manual_resync_temporary_type;
+static uint32_t sonicell_manual_resync_deadline_ms;
 static bool sonicell_mfx_output_page;
 static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool sonicell_mfx_output_valid[3][SONICELL_MFX_OUTPUT_COUNT];
@@ -1547,7 +1549,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
 
     /* A manual refresh completes only after every documented parameter for
        this slot's acknowledged effect has independently returned. */
-    if (sonicell_manual_resync_phase && active_section == sonicell_manual_resync_section) {
+    if (sonicell_manual_resync_phase == 4u && active_section == sonicell_manual_resync_section) {
         bool complete = true;
         for (unsigned parameter = 0; parameter < count; ++parameter)
             if (!sonicell_effect_param_valid[active_section][parameter]) complete = false;
@@ -1595,31 +1597,52 @@ static bool sonicell_manual_resync_start(unsigned section)
     if (section >= 3u || sonicell_manual_resync_phase ||
         !tud_midi_mounted() || !sonicell_effect_type_valid[section]) return false;
 
-    /* Do not switch the SonicCell to a different effect just to provoke a
-       refresh. Preserve the acknowledged effect and request its full metadata-
-       defined parameter set, independently addressed to this MFX slot. */
-    unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, section);
-    unsigned count = sonicell_effect_param_count(section, effect_type);
-    if (!count || count > SONICELL_EFFECT_PARAM_COUNT) return false;
+    unsigned original = sonicell_effect_type_get(sonicell_effect_types, section);
+    unsigned temporary = (original + 1u) % SONICELL_MFX_TYPE_MAX;
+    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+    size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u, section, (uint8_t)temporary);
+    if (!n || !midi_sendn(message, (int)n)) return false;
 
+    sonicell_manual_resync_section = (uint8_t)section;
+    sonicell_manual_resync_original_type = (uint8_t)original;
+    sonicell_manual_resync_temporary_type = (uint8_t)temporary;
+    sonicell_manual_resync_phase = 1u; /* wait for the device's temporary-type echo */
+    sonicell_manual_resync_deadline_ms = ms_ticks + 500u;
     sonicell_effect_param_invalidate(section);
     sonicell_effect_param_final_reselect_pending[section] = false;
-    sonicell_manual_resync_section = (uint8_t)section;
-    sonicell_manual_resync_phase = 1u;
     sonicell_effect_param_banks[section] = 0u;
-    for (unsigned parameter = 0; parameter < count; ++parameter)
-        sonicell_effect_param_request_one(section, parameter);
-    sonicell_effect_param_next_send_ms = ms_ticks;
     return true;
 }
 
 static void sonicell_manual_resync_pump(uint32_t now_ms)
 {
-    /* The parameter request pump owns the paced, independently retried
-       readback. This function only aborts cleanly if USB-MIDI disconnects. */
-    (void)now_ms;
-    if (sonicell_manual_resync_phase && !tud_midi_mounted())
-        sonicell_manual_resync_phase = 0u;
+    if (!sonicell_manual_resync_phase) return;
+    if (!tud_midi_mounted()) { sonicell_manual_resync_phase = 0u; return; }
+
+    /* 1: wait for temporary type echo. 2: send restore. 3: wait for original
+       type echo. 4: full parameter readback is in progress. */
+    if (sonicell_manual_resync_phase == 2u) {
+        uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+        size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u,
+            sonicell_manual_resync_section, sonicell_manual_resync_original_type);
+        if (n && midi_sendn(message, (int)n)) {
+            sonicell_manual_resync_phase = 3u;
+            sonicell_manual_resync_deadline_ms = now_ms + 500u;
+        }
+        return;
+    }
+    if ((sonicell_manual_resync_phase == 1u || sonicell_manual_resync_phase == 3u) &&
+        (int32_t)(now_ms - sonicell_manual_resync_deadline_ms) >= 0) {
+        if (sonicell_manual_resync_phase == 1u) {
+            sonicell_manual_resync_phase = 2u; /* restore even if temporary echo was lost */
+        } else {
+            sonicell_manual_resync_phase = 0u;
+            sonicell_effect_type_valid[sonicell_manual_resync_section] = false;
+            sonicell_effect_type_requested[sonicell_manual_resync_section] = false;
+            sonicell_effect_type_request(sonicell_manual_resync_section);
+            status_brief("FX restore?");
+        }
+    }
 }
 
 static void sonicell_effect_param_request_visible_bank(unsigned section)
@@ -1683,8 +1706,24 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     unsigned section;
     uint8_t type;
     if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
-    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)
-        return true; /* Ignore delayed type echoes during the read-only refresh. */
+    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section) {
+        if (sonicell_manual_resync_phase == 1u && type == sonicell_manual_resync_temporary_type) {
+            sonicell_manual_resync_phase = 2u;
+            return true;
+        }
+        if (sonicell_manual_resync_phase == 3u && type == sonicell_manual_resync_original_type) {
+            sonicell_effect_types[section] = type;
+            sonicell_effect_type_valid[section] = true;
+            sonicell_effect_type_requested[section] = false;
+            sonicell_effect_param_invalidate(section);
+            unsigned count = sonicell_effect_param_count(section, type);
+            for (unsigned p = 0; p < count; ++p) sonicell_effect_param_request_one(section, p);
+            sonicell_effect_param_next_send_ms = ms_ticks;
+            sonicell_manual_resync_phase = 4u;
+            return true;
+        }
+        return true;
+    }
     sonicell_effect_types[section] = type;
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
@@ -1717,7 +1756,7 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     /* During the deliberate temporary effect switch, replies may belong to
        either effect. Discard them; the restored effect's fresh bank requests
        are queued only after its original type is acknowledged. */
-    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)
+    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section && sonicell_manual_resync_phase != 4u)
         return true;
 
     uint32_t peer_refresh_mask=0u;
