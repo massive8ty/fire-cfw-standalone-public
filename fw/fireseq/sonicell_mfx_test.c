@@ -214,7 +214,7 @@ int main(void)
             assert(sonicell_mfx_param_adjust(&info,mid_freqs[i],-1)==mid_freqs[i?i-1u:0u]);
         }
         assert(sonicell_mfx_param_format(&info,6300,shown,sizeof shown));
-        assert(strcmp(shown,"6300 Hz")==0);
+        assert(strcmp(shown,"6.3 kHz")==0);
         assert(sonicell_mfx_param_info(1u,5u,&info));
         for(unsigned i=0;i<17u;i++){
             assert(sonicell_mfx_param_value_valid(&info,mid_freqs[i]));
