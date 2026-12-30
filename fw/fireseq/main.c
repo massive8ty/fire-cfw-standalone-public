@@ -847,6 +847,7 @@ static unsigned sonicell_effect_param_bank_count(unsigned section)
 }
 
 static void sonicell_effect_param_request_bank(unsigned section);
+static void sonicell_effect_param_request_visible_bank(unsigned section);
 static void sonicell_effect_param_invalidate(unsigned section);
 static bool sonicell_manual_resync_start(unsigned section);
 static void sonicell_manual_resync_pump(uint32_t now_ms);
