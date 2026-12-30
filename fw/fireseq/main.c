@@ -1344,64 +1344,57 @@ static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
 
 static void sonicell_effect_param_request_pump(uint32_t now_ms)
 {
-    /* Readback is demand-driven: never poll while FLAME is merely connected
-       or while the user is outside the SonicCell DRUM/MFX page. */
+    /* Only the final destination is serviced: four controls in the visible bank.
+       Requests are independently addressed, so replies may arrive in any order. */
     if (!tud_midi_mounted() || mode != MODE_DRUM ||
         (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
-    bool output_page_active = sonicell_mfx_output_page &&
-        sonicell_section_get(sonicell_selected_section) < 3u;
-    if (output_page_active) {
+    unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
+    if (sonicell_mfx_output_page && active_section < 3u) {
         (void)sonicell_mfx_output_request_pump(now_ms);
         return;
     }
-    unsigned active_section = (unsigned)sonicell_section_get(sonicell_selected_section);
+    if (!sonicell_effect_type_valid[active_section]) return;
+
     unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
-    /* EQUALIZER uses one addressed RQ1/DT1 transaction per parameter. The SonicCell's
-       contiguous bulk response is not reliably returned on the hardware MIDI path. */
-    /* All MFX effects use stop-and-wait addressed reads. This prevents a burst of
-       responses from overlapping when the user changes effect or parameter bank;
-       EQ and SPECTRUM are particularly sensitive to missing late replies. */
-    bool serial_readback = active_section < 3u;
-    for (unsigned parameter = 0; parameter < SONICELL_EFFECT_PARAM_COUNT; ++parameter) {
-        if (!sonicell_effect_param_requested[active_section][parameter]) continue;
-        if (sonicell_effect_param_sent[active_section][parameter]) {
-            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0) {
-                /* EQ and SPECTRUM use stop-and-wait readback: do not send the
-                   next parameter until this parameter's DT1 response arrives. */
-                if (serial_readback) return;
+    unsigned count = sonicell_effect_param_count(active_section, effect_type);
+    unsigned first = (unsigned)sonicell_effect_param_banks[active_section] * 4u;
+    unsigned end = first + 4u;
+    if (end > count) end = count;
+
+    /* First retry expired slots, then send any not-yet-sent slots. A failed
+       slot never holds up its neighbours; each address owns its own deadline. */
+    for (unsigned pass = 0u; pass < 2u; ++pass) {
+        for (unsigned parameter = first; parameter < end; ++parameter) {
+            if (!sonicell_effect_param_requested[active_section][parameter] ||
+                sonicell_effect_param_valid[active_section][parameter]) continue;
+            if (sonicell_effect_param_sent[active_section][parameter]) {
+                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
+                    continue;
+                if (sonicell_effect_param_attempts[active_section][parameter] >= 4u) {
+                    sonicell_effect_param_attempts[active_section][parameter] = 0u;
+                    sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 2000u;
+                    continue;
+                }
+                sonicell_effect_param_sent[active_section][parameter] = false;
+            } else if (pass == 0u) {
                 continue;
             }
-            /* EQUALIZER uses one addressed RQ1 per parameter. Retry an unanswered
-               address up to three times, retaining the 300 ms response window;
-               a valid DT1 response clears the request immediately. This improves
-               initial acquisition without changing the Roland message format. */
-            unsigned max_attempts = 4u;
-            if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
-                /* A missing initial DT1 must not leave the parameter permanently
-                   invalid until the user touches the SonicCell control. Keep this
-                   address queued and periodically restart its stop-and-wait retry
-                   cycle; continue to block later addresses during the backoff. */
-                sonicell_effect_param_attempts[active_section][parameter] = 0u;
-                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 2000u;
-                return;
+            if (sonicell_effect_param_retry_ms[active_section][parameter] &&
+                (int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
+                continue;
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_effect_param_request_build(message, sizeof message,
+                0x10u, active_section, parameter);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_effect_param_sent[active_section][parameter] = true;
+                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 500u;
+                sonicell_effect_param_attempts[active_section][parameter]++;
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            } else {
+                sonicell_effect_param_next_send_ms = now_ms + 20u;
             }
-            sonicell_effect_param_sent[active_section][parameter] = false;
+            return;
         }
-        uint8_t message[SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX];
-        size_t n;
-        /* Always use individual addressed reads. This is slower than a bulk
-           snapshot, but each response can be matched and validated independently. */
-        n = sonicell_effect_param_request_build(message, sizeof message,
-            0x10u, active_section, parameter);
-        if (n && midi_sendn(message, (int)n)) {
-            sonicell_effect_param_sent[active_section][parameter] = true;
-            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 500u;
-            sonicell_effect_param_attempts[active_section][parameter]++;
-            sonicell_effect_param_next_send_ms = now_ms + 8u;
-        } else {
-            sonicell_effect_param_next_send_ms = now_ms + 25u;
-        }
-        return;
     }
 }
 
@@ -1422,17 +1415,21 @@ static void sonicell_effect_param_request_visible_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    unsigned count=sonicell_effect_param_count(section,
-        sonicell_effect_type_get(sonicell_effect_types,section));
-    unsigned first=(unsigned)sonicell_effect_param_banks[section]*4u;
-    unsigned end=first+4u;
-    if (end>count) end=count;
-    for (unsigned p=first;p<end;++p) {
-        sonicell_effect_param_valid[section][p]=false;
+    /* Cancel all queued work for this section, then queue just the four
+       parameters in the newly visible bank. Valid hidden-bank cache is retained. */
+    for (unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
         sonicell_effect_param_requested[section][p]=false;
         sonicell_effect_param_sent[section][p]=false;
         sonicell_effect_param_retry_ms[section][p]=0u;
         sonicell_effect_param_attempts[section][p]=0u;
+    }
+    unsigned count=sonicell_effect_param_count(section,
+        sonicell_effect_type_get(sonicell_effect_types,section));
+    unsigned first=(unsigned)sonicell_effect_param_banks[section]*4u;
+    unsigned end=first+4u;
+    if(end>count)end=count;
+    for(unsigned p=first;p<end;p++) {
+        sonicell_effect_param_valid[section][p]=false;
         sonicell_effect_param_request_one(section,p);
     }
 }
@@ -1444,19 +1441,16 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    /* Refresh every documented MFX parameter using independent addressed reads.
-       Preserve the per-effect metadata count; EQ frequencies remain discrete choices. */
+    /* Effect focus is the visible bank only. Keep cached values in hidden banks;
+       discard their queued work so a destination change cannot drain an old queue. */
     if (section < 3u) {
-        unsigned count=sonicell_effect_param_count(section,
-            sonicell_effect_type_get(sonicell_effect_types,section));
-        for (unsigned p = 0; p < count; ++p) {
-            sonicell_effect_param_valid[section][p] = false;
+        for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
             sonicell_effect_param_requested[section][p] = false;
             sonicell_effect_param_sent[section][p] = false;
             sonicell_effect_param_retry_ms[section][p] = 0u;
             sonicell_effect_param_attempts[section][p] = 0u;
-            sonicell_effect_param_request_one(section,p);
         }
+        sonicell_effect_param_request_visible_bank(section);
         return;
     }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
@@ -1483,15 +1477,10 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     /* Keep the SonicCell's MSEC/NOTE selectors authoritative and visible.
        Do not force NOTE on effect selection: read the selector like every other
        parameter so the displayed mode and the delay-time knob mapping agree. */
-    /* Queue each documented parameter independently. MFX counts come from
-       effect metadata; Chorus retains its existing 16-slot parameter scan. */
-    if(section<3u){
-        for(unsigned p=0;p<sonicell_effect_param_count(section,type);p++)
-            sonicell_effect_param_request_one(section,p);
-    }else{
-        for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
-            sonicell_effect_param_request_one(section,p);
-    }
+    /* A newly selected effect starts with its final visible bank only. */
+    if(section<3u) sonicell_effect_param_request_visible_bank(section);
+    else for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+        sonicell_effect_param_request_one(section,p);
     return true;
 }
 
