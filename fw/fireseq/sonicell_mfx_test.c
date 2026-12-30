@@ -6,14 +6,14 @@
 
 int main(void)
 {
-    static const uint8_t counts[9]={11,10,10,6,11,23,5,11,13};
+    static const uint8_t counts[10]={11,10,10,6,11,23,5,11,13,5};
     uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
     uint8_t types[SONICELL_SECTION_COUNT]={0};
     unsigned total=0;
 
-    /* Only MFX effects 01-09 are currently enabled in firmware. */
-    assert(SONICELL_MFX_TYPE_MAX==9u);
-    for(unsigned effect=1;effect<=9u;effect++){
+    /* Effects 01-10 are enabled; effect 10 is Speaker Simulator. */
+    assert(SONICELL_MFX_TYPE_MAX==10u);
+    for(unsigned effect=1;effect<=10u;effect++){
         types[SONICELL_SECTION_MFX1]=(uint8_t)effect;
         for(unsigned p=0;p<counts[effect-1u];p++){
             sonicell_mfx_param_info_t info;
@@ -45,13 +45,13 @@ int main(void)
             assert(!sonicell_mfx_param_info(effect,counts[effect-1u],&extra));
         }
     }
-    assert(total==100u);
+    assert(total==105u);
     {
         sonicell_mfx_param_info_t info;
-        assert(!sonicell_mfx_param_info(10u,0u,&info));
+        assert(!sonicell_mfx_param_info(11u,0u,&info));
         assert(!sonicell_mfx_param_info(65u,0u,&info));
         assert(!sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
-            SONICELL_SECTION_MFX1,10u));
+            SONICELL_SECTION_MFX1,11u));
         assert(sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
             SONICELL_SECTION_MFX1,1u)==SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX);
         /* EQ 01 requests all eleven four-byte values in one 44-byte block,
@@ -300,6 +300,28 @@ int main(void)
                 types,&section,&parameter,&decoded));
         }
     }
-    puts("SonicCell MFX effects 01-09 metadata/readback tests: OK");
+    /* Speaker Simulator (Owner's Manual p.196): 16 speaker types,
+       three mic positions, then three 0..127 level controls. */
+    {
+        sonicell_mfx_param_info_t info;
+        char shown[20];
+        assert(sonicell_mfx_param_info(10u,0u,&info));
+        assert(info.discrete_id!=0u);
+        for(int32_t v=0;v<16;v++)assert(sonicell_mfx_param_value_valid(&info,v));
+        assert(!sonicell_mfx_param_value_valid(&info,16));
+        assert(sonicell_mfx_param_format(&info,0,shown,sizeof shown));
+        assert(strcmp(shown,"SMALL 1")==0);
+        assert(sonicell_mfx_param_info(10u,1u,&info));
+        assert(info.discrete_id!=0u);
+        for(int32_t v=0;v<3;v++)assert(sonicell_mfx_param_value_valid(&info,v));
+        assert(!sonicell_mfx_param_value_valid(&info,3));
+        for(unsigned p=2u;p<5u;p++){
+            assert(sonicell_mfx_param_info(10u,p,&info));
+            assert(info.minimum==0 && info.maximum==127);
+            assert(sonicell_mfx_param_value_valid(&info,0));
+            assert(sonicell_mfx_param_value_valid(&info,127));
+        }
+    }
+    puts("SonicCell MFX effects 01-10 metadata/readback tests: OK");
     return 0;
 }
