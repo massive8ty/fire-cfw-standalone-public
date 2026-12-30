@@ -641,7 +641,7 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
            Low Gain, High Gain, Level. Override every slot explicitly so
            packed shared metadata cannot shift the controls onto one another. */
         switch(p){
-        case 0u: *i=mfx_defs[16]; i->discrete_id=DISC_AUTO_WAH_FILTER; break;
+        case 0u: *i=MFX_ENUM(DISC_AUTO_WAH_FILTER); break;
         case 1u: case 2u: case 3u: case 6u: case 10u:
             *i=MFX_INFO(0,127,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE); break;
         case 4u: *i=MFX_ENUM(DISC_POLARITY); break;
