@@ -1412,6 +1412,28 @@ static bool sonicell_mfx_output_receive(const uint8_t *message,size_t length)
  unsigned section,parameter;uint8_t value;if(!sonicell_mfx_output_response_parse(message,length,&section,&parameter,&value))return false;
  sonicell_mfx_output_values[section][parameter]=value;sonicell_mfx_output_valid[section][parameter]=true;sonicell_mfx_output_requested[section][parameter]=false;sonicell_mfx_output_sent[section][parameter]=false;return true;
 }
+static void sonicell_effect_param_request_visible_bank(unsigned section)
+{
+    if (section >= SONICELL_SECTION_COUNT) return;
+    if (!sonicell_effect_type_valid[section]) {
+        sonicell_effect_type_request(section);
+        return;
+    }
+    unsigned count=sonicell_effect_param_count(section,
+        sonicell_effect_type_get(sonicell_effect_types,section));
+    unsigned first=(unsigned)sonicell_effect_param_banks[section]*4u;
+    unsigned end=first+4u;
+    if (end>count) end=count;
+    for (unsigned p=first;p<end;++p) {
+        sonicell_effect_param_valid[section][p]=false;
+        sonicell_effect_param_requested[section][p]=false;
+        sonicell_effect_param_sent[section][p]=false;
+        sonicell_effect_param_retry_ms[section][p]=0u;
+        sonicell_effect_param_attempts[section][p]=0u;
+        sonicell_effect_param_request_one(section,p);
+    }
+}
+
 static void sonicell_effect_param_request_bank(unsigned section)
 {
     if (section >= SONICELL_SECTION_COUNT) return;
@@ -4317,7 +4339,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     if (idx==IN_GRID_R && bank+1u<banks) bank++;
                     if (bank!=sonicell_effect_param_banks[section]) {
                         sonicell_effect_param_banks[section]=(uint8_t)bank;
-                        sonicell_effect_param_request_bank(section);
+                        sonicell_effect_param_request_visible_bank(section);
                     }
                     dirty=true;
                 }
@@ -4490,7 +4512,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                The SonicCell readback is the only source of the starting value. */
             if (!sonicell_effect_type_valid[section] ||
                 !sonicell_effect_param_valid[section][parameter]) {
-                sonicell_effect_param_request_bank(section);
+                sonicell_effect_param_request_visible_bank(section);
                 cat(status_line, "FX waiting for readback");
                 dirty = true;
                 continue;
