@@ -264,6 +264,13 @@ check("sonicell_sources_sent = false;" in MAIN
       and "sonicell_effect_param_invalidate(section);" in MAIN,
       "USB-MIDI reconnect resets SonicCell ownership, scan and MFX readback state for a clean session")
 
+
+# STEP FILTER's final discrete controls must inherit the enum definitions,
+# not the packed generic definitions (notably RATE10 for Filter Slope).
+check("else if(p==18u){*i=mfx_defs[12];}" in MFX_C
+      and "else if(p==19u){*i=mfx_defs[13];}" in MFX_C,
+      "STEP FILTER Filter Type and Filter Slope use their exact discrete metadata definitions")
+
 # Roland SonicCell Owner's Manual pp. 199: STEP PAN has 16 steps plus
 # Rate, Attack, Input Sync Sw, Input Sync Threshold and Level (21 total).
 # SLICER has those controls plus Mode and Shuffle (23 total).
