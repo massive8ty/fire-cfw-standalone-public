@@ -11,7 +11,7 @@ int main(void)
     uint8_t types[SONICELL_SECTION_COUNT]={0};
     unsigned total=0;
 
-    /* Effects 01-10 are enabled; effect 10 is Speaker Simulator. */
+    /* Effects 01-20 are enabled; effect 10 is Speaker Simulator. */
     assert(SONICELL_MFX_TYPE_MAX==20u);
     for(unsigned effect=1;effect<=20u;effect++){
         types[SONICELL_SECTION_MFX1]=(uint8_t)effect;
@@ -45,7 +45,24 @@ int main(void)
             assert(!sonicell_mfx_param_info(effect,counts[effect-1u],&extra));
         }
     }
-    assert(total==225u);
+    assert(total==219u);
+    /* Explicit checks for the recovered 10-20 parameter schemas. */
+    {
+        sonicell_mfx_param_info_t info;
+        /* 10 Speaker Simulator: Speaker Type, Mic Setting, Mic Level,
+           Direct Level, Level. */
+        assert(sonicell_mfx_param_info(10u,0u,&info) && info.discrete_id!=0u);
+        assert(sonicell_mfx_param_info(10u,1u,&info) && info.discrete_id!=0u);
+        for(unsigned p=2u;p<5u;p++)
+            assert(sonicell_mfx_param_info(10u,p,&info) && !info.discrete_id &&
+                   info.minimum==0 && info.maximum==127);
+        /* The restored effect-specific corrections must not be lost. */
+        assert(sonicell_mfx_param_info(16u,16u,&info) &&
+               info.unit==SONICELL_MFX_UNIT_HZ && info.minimum==5 && info.maximum==1000);
+        assert(sonicell_mfx_param_info(16u,20u,&info) &&
+               info.unit==SONICELL_MFX_UNIT_BALANCE && !info.discrete_id &&
+               info.minimum==0 && info.maximum==100);
+    }
     {
         sonicell_mfx_param_info_t info;
         assert(!sonicell_mfx_param_info(21u,0u,&info));
