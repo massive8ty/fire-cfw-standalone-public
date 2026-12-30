@@ -488,7 +488,7 @@ static const uint8_t mfx_discrete_counts[39] = {
 };
 static bool mfx_discrete_list(uint8_t id,const int16_t **values_out,uint8_t *count)
 {
-    if(!values_out||!count||!id||id>=38u||!mfx_discrete_counts[id])return false;
+    if(!values_out||!count||!id||id>=39u||!mfx_discrete_counts[id])return false;
     *values_out=&mfx_discrete_values[mfx_discrete_starts[id]];
     *count=mfx_discrete_counts[id];
     return true;
@@ -504,7 +504,7 @@ static const sonicell_mfx_param_info_t mfx_defs[] = {
 {0,0,0,1,0,0,0,0},
 MFX_ENUM(DISC_EQ_LOW_FREQ),
 DB15,
-MFX_INFO(200,8000,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_HZ),
+MFX_ENUM(DISC_EQ_MID_FREQ),
 MFX_ENUM(DISC_EQ_Q),
 MFX_ENUM(DISC_EQ_HIGH_FREQ),
 MI,
@@ -710,7 +710,7 @@ bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
     int32_t encoded;
-    const int8_t *choices;
+    const int16_t *choices;
     uint8_t count;
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
     if(info->discrete_id){
@@ -735,14 +735,6 @@ bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_
         if(raw==0)return true;
         /* This SonicCell delay-frequency family has a 200 Hz active floor. */
         if(info->maximum==8000)return raw>=200&&raw<=8000;
-    }
-    if(info->discrete_id==DISC_EQ_MID_FREQ){
-        for(unsigned i=0;i<17u;i++)if(raw==mfx_discrete_values[161u+i]){
-            used=mfx_append_i32(out,capacity,used,raw);
-            (void)mfx_append(out,capacity,used," Hz");
-            return true;
-        }
-        (void)mfx_append(out,capacity,used,"?");return true;
     }
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
@@ -770,10 +762,19 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 }
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
-    const int8_t *values;uint8_t count;size_t used=0;
+    const int16_t *values;uint8_t count;size_t used=0;
     static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
     if(!info||!out||!capacity)return false;
     out[0]='\0';
+    if(info->discrete_id==DISC_EQ_MID_FREQ){
+        if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
+        for(unsigned i=0;i<count;i++)if(raw==values[i]){
+            used=mfx_append_i32(out,capacity,used,raw);
+            (void)mfx_append(out,capacity,used," Hz");
+            return true;
+        }
+        (void)mfx_append(out,capacity,used,"?");return true;
+    }
     if(info->discrete_id){
         if(!mfx_discrete_list(info->discrete_id,&values,&count)){mfx_append(out,capacity,used,"?");return true;}
         for(unsigned i=0;i<count;i++)if(raw==values[i]){
@@ -828,15 +829,8 @@ bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
 {
-    const int8_t *values;uint8_t count;
+    const int16_t *values;uint8_t count;
     if(!info)return raw;
-    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && info->maximum==8000){
-        if(raw==0){if(delta<=0)return 0;int64_t first=200+(int64_t)(delta-1)*(info->step>0?info->step:1);return first>8000?8000:(int32_t)first;}
-        int64_t next=(int64_t)raw+(int64_t)delta*(info->step>0?info->step:1);
-        if (next < 200) return 0;
-        if (next > 8000) next = 8000;
-        return (int32_t)next;
-    }
     if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&count)){
         unsigned index=0;for(unsigned i=0;i<count;i++)if(raw==values[i]){index=i;break;}
         int next=(int)index+delta;if(next<0)next=0;if(next>=(int)count)next=(int)count-1;return values[next];
