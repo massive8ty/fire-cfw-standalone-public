@@ -4626,14 +4626,24 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_KNOB_SELECT:                        /* Top-left grey KNOB SELECT push (chain input 82): manual MFX re-sync. */
-            if (mode == MODE_DRUM && !pick_on) {
-                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-                if(section<3u && sonicell_effect_type_valid[section]) {
-                    if (sonicell_manual_resync_start(section)) status_brief("FX re-sync");
-                    else status_brief("FX re-sync failed");
-                } else status_brief("FX type pending");
-                dirty=true;
+        case IN_KNOB_SELECT:                        /* Akai Fire KNOB SELECT (chain input 82): manual MFX re-sync. */
+            if (mode == MODE_DRUM) {
+                unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+                if (section >= 3u) {
+                    status_brief("FX slot?");
+                } else if (sonicell_manual_resync_phase) {
+                    status_brief("FX busy");
+                } else if (!tud_midi_mounted()) {
+                    status_brief("FX MIDI?");
+                } else if (!sonicell_effect_type_valid[section]) {
+                    sonicell_effect_type_request(section);
+                    status_brief("FX type req");
+                } else if (sonicell_manual_resync_start(section)) {
+                    status_brief("FX re-sync");
+                } else {
+                    status_brief("FX re-sync failed");
+                }
+                dirty = true;
             }
             else if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
             else if (mode == MODE_MUTE) {
