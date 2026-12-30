@@ -92,7 +92,7 @@ One transfer clocks **29 bytes out** (LEDs) and **29 bytes in** (buttons and pad
 | STEP / NOTE / DRUM / PERFORM / SHIFT | 75 / 76 / 77 / 78 / 79 |
 | ALT / PATTERN-SONG / PLAY / STOP / REC | 64 / 65 / 66 / 67 / 68 |
 | Row buttons 1-4 (top -> bottom) | 87 / 72 / 73 / 74 |
-| Knob-mode / BROWSER / SELECT push | 86 / 83 / 82 |
+| Knob-mode / BROWSER / SELECT (KNOB SELECT) push, top-left grey button | 86 / 83 / 82 |
 | PATTERN "up" / "down" (as the firmware uses them) | 84 / 85 |
 | GRID left / GRID right | 81 / 80 |
 
