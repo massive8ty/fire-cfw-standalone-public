@@ -1483,9 +1483,15 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
             }
         }
     }
-    /* Queue each documented parameter independently. */
-    for(unsigned p=0;p<sonicell_effect_param_count(section,type);p++)
-        sonicell_effect_param_request_one(section,p);
+    /* Queue each documented parameter independently. MFX counts come from
+       effect metadata; Chorus retains its existing 16-slot parameter scan. */
+    if(section<3u){
+        for(unsigned p=0;p<sonicell_effect_param_count(section,type);p++)
+            sonicell_effect_param_request_one(section,p);
+    }else{
+        for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+            sonicell_effect_param_request_one(section,p);
+    }
     return true;
 }
 
