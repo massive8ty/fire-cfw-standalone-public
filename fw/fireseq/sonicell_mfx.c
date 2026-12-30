@@ -476,28 +476,26 @@ static uint16_t mfx_discrete_label_offset(uint8_t id,unsigned index)
     uint16_t offset=(uint16_t)((word>>shift)&0x03ffu);
     return offset<sizeof mfx_label_pool?offset:UINT16_MAX;
 }
-static const int16_t mfx_discrete_values[178] = {
-    1, 2, 5, 10, 20, 40, 80, 1, 2, 3, 0, 1, 2, 3, -12, -24, 
-    -36, 0, 1, 0, 1, 2, 3, 4, 0, 1, 2, 0, 1, 2, 0, 1, 
-    0, 1, 2, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 
-    4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 0, 
-    1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 0, 1, 2, 3, 4, 
-    5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 0, 1, 2, 3, 0, 
-    1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 
-    9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 0, 1, 2, 
-    3, 4, 5, 6, 0, 1, 0, 1, 2, 3, 50, 60, 0, 1, 2, 0, 
-    1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 4, 
-    5,
-    200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000
+static const int8_t mfx_discrete_values_small[161] = {
+    1, 2, 5, 10, 20, 40, 80, 1, 2, 3, 0, 1, 2, 3, -12, -24, -36, 0, 1, 0, 1, 2, 3, 4, 0, 1, 2, 0, 1, 2, 0, 1, 0, 1, 2, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 1, 2, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 1, 2, 0, 1, 2, 3, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 0, 1, 2, 3, 4, 5, 6, 0, 1, 0, 1, 2, 3, 50, 60, 0, 1, 2, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 0, 1, 0, 1, 2, 3, 4, 5
 };
-static bool mfx_discrete_list(uint8_t id,const int16_t **values_out,uint8_t *count)
+static const uint16_t mfx_discrete_values_eq_mid[17] = {
+    200, 250, 315, 400, 500, 630, 800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000
+};
+
+static bool mfx_discrete_value(uint8_t id,unsigned index,int16_t *value)
 {
-    if(!values_out||!count||!id||id>=39u)return false;
+    if(!value||!id||id>=39u)return false;
     unsigned start=mfx_discrete_starts[id],end=mfx_discrete_starts[id+1u];
-    if(end<=start||end>sizeof mfx_discrete_values/sizeof mfx_discrete_values[0])return false;
-    *values_out=&mfx_discrete_values[start];
-    *count=(uint8_t)(end-start);
+    if(end<=start||end>178u||index>=end-start)return false;
+    unsigned at=start+index;
+    *value=at<161u?(int16_t)mfx_discrete_values_small[at]:(int16_t)mfx_discrete_values_eq_mid[at-161u];
     return true;
+}
+static uint8_t mfx_discrete_count(uint8_t id)
+{
+    if(!id||id>=39u)return 0u;
+    return (uint8_t)(mfx_discrete_starts[id+1u]-mfx_discrete_starts[id]);
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
 #define MFX_ENUM(id) {0,0,1,1,0,SONICELL_MFX_FMT_INTEGER,SONICELL_MFX_UNIT_NONE,(uint8_t)(id)}
@@ -718,66 +716,25 @@ bool sonicell_effect_param_info(unsigned section,unsigned type,unsigned paramete
 bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_t wire_value,int32_t *value)
 {
     int32_t semantic;
-    const int16_t *choices;
-    uint8_t count;
     if(!info||!value)return false;
-    if(info->discrete_id){
-        /* Roland stores selectable MFX values as zero-based choice indexes.
-           The display/value table is one-based or contains physical values;
-           convert the wire index through that table instead of displaying it. */
-        if(!mfx_discrete_list(info->discrete_id,&choices,&count))return false;
-        /* SonicCell discrete parameters use zero-based choice indexes.
-           Reject values outside the documented choice range; never invent
-           legacy aliases or accept display-table values as wire encodings. */
-        if(wire_value<0 || wire_value>=count)return false;
-        semantic=choices[wire_value];
-    }else{
-        /* Continuous parameter data is offset from that parameter's
-           documented minimum. This applies to positive-minimum controls
-           too (e.g. EQ Mid Freq: wire 16 means 216 Hz, not invalid 16 Hz). */
-        semantic=wire_value+info->minimum;
-    }
+    if(info->discrete_id){uint8_t count=mfx_discrete_count(info->discrete_id);int16_t choice;if(wire_value<0||wire_value>=count||!mfx_discrete_value(info->discrete_id,(unsigned)wire_value,&choice))return false;semantic=choice;}
+    else semantic=wire_value+info->minimum;
     if(!sonicell_mfx_param_value_valid(info,semantic))return false;
-    *value=semantic;
-    return true;
+    *value=semantic;return true;
 }
 bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_t value,int32_t *wire_value)
 {
-    int32_t encoded;
-    const int16_t *choices;
-    uint8_t count;
     if(!info||!wire_value||!sonicell_mfx_param_value_valid(info,value))return false;
-    if(info->discrete_id){
-        if(!mfx_discrete_list(info->discrete_id,&choices,&count))return false;
-        for(unsigned i=0;i<count;i++)if(choices[i]==value){*wire_value=(int32_t)i;return true;}
-        return false;
-    }
-    encoded=value-info->minimum;
-    if(encoded<SONICELL_EFFECT_PARAM_MIN||encoded>SONICELL_EFFECT_PARAM_MAX)return false;
-    *wire_value=encoded;
-    return true;
+    if(info->discrete_id){uint8_t count=mfx_discrete_count(info->discrete_id);for(unsigned i=0;i<count;i++){int16_t choice;if(mfx_discrete_value(info->discrete_id,i,&choice)&&choice==value){*wire_value=(int32_t)i;return true;}}return false;}
+    int32_t encoded=value-info->minimum;if(encoded<SONICELL_EFFECT_PARAM_MIN||encoded>SONICELL_EFFECT_PARAM_MAX)return false;*wire_value=encoded;return true;
 }
-
 bool sonicell_mfx_param_value_valid(const sonicell_mfx_param_info_t *info,int32_t raw)
 {
-    const int16_t *values;uint8_t count;
     if(!info)return false;
-    /* Zero is BYPASS only for Hz parameters whose metadata explicitly has
-       a zero minimum. Positive-minimum controls (e.g. EQ Mid Freq) must not
-       accept or display zero as a synthetic bypass value. */
-    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0) {
-        if(raw==0)return true;
-        /* This SonicCell delay-frequency family has a 200 Hz active floor. */
-        if(info->maximum==8000)return raw>=200&&raw<=8000;
-    }
-    if(info->discrete_id){
-        if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
-        for(unsigned i=0;i<count;i++)if(raw==values[i])return true;
-        return false;
-    }
+    if(info->unit==SONICELL_MFX_UNIT_HZ&&info->minimum==0){if(raw==0)return true;if(info->maximum==8000)return raw>=200&&raw<=8000;}
+    if(info->discrete_id){uint8_t count=mfx_discrete_count(info->discrete_id);for(unsigned i=0;i<count;i++){int16_t choice;if(mfx_discrete_value(info->discrete_id,i,&choice)&&raw==choice)return true;}return false;}
     return raw>=info->minimum&&raw<=info->maximum;
 }
-
 static size_t mfx_append(char *out,size_t capacity,size_t used,const char *text)
 {
     if(!out||!capacity||!text||used>=capacity)return used;
@@ -796,96 +753,21 @@ static size_t mfx_append_i32(char *out,size_t capacity,size_t used,int32_t value
 }
 bool sonicell_mfx_param_format(const sonicell_mfx_param_info_t *info,int32_t raw,char *out,size_t capacity)
 {
-    const int16_t *values;uint8_t count;size_t used=0;
-    static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
-    if(!info||!out||!capacity)return false;
-    out[0]='\0';
-    if(info->discrete_id==DISC_EQ_MID_FREQ){
-        if(!mfx_discrete_list(info->discrete_id,&values,&count))return false;
-        for(unsigned i=0;i<count;i++)if(raw==values[i]){
-            if(raw>=1000){
-                /* Display 1 kHz and above in kHz, rounded to one decimal:
-                   1250 Hz -> 1.3 kHz, 3150 Hz -> 3.2 kHz. */
-                int32_t tenths=(raw+50)/100;
-                used=mfx_append_i32(out,capacity,used,tenths/10);
-                used=mfx_append(out,capacity,used,".");
-                used=mfx_append_i32(out,capacity,used,tenths%10);
-                (void)mfx_append(out,capacity,used," kHz");
-            }else{
-                used=mfx_append_i32(out,capacity,used,raw);
-                (void)mfx_append(out,capacity,used," Hz");
-            }
-            return true;
-        }
-        (void)mfx_append(out,capacity,used,"?");return true;
-    }
-    if(info->discrete_id){
-        if(!mfx_discrete_list(info->discrete_id,&values,&count)){mfx_append(out,capacity,used,"?");return true;}
-        for(unsigned i=0;i<count;i++)if(raw==values[i]){
-            uint16_t offset=mfx_discrete_label_offset(info->discrete_id,i);
-            if(offset==UINT16_MAX||!memchr(&mfx_label_pool[offset],'\0',sizeof mfx_label_pool-offset)){
-                mfx_append(out,capacity,used,"?");return false;
-            }
-            mfx_append(out,capacity,used,&mfx_label_pool[offset]);return true;
-        }
-        mfx_append(out,capacity,used,"?");return true;
-    }
-    if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}
-    if(info->unit==SONICELL_MFX_UNIT_HZ && info->minimum==0 && raw==0){
-        (void)mfx_append(out,capacity,used,"BYPASS");return true;
-    }
-    if(info->unit==SONICELL_MFX_UNIT_BALANCE){
-        used=mfx_append(out,capacity,used,"D");
-        used=mfx_append_i32(out,capacity,used,100-raw);
-        used=mfx_append(out,capacity,used,":");
-        used=mfx_append_i32(out,capacity,used,raw);
-        (void)mfx_append(out,capacity,used,"W");
-        return true;
-    }
-    if(info->unit==SONICELL_MFX_UNIT_PAN){
-        if(raw<0){used=mfx_append(out,capacity,used,"L");(void)mfx_append_i32(out,capacity,used,-raw);}
-        else if(raw>0){used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used,"R");}
-        else (void)mfx_append(out,capacity,used,"0");
-        return true;
-    }
-    if(info->unit==SONICELL_MFX_UNIT_DB&&raw>0)used=mfx_append(out,capacity,used,"+");
-    if(info->scale>1){
-        int32_t whole=raw/info->scale,fraction=raw%info->scale;
-        if(fraction<0)fraction=-fraction;
-        used=mfx_append_i32(out,capacity,used,whole);
-        if(info->decimals){
-            used=mfx_append(out,capacity,used,".");
-            int32_t divisor=info->scale/10;
-            for(unsigned i=0;i<info->decimals;i++){
-                int32_t digit=divisor>0?fraction/divisor:0;
-                char d[2]={(char)('0'+(digit%10)),0};
-                used=mfx_append(out,capacity,used,d);
-                if(divisor>1)fraction%=divisor;
-                divisor/=10;
-            }
-        }
-    }else used=mfx_append_i32(out,capacity,used,raw);
-    if(info->unit){
-        used=mfx_append(out,capacity,used," ");
-        (void)mfx_append(out,capacity,used,units[info->unit]);
-    }
-    return true;
+    uint8_t count;size_t used=0;static const char *const units[]={"","dB","Hz","ms","deg","%","",""};
+    if(!info||!out||!capacity)return false;out[0]='\\0';
+    if(info->discrete_id==DISC_EQ_MID_FREQ){count=mfx_discrete_count(info->discrete_id);for(unsigned i=0;i<count;i++){int16_t v;if(mfx_discrete_value(info->discrete_id,i,&v)&&raw==v){if(raw>=1000){int32_t t=(raw+50)/100;used=mfx_append_i32(out,capacity,used,t/10);used=mfx_append(out,capacity,used,".");used=mfx_append_i32(out,capacity,used,t%10);(void)mfx_append(out,capacity,used," kHz");}else{used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used," Hz");}return true;}}(void)mfx_append(out,capacity,used,"?");return true;}
+    if(info->discrete_id){count=mfx_discrete_count(info->discrete_id);for(unsigned i=0;i<count;i++){int16_t v;if(mfx_discrete_value(info->discrete_id,i,&v)&&raw==v){uint16_t o=mfx_discrete_label_offset(info->discrete_id,i);if(o==UINT16_MAX||!memchr(&mfx_label_pool[o],'\\0',sizeof mfx_label_pool-o)){mfx_append(out,capacity,used,"?");return false;}mfx_append(out,capacity,used,&mfx_label_pool[o]);return true;}}mfx_append(out,capacity,used,"?");return true;}
+    if(!sonicell_mfx_param_value_valid(info,raw)){mfx_append(out,capacity,used,"?");return true;}if(info->unit==SONICELL_MFX_UNIT_HZ&&info->minimum==0&&raw==0){(void)mfx_append(out,capacity,used,"BYPASS");return true;}
+    if(info->unit==SONICELL_MFX_UNIT_BALANCE){used=mfx_append(out,capacity,used,"D");used=mfx_append_i32(out,capacity,used,100-raw);used=mfx_append(out,capacity,used,":");used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used,"W");return true;}
+    if(info->unit==SONICELL_MFX_UNIT_PAN){if(raw<0){used=mfx_append(out,capacity,used,"L");(void)mfx_append_i32(out,capacity,used,-raw);}else if(raw>0){used=mfx_append_i32(out,capacity,used,raw);(void)mfx_append(out,capacity,used,"R");}else (void)mfx_append(out,capacity,used,"0");return true;}if(info->unit==SONICELL_MFX_UNIT_DB&&raw>0)used=mfx_append(out,capacity,used,"+");
+    if(info->scale>1){int32_t w=raw/info->scale,frac=raw%info->scale;if(frac<0)frac=-frac;used=mfx_append_i32(out,capacity,used,w);if(info->decimals){used=mfx_append(out,capacity,used,".");int32_t div=info->scale/10;for(unsigned i=0;i<info->decimals;i++){int32_t digit=div>0?frac/div:0;char d[2]={(char)('0'+digit%10),0};used=mfx_append(out,capacity,used,d);if(div>1)frac%=div;div/=10;}}}else used=mfx_append_i32(out,capacity,used,raw);if(info->unit){used=mfx_append(out,capacity,used," ");(void)mfx_append(out,capacity,used,units[info->unit]);}return true;
 }
 int32_t sonicell_mfx_param_adjust(const sonicell_mfx_param_info_t *info,int32_t raw,int delta)
 {
-    const int16_t *values;uint8_t count;
     if(!info)return raw;
-    if(info->discrete_id&&mfx_discrete_list(info->discrete_id,&values,&count)){
-        unsigned index=0;for(unsigned i=0;i<count;i++)if(raw==values[i]){index=i;break;}
-        int next=(int)index+delta;if(next<0)next=0;if(next>=(int)count)next=(int)count-1;return values[next];
-    }
-    int64_t next=(int64_t)raw+(int64_t)delta*(info->step>0?info->step:1);
-    if(next<info->minimum)next=info->minimum;
-    if(next>info->maximum)next=info->maximum;
-    return (int32_t)next;
+    if(info->discrete_id){uint8_t count=mfx_discrete_count(info->discrete_id);unsigned index=0;for(unsigned i=0;i<count;i++){int16_t v;if(mfx_discrete_value(info->discrete_id,i,&v)&&raw==v){index=i;break;}}int next=(int)index+delta;if(next<0)next=0;if(next>=(int)count)next=(int)count-1;int16_t v;return mfx_discrete_value(info->discrete_id,(unsigned)next,&v)?v:raw;}
+    int64_t next=(int64_t)raw+(int64_t)delta*(info->step>0?info->step:1);if(next<info->minimum)next=info->minimum;if(next>info->maximum)next=info->maximum;return (int32_t)next;
 }
-
-
 void sonicell_mfx_param_label_compact(const char *source,char out[6])
 {
     static const struct { const char *from; const char *to; } abbreviations[] = {
