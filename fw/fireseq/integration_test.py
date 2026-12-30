@@ -94,9 +94,11 @@ check("daw.c" not in src_line and "paint.c" not in src_line
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MAIN,
       "obsolete roller state and controls are absent")
 label_offset_match = re.search(r"static uint16_t sonicell_mfx_label_offset\(uint8_t id\)([\s\S]*?)\n}", MAIN)
-check(bool(label_offset_match) and "id*12u" in label_offset_match.group(1)
+check(bool(label_offset_match) and "id*11u" in label_offset_match.group(1)
+      and "0x07ffu" in label_offset_match.group(1)
+      and "shift>5u" in label_offset_match.group(1)
       and "offset-1u" in label_offset_match.group(1),
-      "MFX parameter labels start at the first character in the packed dictionary")
+      "MFX parameter labels decode the 11-bit packed dictionary and start at the first character")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
 
