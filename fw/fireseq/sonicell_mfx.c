@@ -781,7 +781,7 @@ void sonicell_mfx_param_label_compact(const char *source,char out[6])
         {"Mid2 Freq","M2Frq"},{"Mid2 Gain","M2Gn"},{"Mid2 Q","M2Q"},
         {"High Freq","HiFrq"},{"High Gain","HiGn"},{"Level","Level"},
         {"Band1 (250Hz","B1-25"},{"Band2 (500Hz","B2-50"},
-        {"Band3 (1000H","B3-1K"},{"Band4 (1250H","B4-1K"},
+        {"Band3 (1000H","B3-1K"},{"Band4 (1250H","B4-12"},
         {"Band5 (2000H","B5-2K"},{"Band6 (3150H","B6-3K"},
         {"Band7 (4000H","B7-4K"},{"Band8 (8000H","B8-8K"},
         {"Q","Q"},{"Boost/Cut Lo","BstLo"},{"Boost/Cut Mi","BstMd"},
