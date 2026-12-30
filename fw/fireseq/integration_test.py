@@ -321,14 +321,14 @@ check("sonicell_effect_param_response_decode" in receive_body
 check("if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)" in receive_body,
       "manual MFX re-sync discards temporary-switch replies without disabling normal readback")
 resync_start = MAIN.rfind("static void sonicell_manual_resync_pump(uint32_t now_ms)")
-resync_end = MAIN.find("\\nstatic void sonicell_effect_param_request_visible_bank", resync_start)
+resync_end = MAIN.find("\nstatic void sonicell_effect_param_request_visible_bank", resync_start)
 resync_body = MAIN[resync_start:resync_end] if resync_start >= 0 and resync_end > resync_start else ""
 check("sonicell_manual_resync_phase == 2u" in resync_body
       and "sonicell_manual_resync_phase = 0u;" in resync_body
       and "sonicell_effect_param_request_visible_bank(section);" in resync_body,
       "manual MFX re-sync has a bounded restore-ack timeout and always restarts parameter readback")
 refresh_start = MAIN.rfind("static void sonicell_effect_param_request_visible_bank(unsigned section)")
-refresh_end = MAIN.find("\\nstatic void sonicell_effect_param_request_bank", refresh_start)
+refresh_end = MAIN.find("\nstatic void sonicell_effect_param_request_bank", refresh_start)
 refresh_body = MAIN[refresh_start:refresh_end] if refresh_start >= 0 and refresh_end > refresh_start else ""
 check("for(unsigned p=0;p<count;p++)" in refresh_body
       and "sonicell_effect_param_request_one(section,p);" in refresh_body
