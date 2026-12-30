@@ -665,8 +665,8 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
            had these final slots shifted onto unrelated shared definitions. */
         if(p==16u){*i=mfx_defs[15];}
         else if(p==17u){*i=mfx_defs[6];}
-        else if(p==18u)i->discrete_id=DISC_FILTER_TYPE;
-        else if(p==19u)i->discrete_id=DISC_FILTER_SLOPE;
+        else if(p==18u){*i=mfx_defs[12];} /* LPF, BPF, HPF, NOTCH */
+        else if(p==19u){*i=mfx_defs[13];} /* -12, -24, -36 dB */
         else if(p==20u){*i=mfx_defs[6];}
         else if(p==21u){*i=mfx_defs[10];}
         else if(p==22u){*i=mfx_defs[6];}
