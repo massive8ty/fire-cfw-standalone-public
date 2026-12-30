@@ -449,8 +449,17 @@ int main(void)
         uint32_t mask=0u;
         for(unsigned p=0;p<11u;p++) {
             sonicell_mfx_param_info_t info;
+            int32_t candidate=0;
             assert(sonicell_mfx_param_info(1u,p,&info));
-            values[p]=info.minimum;
+            if(info.discrete_id){
+                bool found=false;
+                for(int32_t v=-20000;v<=20000;v++){
+                    if(sonicell_mfx_param_value_valid(&info,v)){candidate=v;found=true;break;}
+                }
+                assert(found);
+            }else candidate=info.minimum;
+            assert(sonicell_mfx_param_value_valid(&info,candidate));
+            values[p]=(int16_t)candidate;
             mask|=UINT32_C(1)<<p;
         }
         assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
@@ -459,8 +468,22 @@ int main(void)
         assert(full[11]==1u);
         assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
             SONICELL_SECTION_MFX1,2u,common,values,mask)==0u); /* incomplete mask for effect 02 */
-        for(unsigned p=0;p<10u;p++)mask&=~(UINT32_C(1)<<p);
-        mask=0x3ffu;
+        mask=0u;
+        for(unsigned p=0;p<10u;p++){
+            sonicell_mfx_param_info_t info;
+            int32_t candidate=0;
+            assert(sonicell_mfx_param_info(2u,p,&info));
+            if(info.discrete_id){
+                bool found=false;
+                for(int32_t v=-20000;v<=20000;v++){
+                    if(sonicell_mfx_param_value_valid(&info,v)){candidate=v;found=true;break;}
+                }
+                assert(found);
+            }else candidate=info.minimum;
+            assert(sonicell_mfx_param_value_valid(&info,candidate));
+            values[p]=(int16_t)candidate;
+            mask|=UINT32_C(1)<<p;
+        }
         assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
             SONICELL_SECTION_MFX1,2u,common,values,mask)==70u);
         assert(full[11]==2u);
