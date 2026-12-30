@@ -182,6 +182,7 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
     uint8_t address[4];
     unsigned count=sonicell_effect_param_count(section,effect_type),sum=0u;
     uint32_t mask=0u;
+    sonicell_mfx_param_info_t info;
     if(!message||!values||!valid_mask||!count||
        !sonicell_effect_param_address(section,0u,address))return false;
     /* DT1 frame: 7-byte header + 4-byte address + 4*count data +
