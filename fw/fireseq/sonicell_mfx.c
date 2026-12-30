@@ -614,7 +614,7 @@ static uint8_t mfx_count_at(uint8_t effect)
 }
 bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
 {
-    if(!i||!e||e>9u||p>=mfx_count_at((uint8_t)e))return false;
+    if(!i||!e||e>10u||p>=mfx_count_at((uint8_t)e))return false;
     uint8_t n=mfx_id_at((uint16_t)(mfx_offset_at((uint8_t)e)+p));
     if(!n||n>=sizeof mfx_defs/sizeof mfx_defs[0])return false;
     *i=mfx_defs[n];
@@ -633,6 +633,16 @@ bool sonicell_mfx_param_info(unsigned e,unsigned p,sonicell_mfx_param_info_t *i)
             *i=mfx_defs[4]; /* Mid-band Q choices */
         }else if(p==8u){
             *i=mfx_defs[5]; /* High-band frequency choices */
+        }
+    }
+    if(e==10u){
+        /* SPEAKER SIMULATOR (Roland SonicCell Owner's Manual, effect 10):
+           Speaker Type, Mic Setting, Mic Level, Direct Level, Level. */
+        switch(p){
+        case 0u: *i=mfx_defs[22]; break; /* 16 documented speaker types */
+        case 1u: *i=mfx_defs[23]; break; /* Mic position 1, 2, 3 */
+        case 2u: case 3u: case 4u: *i=mfx_defs[6]; break; /* 0..127 */
+        default: return false;
         }
     }
     if(e==8u){
