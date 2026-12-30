@@ -1563,13 +1563,26 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
        remains queued and can be attempted on the next pump tick. */
     for (unsigned parameter = 0; parameter < count; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter] ||
-            sonicell_effect_param_valid[active_section][parameter] ||
-            sonicell_effect_param_sent[active_section][parameter]) continue;
+            sonicell_effect_param_valid[active_section][parameter]) continue;
+
+        /* A request that was successfully queued is not proof that the
+           SonicCell answered it. Expire unanswered requests and retry with
+           a backoff; otherwise one lost SysEx reply leaves this parameter
+           blank forever. Retries remain serialised to avoid flooding MIDI. */
+        if (sonicell_effect_param_sent[active_section][parameter]) {
+            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
+                continue;
+            sonicell_effect_param_sent[active_section][parameter] = false;
+        }
         uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
         size_t n = sonicell_effect_param_request_build(message, sizeof message,
             0x10u, active_section, parameter);
         if (n && midi_sendn(message, (int)n)) {
             sonicell_effect_param_sent[active_section][parameter] = true;
+            if (sonicell_effect_param_attempts[active_section][parameter] < UINT8_MAX)
+                sonicell_effect_param_attempts[active_section][parameter]++;
+            sonicell_effect_param_retry_ms[active_section][parameter] =
+                now_ms + (sonicell_effect_param_attempts[active_section][parameter] < 4u ? 250u : 1500u);
             sonicell_effect_param_next_send_ms = now_ms + 8u;
         } else {
             sonicell_effect_param_next_send_ms = now_ms + 20u;
