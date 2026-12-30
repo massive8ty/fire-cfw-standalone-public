@@ -131,6 +131,11 @@ jobs:
 
           sha256sum fireseq.bin
           arm-none-eabi-size fireseq.elf
+          arm-none-eabi-nm -S --size-sort --print-size fireseq.elf > fireseq-symbols.txt
+          arm-none-eabi-objdump -h fireseq.elf > fireseq-sections.txt
+          test -s fireseq.map
+          test -s fireseq-symbols.txt
+          test -s fireseq-sections.txt
           FLASH_USED=$(arm-none-eabi-size fireseq.elf | awk 'NR == 2 { print $1 + $2 }')
           FLASH_FREE=$((98304 - FLASH_USED))
           echo "Firmware flash load: ${FLASH_USED}/98304 bytes; ${FLASH_FREE} bytes free"
@@ -152,6 +157,9 @@ jobs:
           path: |
             /home/runner/fire_fw/fw/fireseq/fireseq.bin
             /home/runner/fire_fw/fw/fireseq/fireseq.elf
+            /home/runner/fire_fw/fw/fireseq/fireseq.map
+            /home/runner/fire_fw/fw/fireseq/fireseq-symbols.txt
+            /home/runner/fire_fw/fw/fireseq/fireseq-sections.txt
             fw/probe/probe.bin
             fw/probe/probe.elf
           if-no-files-found: error
