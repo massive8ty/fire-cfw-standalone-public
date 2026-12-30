@@ -1683,12 +1683,8 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     unsigned section;
     uint8_t type;
     if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
-    if (sonicell_manual_resync_phase == 1u && section == sonicell_manual_resync_section)
-        return true; /* Ignore delayed type echoes during the temporary selection. */
-    if (sonicell_manual_resync_phase == 2u && section == sonicell_manual_resync_section) {
-        if (type == sonicell_manual_resync_temporary) return true; /* Late temporary echo. */
-        sonicell_manual_resync_phase = 0u; /* Restore acknowledged, or external type change. */
-    }
+    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)
+        return true; /* Ignore delayed type echoes during the read-only refresh. */
     sonicell_effect_types[section] = type;
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
