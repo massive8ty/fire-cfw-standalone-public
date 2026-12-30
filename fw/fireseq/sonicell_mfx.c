@@ -454,7 +454,6 @@ static const char mfx_label_pool[] =
     "20-STAGE\0"
     "24-STAGE\0"
 ;
-static const uint8_t mfx_discrete_label_starts[38] = {0,2,7,10,14,17,19,24,27,30,32,35,39,44,60,63,65,67,69,71,75,88,91,95,97,99,101,103,125,132,134,138,140,143,149,153,155,161};
 static const uint8_t mfx_discrete_label_offsets_packed[202] = {
     0, 28, 224, 128, 4, 22, 104, 224, 129, 8, 40, 184, 64, 3, 14, 60, 0, 97, 68, 19, 84, 108, 241, 133, 24, 102, 168, 225, 198, 28, 120, 244, 17, 200, 22, 52, 240, 128, 200, 34, 144, 96, 2, 74, 42, 171, 180, 242, 74, 44, 179, 212, 114, 75, 46, 187, 12, 179, 140, 52, 217, 132, 147, 78, 60, 249, 4, 100, 208, 66, 16, 85, 180, 209, 72, 169, 172, 210, 202, 74, 48, 213, 212, 83, 81, 76, 73, 165, 85, 88, 103, 109, 52, 146, 52, 112, 237, 117, 216, 99, 151, 129, 166, 90, 109, 192, 21, 7, 221, 118, 224, 45, 67, 94, 122, 239, 205, 119, 95, 127, 2, 30, 184, 208, 129, 14, 82, 152, 161, 135, 36, 166, 248, 34, 141, 58, 2, 89, 228, 146, 80, 82, 153, 165, 151, 98, 158, 201, 38, 156, 117, 234, 233, 231, 160, 136, 50, 234, 40, 164, 146, 90, 170, 169, 167, 164, 170, 250, 170, 172, 181, 226, 202, 171, 176, 175, 202, 90, 43, 178, 206, 82, 187, 173, 184, 232, 30, 232, 174, 189, 253, 210, 128, 3, 36, 152, 128, 66, 112, 195, 22, 3
 };
@@ -484,21 +483,20 @@ static const int16_t mfx_discrete_values[178] = {
     5,
     200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000
 };
-static const uint8_t mfx_discrete_starts[39] = {
+/* Shared group boundaries for both discrete values and display labels.
+   The final sentinel (178) lets each group's count be derived by subtraction. */
+static const uint8_t mfx_discrete_starts[40] = {
     0, 0, 2, 7, 10, 14, 17, 19, 24, 27, 30, 32, 35, 39, 44, 60,
     63, 65, 67, 69, 71, 75, 88, 91, 95, 97, 99, 101, 103, 125, 132, 134,
-    138, 140, 143, 149, 153, 155, 161
-};
-static const uint8_t mfx_discrete_counts[39] = {
-    0, 2, 5, 3, 4, 3, 2, 5, 3, 3, 2, 3, 4, 5, 16, 3,
-    2, 2, 2, 2, 4, 13, 3, 4, 2, 2, 2, 2, 22, 7, 2, 4,
-    2, 3, 6, 4, 2, 6, 17
+    138, 140, 143, 149, 153, 155, 161, 178
 };
 static bool mfx_discrete_list(uint8_t id,const int16_t **values_out,uint8_t *count)
 {
-    if(!values_out||!count||!id||id>=39u||!mfx_discrete_counts[id])return false;
-    *values_out=&mfx_discrete_values[mfx_discrete_starts[id]];
-    *count=mfx_discrete_counts[id];
+    if(!values_out||!count||!id||id>=39u)return false;
+    unsigned start=mfx_discrete_starts[id],end=mfx_discrete_starts[id+1u];
+    if(end<=start||end>sizeof mfx_discrete_values/sizeof mfx_discrete_values[0])return false;
+    *values_out=&mfx_discrete_values[start];
+    *count=(uint8_t)(end-start);
     return true;
 }
 #define MFX_INFO(lo,hi,st,sc,dp,fmt,u) {(int16_t)(lo),(int16_t)(hi),(uint8_t)(st),(uint8_t)(sc),(uint8_t)(dp),(uint8_t)(fmt),(uint8_t)(u),0}
