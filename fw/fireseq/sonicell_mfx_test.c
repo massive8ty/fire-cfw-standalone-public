@@ -67,8 +67,13 @@ int main(void)
         sonicell_mfx_param_info_t info;
         assert(!sonicell_mfx_param_info(21u,0u,&info));
         assert(!sonicell_mfx_param_info(65u,0u,&info));
-        assert(!sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
-            SONICELL_SECTION_MFX1,11u));
+        /* Effect 11 has eleven parameters too; the restored 11-20
+           metadata must therefore support the same complete bulk readback. */
+        assert(sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
+            SONICELL_SECTION_MFX1,11u)==SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX);
+        assert(memcmp(message+7u,(uint8_t[]){0x10,0x00,0x02,0x11},4u)==0);
+        assert(message[11]==0u && message[12]==0u &&
+               message[13]==0u && message[14]==44u);
         assert(sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
             SONICELL_SECTION_MFX1,1u)==SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX);
         /* EQ 01 requests all eleven four-byte values in one 44-byte block,
