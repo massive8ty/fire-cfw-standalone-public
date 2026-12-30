@@ -1525,14 +1525,15 @@ static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
 
 static void sonicell_effect_param_request_pump(uint32_t now_ms)
 {
-    /* Manual KNOB SELECT refresh is read-only: request every parameter for
-       the acknowledged effect in the selected MFX slot. Normal operation
-       continues to service only the four visible controls. */
+    /* Drain every queued parameter for the acknowledged effect, not just
+       the currently visible four-knob bank. Replies are matched by their
+       SysEx address, so the SonicCell may return them in any order. */
     if (!tud_midi_mounted() || mode != MODE_DRUM ||
         (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
     unsigned active_section = sonicell_manual_resync_phase
         ? sonicell_manual_resync_section
         : (unsigned)sonicell_section_get(sonicell_selected_section);
+    if (active_section >= SONICELL_SECTION_COUNT) return;
     if (!sonicell_manual_resync_phase && sonicell_mfx_output_page && active_section < 3u) {
         (void)sonicell_mfx_output_request_pump(now_ms);
         return;
@@ -1541,11 +1542,6 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
 
     unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
     unsigned count = sonicell_effect_param_count(active_section, effect_type);
-    unsigned first = sonicell_manual_resync_phase
-        ? 0u : (unsigned)sonicell_effect_param_banks[active_section] * 4u;
-    unsigned end = sonicell_manual_resync_phase
-        ? count : first + 4u;
-    if (end > count) end = count;
 
     /* A manual refresh completes only after every documented parameter for
        this slot's acknowledged effect has independently returned. */
@@ -1565,7 +1561,7 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
        SonicCell is slow or does not answer; encoder scrolling must remain
        immediate and must never create a retry storm. A failed USB enqueue
        remains queued and can be attempted on the next pump tick. */
-    for (unsigned parameter = first; parameter < end; ++parameter) {
+    for (unsigned parameter = 0; parameter < count; ++parameter) {
         if (!sonicell_effect_param_requested[active_section][parameter] ||
             sonicell_effect_param_valid[active_section][parameter] ||
             sonicell_effect_param_sent[active_section][parameter]) continue;
@@ -1655,22 +1651,13 @@ static void sonicell_effect_param_request_visible_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    /* A manual SonicCell effect change away and back refreshes the effect
-       state as a whole. Re-read every documented parameter, not only the
-       four currently visible on Flame, so all banks are repopulated. */
-    for (unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++) {
-        sonicell_effect_param_requested[section][p]=false;
-        sonicell_effect_param_sent[section][p]=false;
-        sonicell_effect_param_retry_ms[section][p]=0u;
-        sonicell_effect_param_attempts[section][p]=0u;
-        sonicell_effect_param_valid[section][p]=false;
-    }
-    sonicell_effect_param_final_reselect_pending[section] = false;
+    /* Queue every missing documented parameter. Do not invalidate cached
+       values when the user changes banks: the cache is per slot/effect and
+       replies are mapped by address, independent of response order. */
     unsigned count=sonicell_effect_param_count(section,
         sonicell_effect_type_get(sonicell_effect_types,section));
-    for(unsigned p=0;p<count;p++)
-        sonicell_effect_param_request_one(section,p);
-    sonicell_effect_param_final_reselect_pending[section] = count > 0u;
+    for (unsigned p = 0; p < count; ++p)
+        sonicell_effect_param_request_one(section, p);
 }
 
 static void sonicell_effect_param_request_bank(unsigned section)
