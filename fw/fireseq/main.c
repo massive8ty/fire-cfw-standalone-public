@@ -1372,6 +1372,18 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
                Exhausted parameters remain eligible for an explicit bank refresh. */
             unsigned max_attempts = serial_readback ? 5u : 3u;
             if (sonicell_effect_param_attempts[active_section][parameter] >= max_attempts) {
+                if (effect_type == 1u && active_section < 3u) {
+                    /* EQ is one 44-byte snapshot. If the snapshot cannot be
+                       read after bounded retries, do not fall back to eleven
+                       unrelated partial reads. Leave the bank eligible for refresh. */
+                    for (unsigned p = 0; p < 11u; ++p) {
+                        sonicell_effect_param_requested[active_section][p] = false;
+                        sonicell_effect_param_sent[active_section][p] = false;
+                        sonicell_effect_param_retry_ms[active_section][p] = 0u;
+                        sonicell_effect_param_attempts[active_section][p] = 0u;
+                    }
+                    return;
+                }
                 sonicell_effect_param_requested[active_section][parameter] = false;
                 sonicell_effect_param_sent[active_section][parameter] = false;
                 sonicell_effect_param_retry_ms[active_section][parameter] = 0u;
@@ -1380,12 +1392,29 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
             }
             sonicell_effect_param_sent[active_section][parameter] = false;
         }
-        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, active_section, parameter);
+        uint8_t message[SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX];
+        size_t n;
+        bool eq_snapshot = effect_type == 1u && active_section < 3u;
+        if (eq_snapshot) {
+            if (parameter != 0u) return;
+            n = sonicell_effect_param_bulk_request_build(message, sizeof message,
+                0x10u, active_section, effect_type);
+        } else {
+            n = sonicell_effect_param_request_build(message, sizeof message,
+                0x10u, active_section, parameter);
+        }
         if (n && midi_sendn(message, (int)n)) {
-            sonicell_effect_param_sent[active_section][parameter] = true;
+            if (eq_snapshot) {
+                for (unsigned p = 0; p < 11u; ++p) {
+                    sonicell_effect_param_requested[active_section][p] = true;
+                    sonicell_effect_param_sent[active_section][p] = true;
+                    sonicell_effect_param_retry_ms[active_section][p] = now_ms + 300u;
+                }
+            } else {
+                sonicell_effect_param_sent[active_section][parameter] = true;
+                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
+            }
             sonicell_effect_param_attempts[active_section][parameter]++;
-            sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 300u;
             sonicell_effect_param_next_send_ms = now_ms + 8u;
         } else {
             sonicell_effect_param_next_send_ms = now_ms + 25u;
@@ -1475,8 +1504,29 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
 
-    /* Use the documented single-parameter response path. Do not interpret an
-       unverified contiguous 32-slot DT1 payload as a live parameter snapshot. */
+    /* EQ 01 is requested as one documented 44-byte parameter-data block:
+       11 parameters x four Roland wire bytes. Validate the complete DT1 frame,
+       checksum, addresses and semantic ranges before publishing any value. */
+    if (length == 57u) {
+        int16_t values[SONICELL_EFFECT_PARAM_COUNT];
+        uint32_t valid_mask = 0u;
+        unsigned active = (unsigned)sonicell_section_get(sonicell_selected_section);
+        unsigned type = sonicell_effect_type_get(sonicell_effect_types, active);
+        if (active >= 3u || type != 1u ||
+            !sonicell_effect_param_bulk_response_parse(message, length, active, type,
+                values, &valid_mask) || valid_mask != 0x7ffu)
+            return false;
+        for (unsigned p = 0; p < 11u; ++p) {
+            sonicell_effect_params[active][p] = values[p];
+            sonicell_effect_param_valid[active][p] = true;
+            sonicell_effect_param_requested[active][p] = false;
+            sonicell_effect_param_sent[active][p] = false;
+            sonicell_effect_param_retry_ms[active][p] = 0u;
+            sonicell_effect_param_attempts[active][p] = 0u;
+        }
+        return true;
+    }
+    /* Other effects retain the existing single-parameter response path. */
     if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
             &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
         return false;
