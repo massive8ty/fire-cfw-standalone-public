@@ -152,6 +152,13 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
     return true;
 }
 
+unsigned sonicell_effect_param_count(unsigned section,unsigned effect_type)
+{
+    unsigned count=sonicell_effect_param_count(section,effect_type);
+    if(!count)return 0u;
+    return count;
+}
+
 size_t sonicell_effect_param_bulk_request_build(uint8_t *out,size_t capacity,uint8_t device_id,unsigned section,unsigned effect_type)
 {
     uint8_t address[4],size[4];
@@ -173,13 +180,10 @@ size_t sonicell_effect_param_bulk_request_build(uint8_t *out,size_t capacity,uin
 bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t length,unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t *valid_mask)
 {
     uint8_t address[4];
-    unsigned count=0u,sum=0u;
+    unsigned count=sonicell_effect_param_count(section,effect_type),sum=0u;
     uint32_t mask=0u;
-    sonicell_mfx_param_info_t info;
-    if(!message||!values||!valid_mask||section>=SONICELL_SECTION_COUNT||section==SONICELL_SECTION_CHORUS||
+    if(!message||!values||!valid_mask||!count||
        !sonicell_effect_param_address(section,0u,address))return false;
-    while(count<SONICELL_EFFECT_PARAM_COUNT&&sonicell_effect_param_info(section,effect_type,count,&info))count++;
-    if(!count)return false;
     /* DT1 frame: 7-byte header + 4-byte address + 4*count data +
        checksum + F7. Reject oversized legacy 32-slot responses. */
     size_t expected=13u+4u*count;
