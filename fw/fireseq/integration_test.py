@@ -320,6 +320,13 @@ check("sonicell_effect_param_response_decode" in receive_body
       "SonicCell parameter readback stores decoded values and marks them valid for the Flame display")
 check("if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)" in receive_body,
       "manual MFX re-sync discards temporary-switch replies without disabling normal readback")
+resync_start = MAIN.rfind("static void sonicell_manual_resync_pump(uint32_t now_ms)")
+resync_end = MAIN.find("\\nstatic void sonicell_effect_param_request_visible_bank", resync_start)
+resync_body = MAIN[resync_start:resync_end] if resync_start >= 0 and resync_end > resync_start else ""
+check("sonicell_manual_resync_phase == 2u" in resync_body
+      and "sonicell_manual_resync_phase = 0u;" in resync_body
+      and "sonicell_effect_param_request_visible_bank(section);" in resync_body,
+      "manual MFX re-sync has a bounded restore-ack timeout and always restarts visible-bank readback")
 
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
