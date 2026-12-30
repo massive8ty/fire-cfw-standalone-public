@@ -206,14 +206,21 @@ int main(void)
         assert(sonicell_mfx_param_info(1u,8u,&info));
         assert(sonicell_mfx_param_adjust(&info,1,-1)==1);
         assert(sonicell_mfx_param_adjust(&info,1,1)==2);
+        static const int16_t mid_freqs[17]={200,250,315,400,500,630,800,1000,1250,1600,2000,2500,3150,4000,5000,6300,8000};
         assert(sonicell_mfx_param_info(1u,2u,&info));
-        assert(sonicell_mfx_param_adjust(&info,200,-1)==200);
-        assert(sonicell_mfx_param_adjust(&info,200,1)==201);
-        assert(sonicell_mfx_param_adjust(&info,8000,1)==8000);
+        for(unsigned i=0;i<17u;i++){
+            assert(sonicell_mfx_param_value_valid(&info,mid_freqs[i]));
+            assert(sonicell_mfx_param_adjust(&info,mid_freqs[i],1)==mid_freqs[i<16u?i+1u:16u]);
+            assert(sonicell_mfx_param_adjust(&info,mid_freqs[i],-1)==mid_freqs[i?i-1u:0u]);
+        }
         assert(sonicell_mfx_param_format(&info,6300,shown,sizeof shown));
         assert(strcmp(shown,"6300 Hz")==0);
         assert(sonicell_mfx_param_info(1u,5u,&info));
-        assert(sonicell_mfx_param_adjust(&info,8000,-1)==7999);
+        for(unsigned i=0;i<17u;i++){
+            assert(sonicell_mfx_param_value_valid(&info,mid_freqs[i]));
+            assert(sonicell_mfx_param_adjust(&info,mid_freqs[i],1)==mid_freqs[i<16u?i+1u:16u]);
+            assert(sonicell_mfx_param_adjust(&info,mid_freqs[i],-1)==mid_freqs[i?i-1u:0u]);
+        }
         assert(sonicell_mfx_param_info(1u,10u,&info));
         assert(sonicell_mfx_param_adjust(&info,0,-1)==0);
         assert(sonicell_mfx_param_adjust(&info,127,1)==127);
