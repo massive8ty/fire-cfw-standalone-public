@@ -6,14 +6,14 @@
 
 int main(void)
 {
-    static const uint8_t counts[10]={11,10,10,6,11,23,5,11,13,5};
+    static const uint8_t counts[20]={11,10,10,6,11,23,5,11,13,5,11,12,10,8,7,22,6,6,16,16};
     uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
     uint8_t types[SONICELL_SECTION_COUNT]={0};
     unsigned total=0;
 
     /* Effects 01-10 are enabled; effect 10 is Speaker Simulator. */
-    assert(SONICELL_MFX_TYPE_MAX==10u);
-    for(unsigned effect=1;effect<=10u;effect++){
+    assert(SONICELL_MFX_TYPE_MAX==20u);
+    for(unsigned effect=1;effect<=20u;effect++){
         types[SONICELL_SECTION_MFX1]=(uint8_t)effect;
         for(unsigned p=0;p<counts[effect-1u];p++){
             sonicell_mfx_param_info_t info;
@@ -45,10 +45,10 @@ int main(void)
             assert(!sonicell_mfx_param_info(effect,counts[effect-1u],&extra));
         }
     }
-    assert(total==105u);
+    assert(total==225u);
     {
         sonicell_mfx_param_info_t info;
-        assert(!sonicell_mfx_param_info(11u,0u,&info));
+        assert(!sonicell_mfx_param_info(21u,0u,&info));
         assert(!sonicell_mfx_param_info(65u,0u,&info));
         assert(!sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
             SONICELL_SECTION_MFX1,11u));
@@ -322,6 +322,6 @@ int main(void)
             assert(sonicell_mfx_param_value_valid(&info,127));
         }
     }
-    puts("SonicCell MFX effects 01-10 metadata/readback tests: OK");
+    puts("SonicCell MFX effects 01-20 metadata/readback tests: OK");
     return 0;
 }
