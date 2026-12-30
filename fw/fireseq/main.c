@@ -1559,60 +1559,24 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
         }
     }
 
-    /* Normal bank refresh retains its existing same-effect reselect behaviour. */
-    if (!sonicell_manual_resync_phase &&
-        sonicell_effect_param_final_reselect_pending[active_section] && end > first) {
-        bool complete = true;
-        for (unsigned parameter = first; parameter < end; ++parameter)
-            if (!sonicell_effect_param_valid[active_section][parameter]) complete = false;
-        if (complete) {
-            uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
-            size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u,
-                active_section, (uint8_t)effect_type);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_param_final_reselect_pending[active_section] = false;
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else {
-                sonicell_effect_param_next_send_ms = now_ms + 20u;
-            }
-            return;
+    /* Parameter reads are one-shot. Do not resend RQ1 requests when the
+       SonicCell is slow or does not answer; encoder scrolling must remain
+       immediate and must never create a retry storm. A failed USB enqueue
+       remains queued and can be attempted on the next pump tick. */
+    for (unsigned parameter = first; parameter < end; ++parameter) {
+        if (!sonicell_effect_param_requested[active_section][parameter] ||
+            sonicell_effect_param_valid[active_section][parameter] ||
+            sonicell_effect_param_sent[active_section][parameter]) continue;
+        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+        size_t n = sonicell_effect_param_request_build(message, sizeof message,
+            0x10u, active_section, parameter);
+        if (n && midi_sendn(message, (int)n)) {
+            sonicell_effect_param_sent[active_section][parameter] = true;
+            sonicell_effect_param_next_send_ms = now_ms + 8u;
+        } else {
+            sonicell_effect_param_next_send_ms = now_ms + 20u;
         }
-    }
-
-    /* First retry expired slots, then send any not-yet-sent slots. A failed
-       slot never holds up its neighbours; each address owns its own deadline. */
-    for (unsigned pass = 0u; pass < 2u; ++pass) {
-        for (unsigned parameter = first; parameter < end; ++parameter) {
-            if (!sonicell_effect_param_requested[active_section][parameter] ||
-                sonicell_effect_param_valid[active_section][parameter]) continue;
-            if (sonicell_effect_param_sent[active_section][parameter]) {
-                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
-                    continue;
-                if (sonicell_effect_param_attempts[active_section][parameter] >= 4u) {
-                    sonicell_effect_param_attempts[active_section][parameter] = 0u;
-                    sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 2000u;
-                    continue;
-                }
-                sonicell_effect_param_sent[active_section][parameter] = false;
-            } else if (pass == 0u) {
-                continue;
-            }
-            if (sonicell_effect_param_retry_ms[active_section][parameter] &&
-                (int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
-                continue;
-            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-            size_t n = sonicell_effect_param_request_build(message, sizeof message,
-                0x10u, active_section, parameter);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_param_sent[active_section][parameter] = true;
-                sonicell_effect_param_retry_ms[active_section][parameter] = now_ms + 500u;
-                sonicell_effect_param_attempts[active_section][parameter]++;
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else {
-                sonicell_effect_param_next_send_ms = now_ms + 20u;
-            }
-            return;
-        }
+        return;
     }
 }
 
