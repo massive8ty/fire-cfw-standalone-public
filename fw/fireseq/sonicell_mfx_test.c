@@ -67,7 +67,7 @@ int main(void)
     {
         uint8_t frame[57]={0xf0,0x41,0x10,0x00,0x00,0x25,0x12,
             0x10,0x00,0x02,0x11};
-        static const int32_t wire_values[11]={1,2,6100,22,3,1050,11,3,0,2,100};
+        static const int32_t wire_values[11]={1,2,15,22,3,8,11,3,0,2,100};
         static const int16_t expected_values[11]={2,-13,6300,7,40,1250,-4,40,1,-13,100};
         int16_t values[SONICELL_EFFECT_PARAM_COUNT];
         uint32_t valid_mask=0u;
