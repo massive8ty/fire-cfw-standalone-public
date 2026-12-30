@@ -154,8 +154,11 @@ bool sonicell_effect_param_response_decode(const uint8_t *message,size_t length,
 
 unsigned sonicell_effect_param_count(unsigned section,unsigned effect_type)
 {
-    unsigned count=sonicell_effect_param_count(section,effect_type);
-    if(!count)return 0u;
+    sonicell_mfx_param_info_t info;
+    unsigned count=0u;
+    if(section>=SONICELL_SECTION_COUNT||section==SONICELL_SECTION_CHORUS)return 0u;
+    while(count<SONICELL_EFFECT_PARAM_COUNT &&
+          sonicell_effect_param_info(section,effect_type,count,&info))count++;
     return count;
 }
 
