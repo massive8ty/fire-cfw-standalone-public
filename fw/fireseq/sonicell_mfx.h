@@ -49,7 +49,8 @@ bool sonicell_effect_param_is_active(unsigned effect_type,unsigned parameter,con
 uint32_t sonicell_effect_param_peer_refresh_mask(unsigned effect_type,
     const int16_t old_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t old_valid_mask,
     const int16_t new_values[SONICELL_EFFECT_PARAM_COUNT],uint32_t new_valid_mask);
-unsigned sonicell_effect_param_count(unsigned section, unsigned effect_type);\nsize_t sonicell_effect_param_bulk_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned effect_type);
+unsigned sonicell_effect_param_count(unsigned section, unsigned effect_type);
+size_t sonicell_effect_param_bulk_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned effect_type);
 bool sonicell_effect_param_bulk_response_parse(const uint8_t *message, size_t length, unsigned section, unsigned effect_type, int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t *valid_mask);
 bool sonicell_mfx_output_address(unsigned section, unsigned parameter, uint8_t address[4]);
 size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter, uint8_t value);
