@@ -4207,6 +4207,28 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     while ((e = fire_event()) >= 0) {
         int idx = e & 0x7F;
         bool down = e & 0x80;
+        /* Akai Fire KNOB SELECT is input 82 (IN_SELECT). Handle it before
+           patch/picker/overlay dispatch can consume the press. In DRUM mode
+           this physical button is the explicit SonicCell MFX refresh action. */
+        if (idx == IN_KNOB_SELECT && down && mode == MODE_DRUM) {
+            unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+            if (section >= 3u) {
+                status_brief("FX slot?");
+            } else if (sonicell_manual_resync_phase) {
+                status_brief("FX busy");
+            } else if (!tud_midi_mounted()) {
+                status_brief("FX MIDI?");
+            } else if (!sonicell_effect_type_valid[section]) {
+                sonicell_effect_type_request(section);
+                status_brief("FX type req");
+            } else if (sonicell_manual_resync_start(section)) {
+                status_brief("FX re-sync");
+            } else {
+                status_brief("FX re-sync failed");
+            }
+            dirty = true;
+            continue;
+        }
         int pad = pad_of_input(idx);
         if (patch_view) {
             if (pad >= 0) {
