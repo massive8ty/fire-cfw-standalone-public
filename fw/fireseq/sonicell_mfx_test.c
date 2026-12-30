@@ -345,8 +345,11 @@ int main(void)
         assert(strcmp(shown,"SMALL 1")==0);
         assert(sonicell_mfx_param_info(10u,1u,&info));
         assert(info.discrete_id!=0u);
-        for(int32_t v=0;v<3;v++)assert(sonicell_mfx_param_value_valid(&info,v));
-        assert(!sonicell_mfx_param_value_valid(&info,3));
+        /* Mic Setting is the one-based SonicCell enum 1, 2, 3;
+           DT1 wire indexes are translated to these display values. */
+        for(int32_t v=1;v<=3;v++)assert(sonicell_mfx_param_value_valid(&info,v));
+        assert(!sonicell_mfx_param_value_valid(&info,0));
+        assert(!sonicell_mfx_param_value_valid(&info,4));
         for(unsigned p=2u;p<5u;p++){
             assert(sonicell_mfx_param_info(10u,p,&info));
             assert(info.minimum==0 && info.maximum==127);
