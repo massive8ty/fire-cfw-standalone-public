@@ -329,10 +329,16 @@ check("if (sonicell_manual_resync_phase && !tud_midi_mounted())" in resync_body
 refresh_start = MAIN.rfind("static void sonicell_effect_param_request_visible_bank(unsigned section)")
 refresh_end = MAIN.find("\nstatic void sonicell_effect_param_request_bank", refresh_start)
 refresh_body = MAIN[refresh_start:refresh_end] if refresh_start >= 0 and refresh_end > refresh_start else ""
-check("for(unsigned p=0;p<count;p++)" in refresh_body
-      and "sonicell_effect_param_request_one(section,p);" in refresh_body
-      and "sonicell_effect_param_valid[section][p]=false;" in refresh_body,
-      "KNOB SELECT refresh invalidates and queues every documented parameter across all banks")
+check("for (unsigned p = 0; p < count; ++p)" in refresh_body
+      and "sonicell_effect_param_request_one(section, p);" in refresh_body
+      and "sonicell_effect_param_valid[section][p] = false;" not in refresh_body,
+      "effect loading queues every missing documented parameter without blanking valid cached values")
+resync_start = MAIN.rfind("static bool sonicell_manual_resync_start(unsigned section)")
+resync_end = MAIN.find("\nstatic void sonicell_manual_resync_pump", resync_start)
+resync_start_body = MAIN[resync_start:resync_end] if resync_start >= 0 and resync_end > resync_start else ""
+check("sonicell_effect_param_invalidate(section);" in resync_start_body
+      and "sonicell_manual_resync_phase = 1u;" in resync_start_body,
+      "explicit manual recovery invalidates the selected slot before a complete refresh")
 
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
