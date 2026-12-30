@@ -395,6 +395,51 @@ int main(void)
             assert(sonicell_mfx_param_value_valid(&info,127));
         }
     }
+    /* Five-character mixed-case labels cover every distinct metadata name
+       used by effects 01-20; parameter metadata and ordering remain untouched. */
+    {
+        static const struct { const char *source; const char *shown; } cases[] = {
+            {"Low Freq","LoFrq"},{"Low Gain","LoGn"},
+            {"Mid1 Freq","M1Frq"},{"Mid1 Gain","M1Gn"},{"Mid1 Q","M1Q"},
+            {"Mid2 Freq","M2Frq"},{"Mid2 Gain","M2Gn"},{"Mid2 Q","M2Q"},
+            {"High Freq","HiFrq"},{"High Gain","HiGn"},{"Level","Level"},
+            {"Band1 (250Hz","B1-25"},{"Band2 (500Hz","B2-50"},
+            {"Band3 (1000H","B3-1K"},{"Band4 (1250H","B4-1K"},
+            {"Band5 (2000H","B5-2K"},{"Band6 (3150H","B6-3K"},
+            {"Band7 (4000H","B7-4K"},{"Band8 (8000H","B8-8K"},
+            {"Q","Q"},{"Boost/Cut Lo","BstLo"},{"Boost/Cut Mi","BstMd"},
+            {"Boost/Cut Hi","BstHi"},{"Anti Phase L","AntPL"},
+            {"Anti Phase M","AntPM"},{"Low Boost SW","LoBst"},
+            {"Low Boost Le","LoLvl"},{"Boost Freq","BstFr"},
+            {"Boost Gain","BstGn"},{"Boost Width","BstWd"},
+            {"Filter Type","FilTp"},{"Filter Slope","FilSl"},
+            {"Cutoff Freq","CutFr"},{"Res","Res"},{"F Gain","FGn"},
+            {"Mod SW","ModSw"},{"Mod Wave","ModWv"},{"Rate","Rate"},
+            {"Depth","Dpth"},{"Attack","Atk"},{"Manual","Man"},
+            {"Sens","Sens"},{"Mix","Mix"},{"Peak","Peak"},
+            {"Polarity","Pol"},{"Phase","Phas"},{"Drive SW","DrvSw"},
+            {"Drive","Drive"},{"Vowel 1","Vwl1"},{"Vowel 2","Vwl2"},
+            {"Input Sync","InSyn"},{"Input Thresh","InThr"},{"Pan","Pan"},
+            {"Speaker","Spkr"},{"Mic Set","MicSt"},{"Mic Level","MicLv"},
+            {"Direct Level","DirLv"},{"Mode","Mode"},{"X Fbk","XFbk"},
+            {"Step Rate","StpRt"},{"Speed","Spd"},{"Freq","Frq"},{"Bal","Bal"}
+        };
+        char compact[6];
+        for(unsigned i=0u;i<sizeof cases/sizeof cases[0];++i){
+            sonicell_mfx_param_label_compact(cases[i].source,compact);
+            assert(strcmp(compact,cases[i].shown)==0);
+            assert(strlen(compact)<=5u);
+        }
+        for(unsigned step=1u;step<=16u;++step){
+            char source[8],expected[6];
+            source[0]='S';source[1]='T';source[2]='E';source[3]='P';source[4]=' ';
+            source[5]=(char)('0'+step/10u);source[6]=(char)('0'+step%10u);source[7]='\0';
+            expected[0]='S';expected[1]='t';expected[2]='p';
+            expected[3]=source[5];expected[4]=source[6];expected[5]='\0';
+            sonicell_mfx_param_label_compact(source,compact);
+            assert(strcmp(compact,expected)==0);
+        }
+    }
     puts("SonicCell MFX effects 01-20 metadata/readback tests: OK");
     return 0;
 }
