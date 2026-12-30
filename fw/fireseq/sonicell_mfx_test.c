@@ -24,7 +24,7 @@ int main(void)
             assert(info.step>0u && info.scale>0u);
             if(info.discrete_id){
                 bool found=false;
-                for(int32_t v=-128;v<=127;v++)if(sonicell_mfx_param_value_valid(&info,v)){semantic=v;found=true;break;}
+                for(int32_t v=-20000;v<=20000;v++)if(sonicell_mfx_param_value_valid(&info,v)){semantic=v;found=true;break;}
                 assert(found);
             }else{
                 assert(info.minimum<=info.maximum);
