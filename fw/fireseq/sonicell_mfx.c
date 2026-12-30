@@ -696,8 +696,10 @@ bool sonicell_mfx_param_decode_wire(const sonicell_mfx_param_info_t *info,int32_
            wire_value<0 || wire_value>=count)return false;
         semantic=choices[wire_value];
     }else{
-        semantic=wire_value;
-        if(info->minimum<0)semantic+=info->minimum;
+        /* Continuous parameter data is offset from that parameter's
+           documented minimum. This applies to positive-minimum controls
+           too (e.g. EQ Mid Freq: wire 16 means 216 Hz, not invalid 16 Hz). */
+        semantic=wire_value+info->minimum;
     }
     if(!sonicell_mfx_param_value_valid(info,semantic))return false;
     *value=semantic;
@@ -714,8 +716,7 @@ bool sonicell_mfx_param_encode_wire(const sonicell_mfx_param_info_t *info,int32_
         for(unsigned i=0;i<count;i++)if(choices[i]==value){*wire_value=(int32_t)i;return true;}
         return false;
     }
-    encoded=value;
-    if(info->minimum<0)encoded-=info->minimum;
+    encoded=value-info->minimum;
     if(encoded<SONICELL_EFFECT_PARAM_MIN||encoded>SONICELL_EFFECT_PARAM_MAX)return false;
     *wire_value=encoded;
     return true;
