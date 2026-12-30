@@ -54,6 +54,48 @@ int main(void)
             SONICELL_SECTION_MFX1,10u));
         assert(sonicell_effect_param_bulk_request_build(message,sizeof message,0x10u,
             SONICELL_SECTION_MFX1,1u)==SONICELL_EFFECT_PARAM_BULK_REQUEST_MAX);
+        /* EQ 01 requests all eleven four-byte values in one 44-byte block,
+           beginning at the first parameter address. RQ1 itself is 17 bytes. */
+        assert(memcmp(message+7u,(uint8_t[]){0x10,0x00,0x02,0x11},4u)==0);
+        assert(message[11]==0u && message[12]==0u &&
+               message[13]==0u && message[14]==44u);
+        assert(message[15]==0xf7u || message[16]==0xf7u);
+    }
+    /* Full EQ 01 bulk-response fixture: 11 parameters, 44 data bytes,
+       57-byte DT1 frame, and atomic validity mask. The fixture is assembled
+       independently of the request builder. */
+    {
+        uint8_t frame[57]={0xf0,0x41,0x10,0x00,0x00,0x25,0x12,
+            0x10,0x00,0x02,0x11};
+        static const int32_t wire_values[11]={2,2,6300,22,20,1250,11,40,3,2,100};
+        static const int16_t expected_values[11]={2,-13,6300,7,20,1250,-4,40,3,-13,100};
+        int16_t values[SONICELL_EFFECT_PARAM_COUNT];
+        uint32_t valid_mask=0u;
+        unsigned sum=0u;
+        for(unsigned p=0;p<11u;p++){
+            unsigned encoded=(unsigned)(wire_values[p]+32768);
+            unsigned o=11u+p*4u;
+            frame[o]=(uint8_t)((encoded>>12)&0x0fu);
+            frame[o+1u]=(uint8_t)((encoded>>8)&0x0fu);
+            frame[o+2u]=(uint8_t)((encoded>>4)&0x0fu);
+            frame[o+3u]=(uint8_t)(encoded&0x0fu);
+        }
+        for(unsigned i=7u;i<55u;i++)sum+=frame[i];
+        frame[55]=(uint8_t)((128u-(sum&0x7fu))&0x7fu);
+        frame[56]=0xf7u;
+        assert(sonicell_effect_param_bulk_response_parse(frame,sizeof frame,
+            SONICELL_SECTION_MFX1,1u,values,&valid_mask));
+        assert(valid_mask==0x7ffu);
+        for(unsigned p=0;p<11u;p++)assert(values[p]==expected_values[p]);
+        /* Reject truncated, wrong-address, and bad-checksum snapshots. */
+        assert(!sonicell_effect_param_bulk_response_parse(frame,56u,
+            SONICELL_SECTION_MFX1,1u,values,&valid_mask));
+        frame[10]=0x12u;
+        assert(!sonicell_effect_param_bulk_response_parse(frame,sizeof frame,
+            SONICELL_SECTION_MFX1,1u,values,&valid_mask));
+        frame[10]=0x11u; frame[55]^=1u;
+        assert(!sonicell_effect_param_bulk_response_parse(frame,sizeof frame,
+            SONICELL_SECTION_MFX1,1u,values,&valid_mask));
     }
     /* Roland SonicCell Owner's Manual, MFX 01 EQUALIZER (p. 192):
        Low Freq 200/400 Hz; four gains -15..+15 dB; two mid frequencies
