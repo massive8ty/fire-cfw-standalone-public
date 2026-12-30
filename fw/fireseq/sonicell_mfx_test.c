@@ -440,6 +440,31 @@ int main(void)
             assert(strcmp(compact,expected)==0);
         }
     }
+    /* Full Performance MFX block lengths match the supplied SonicCell captures:
+       17 common bytes + 10/11 four-byte parameters + 13-byte DT1 framing. */
+    {
+        static const uint8_t common[17]={2,127,0,0,0,0,64,0,64,0,64,0,64,0,0,0,0};
+        int16_t values[SONICELL_EFFECT_PARAM_COUNT]={0};
+        uint8_t full[17u+SONICELL_EFFECT_PARAM_COUNT*4u+13u];
+        uint32_t mask=0u;
+        for(unsigned p=0;p<11u;p++) {
+            sonicell_mfx_param_info_t info;
+            assert(sonicell_mfx_param_info(1u,p,&info));
+            values[p]=info.minimum;
+            mask|=UINT32_C(1)<<p;
+        }
+        assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
+            SONICELL_SECTION_MFX1,1u,common,values,mask)==74u);
+        assert(memcmp(full,(uint8_t[]){0xf0,0x41,0x10,0,0,0x25,0x12,0x10,0,2,0},11u)==0);
+        assert(full[11]==1u);
+        assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
+            SONICELL_SECTION_MFX1,2u,common,values,mask)==0u); /* incomplete mask for effect 02 */
+        for(unsigned p=0;p<10u;p++)mask&=~(UINT32_C(1)<<p);
+        mask=0x3ffu;
+        assert(sonicell_effect_performance_block_build(full,sizeof full,0x10u,
+            SONICELL_SECTION_MFX1,2u,common,values,mask)==70u);
+        assert(full[11]==2u);
+    }
     puts("SonicCell MFX effects 01-20 metadata/readback tests: OK");
     return 0;
 }
