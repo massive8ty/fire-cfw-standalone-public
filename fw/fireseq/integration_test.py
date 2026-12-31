@@ -337,7 +337,7 @@ check("*h++ = (char)('0' + type / 10u);" in MAIN
       and "*h++ = (char)('0' + type % 10u);" in MAIN
       and "sonicell_mfx_name(type)" in MAIN,
       "DRUM MFX heading prefixes every effect name with its two-digit 00-65 index")
-check('{"CH SEND", "REV SEND", "OUTPUT"}' in MAIN
+check('{"DLAY", "REVB", "LEVL"}' in MAIN
       and "sonicell_mfx_chorus_send[section]" in MAIN
       and "sonicell_mfx_reverb_send[section]" in MAIN
       and "sonicell_mfx_output_level[section]" in MAIN
