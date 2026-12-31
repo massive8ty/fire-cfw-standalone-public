@@ -115,6 +115,25 @@ check("sonicell_mfx_names" in MAIN,
 check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
       "obsolete MFX parameter-name and label lookup mappings are absent from the main UI")
 
+# DRUM-mode MFX controls are protected: Part routing, side-button focus and SELECT effect browsing.
+check("if (pad >= 0 && mode == MODE_DRUM)" in MAIN
+      and "sonicell_part_route_set(G.sonicell_part_route, part, route)" in MAIN
+      and "sonicell_part_route_build(route_sysex" in MAIN
+      and "sonicell_part_routes_build(routes_sysex" in MAIN,
+      "DRUM pads preserve per-Part L/R, MFX1, MFX2 and MFX3 routing and SysEx restore")
+check("if (row >= 0 && mode == MODE_DRUM)" in MAIN
+      and "sonicell_section_select(&sonicell_selected_section, (unsigned)row)" in MAIN
+      and "LED_ROW_G[r]" in MAIN and "LED_ROWSIDE_G[r]" in MAIN,
+      "MUTE/SOLO side buttons preserve active MFX destination selection and indicators")
+check("else if (mode == MODE_DRUM)" in MAIN
+      and "sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN
+      and "SONICELL_MFX_TYPE_MAX 65u" in MFX_H,
+      "SELECT scrolls the independently stored active MFX1/2/3 effect across types 0-65")
+check("if (mode == MODE_DRUM)" in MAIN
+      and "Four parameter knobs and bank mappings are intentionally disabled." in MAIN
+      and "sonicell_effect_param_receive" not in MAIN,
+      "four MFX parameter knobs and their parameter synchronisation remain removed")
+
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
       and "fireseq-play-test" in WORKFLOW and "fireseq-screens-test" in WORKFLOW,
