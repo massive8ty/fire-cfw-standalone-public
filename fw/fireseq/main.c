@@ -817,7 +817,7 @@ static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 /* SonicCell wire index -> Flame visual index. Only exchange the
    1/16T and 1/32. positions; all other visual positions stay unchanged. */
 static const uint8_t chorus_note_wire_to_flame[22] = {
-    0u, 1u, 2u, 3u, 5u, 4u, 6u, 7u, 8u, 9u, 10u,
+    0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 9u, 10u,
     11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u
 };
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
@@ -2577,7 +2577,7 @@ static void __attribute__((noinline)) render(void)
         if (section == SONICELL_SECTION_CHORUS) {
             if (type == 2u) {
                 static const char *const note_labels[22] = {
-                    "1/64T", "1/64", "1/32T", "1/32", "1/16T", "1/32.",
+                    "1/64T", "1/64", "1/32T", "1/32", "1/32.", "1/16T",
                     "1/16", "1/16.", "1/8T", "1/8", "1/8.", "1/4T",
                     "1/4", "1/4.", "1/2T", "1/2", "1/2.", "1/1T",
                     "1/1", "1/1.", "2/1T", "2/1"
