@@ -3503,7 +3503,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
        independently of event-queue ordering. The row and SELECT press events
        can be drained in either order; the combination itself is authoritative. */
     bool chord_select = mode == MODE_STEP && !step_cc_view && !picker_on() &&
-                        fire_held(IN_SELECT);
+                        fire_held(IN_KNOB_SELECT);
     int chord_row = -1;
     if (chord_select) {
         for (int r = 0; r < VIEW_ROWS; ++r) {
@@ -3984,7 +3984,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_SELECT:
+        case IN_KNOB_SELECT:
             /* Right-hand SELECT encoder push + a side button enters/exits
                STEP CC control. The rectangular KNOB SELECT button is a
                separate control and must not participate in this chord. */
