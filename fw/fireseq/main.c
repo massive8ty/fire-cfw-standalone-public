@@ -2748,7 +2748,7 @@ static void __attribute__((noinline)) render(void)
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
         unsigned channel = (unsigned)rt_channel(inspect_track);
-        o = cat(L1, "MIDI ch "); cat_int(o, (int)channel);
+        o = cat_int(L1, (int)channel);
         if (channel >= 1u && channel <= 16u && midi_channel_patch_name_valid[channel - 1u]) {
             o = cat(o, " (");
             o = cat(o, midi_channel_patch_name[channel - 1u]);
@@ -2759,17 +2759,12 @@ static void __attribute__((noinline)) render(void)
         else {
             unsigned note = rt_note(inspect_track);
             o = cat(o, note_name((uint8_t)note));
-            if (track_patch_valid[inspect_track]) {
-                const char *preset_name = patch_name_find(track_patch_msb[inspect_track],
-                                                          track_patch_lsb[inspect_track],
-                                                          track_patch_pc[inspect_track],
-                                                          track_patch_rhythm[inspect_track]);
-                if (preset_name) { o = cat(o, " ("); o = cat(o, preset_name); cat(o, ")"); }
-                if (track_patch_rhythm[inspect_track]) {
-                    rhythm_tone_name_schedule((unsigned)inspect_track);
-                    if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
-                        o = cat(o, " ("); o = cat(o, rhythm_tone_name[inspect_track]); cat(o, ")");
-                    }
+            /* Only rhythm-set tracks append the per-key drum instrument name.
+               Basic patch names are shown beside the MIDI channel above. */
+            if (track_patch_valid[inspect_track] && track_patch_rhythm[inspect_track]) {
+                rhythm_tone_name_schedule((unsigned)inspect_track);
+                if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
+                    o = cat(o, " ("); o = cat(o, rhythm_tone_name[inspect_track]); cat(o, ")");
                 }
             }
         }
