@@ -291,8 +291,8 @@ check("if (performance_write_active) {" in MAIN
 check("sonicell_sources_sent = false;" in MAIN
       and "user_performance_scan_active = false;" in MAIN
       and "user_performance_scan_waiting = false;" in MAIN
-      and "sonicell_effect_type_valid[section]=false;" in MAIN,
-      "USB-MIDI reconnect resets SonicCell ownership, scan and effect-selector state for a clean session")
+      and "Local effect selection is retained; no effect-type readback state." in MAIN,
+      "USB-MIDI reconnect resets SonicCell ownership and scans while retaining the local effect selection")
 
 
 # STEP mode latched per-track CC control.
@@ -318,8 +318,11 @@ check("if (mode == MODE_STEP && step_cc_view) { /* the side button selected the 
 # Selector-only MFX intentionally removes all effect-parameter metadata.
 # Selector-only MFX workflow: parameter caches, readback, manual recovery,
 # bank navigation and Performance-block parameter routing are intentionally absent.
-check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
-      "MFX effect-type receive and selector range remain wired")
+check("sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN
+      and "sonicell_effect_type_build" in MFX_C
+      and "SONICELL_MFX_TYPE_MAX 65u" in MFX_H
+      and "sonicell_effect_type_receive" not in MAIN,
+      "MFX selector uses the local 0-65 effect list without effect-type readback")
 check("sonicell_effect_param_receive" not in MAIN
       and "sonicell_effect_param_request_pump" not in MAIN
       and "sonicell_manual_resync" not in MAIN,
@@ -342,8 +345,11 @@ check("sonicell_effect_types[section] = previous_type;" in MAIN,
       "local MFX effect index rolls back if the USB-MIDI DT1 send fails")
 
 # Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
-check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
-      "MFX effect-type receive and selector range remain wired")
+check("sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN
+      and "sonicell_effect_type_build" in MFX_C
+      and "SONICELL_MFX_TYPE_MAX 65u" in MFX_H
+      and "sonicell_effect_type_receive" not in MAIN,
+      "MFX selector uses the local 0-65 effect list without effect-type readback")
 check("sonicell_effect_param_request_pump" not in MAIN,
       "MFX parameter polling pump is removed from the selector-only runtime")
 print(f"integration_test: {passed} passed, {failed} failed")
