@@ -159,10 +159,13 @@ check("if (mode == MODE_DRUM)" in MAIN
       and "sonicell_effect_param_receive" not in MAIN,
       "DRUM knob 1-3 control only the three MFX output sends/level; effect-parameter editing and readback remain removed")
 
-check("case IN_KNOB_SELECT:\n            /* This is a press action" in MAIN
-      and "if (!down) break;" in MAIN
-      and "step_cc_view = true;" in MAIN,
-      "STEP CC view toggles only on KNOB SELECT press and remains latched on release")
+check("bool chord_select = mode == MODE_STEP && !step_cc_view && !picker_on()" in MAIN
+      and "fire_held(IN_KNOB_SELECT)" in MAIN
+      and "fire_held(IN_ROWBTN[r])" in MAIN
+      and "step_cc_chord_active = true;" in MAIN
+      and "step_cc_view = true;" in MAIN
+      and "if (!down || step_cc_chord_active) break;" in MAIN,
+      "STEP CC view detects the physical side-button + KNOB SELECT chord and consumes its press event")
 
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
