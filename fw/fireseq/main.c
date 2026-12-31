@@ -813,13 +813,8 @@ static bool mute_cc_view;
 static bool step_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
-static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
-static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
-static uint32_t sonicell_effect_type_request_due[SONICELL_SECTION_COUNT];
-static uint8_t sonicell_effect_type_request_attempts[SONICELL_SECTION_COUNT];
+/* Local effect selection is authoritative in DRUM mode; no RQ1 readback. */
 static bool midi_sendn(const uint8_t *data, int length);
-static void sonicell_effect_type_request(unsigned section);
-static bool sonicell_effect_type_receive(const uint8_t *message, size_t length);
 
 /* Compact selector-only names: SonicCell Owner's Manual, Effects List,
    types 00-65. Parameter metadata and lookup tables remain removed. */
@@ -1072,30 +1067,6 @@ static void sonicell_part_route_pump(void)
     }
 }
 
-static void sonicell_effect_type_request(unsigned section)
-{
-    if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
-    /* RQ1 is 17 bytes; the 14-byte effect-type DT1 buffer is too small. */
-    uint8_t message[17u];
-    size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
-    if (n && midi_sendn(message, (int)n)) {
-        sonicell_effect_type_requested[section] = true;
-        sonicell_effect_type_request_due[section] = ms_ticks + 500u;
-    }
-}
-
-static void sonicell_effect_type_request_pump(uint32_t now_ms)
-{
-    for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
-        if (!sonicell_effect_type_requested[section] ||
-            (int32_t)(now_ms - sonicell_effect_type_request_due[section]) < 0) continue;
-        sonicell_effect_type_requested[section] = false;
-        if (sonicell_effect_type_request_attempts[section] < 3u) {
-            ++sonicell_effect_type_request_attempts[section];
-            sonicell_effect_type_request(section);
-        }
-    }
-}
 
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
 {
@@ -2520,15 +2491,10 @@ static void __attribute__((noinline)) render(void)
         char *h = heading;
         if (section == SONICELL_SECTION_CHORUS) h = cat(h, "CHORUS ");
         else if (section < 3u) h = cat(h, slot_names[section]);
-        if (sonicell_effect_type_valid[section]) {
-            unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
-            if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
-            else if (type < 66u) h = cat(h, sonicell_mfx_name(type));
-            else h = cat(h, "UNKNOWN");
-        } else if (sonicell_effect_type_request_attempts[section] >= 3u &&
-                   !sonicell_effect_type_requested[section]) cat(h, "NO SYSEX");
-        else if (sonicell_effect_type_requested[section]) cat(h, "Reading...");
-        else cat(h, "SELECT to read");
+        unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
+        if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
+        else if (type < 66u) h = cat(h, sonicell_mfx_name(type));
+        else h = cat(h, "UNKNOWN");
         draw_text(0, 1, heading, 1);
         return;
     }
@@ -3718,9 +3684,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (down && sonicell_section_select(&sonicell_selected_section, (unsigned)row)) {
                 static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1", "MFX2", "MFX3", "Chorus"};
                 char *o = cat(status_line, "Focus: "); cat(o, section_names[sonicell_selected_section]);
-                if (!sonicell_effect_type_valid[sonicell_selected_section])
-                    sonicell_effect_type_request(sonicell_selected_section);
-                /* Effect selection is the only MFX operation in this mode. */
+                /* Display the locally selected effect; no readback request. */
                 dirty = true;
             }
             continue;
@@ -3942,20 +3906,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
             unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
             size_t n = 0u;
-            /* Never guess the current SonicCell effect: obtain its actual type
-               before applying a relative SELECT turn. */
-            if (!sonicell_effect_type_valid[section]) {
-                sonicell_effect_type_request(section);
-            } else {
-                uint8_t previous_type = sonicell_effect_types[section];
-                n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
-                                              sysex, sizeof sysex, 0x10u);
-                if (n && midi_sendn(sysex, (int)n)) {
-                    sonicell_effect_type_requested[section] = false;
-                } else {
-                    sonicell_effect_types[section] = previous_type;
-                }
-            }
+            /* Local manual-derived list is authoritative. Each SELECT detent
+               advances the saved index and sends its DT1 effect-type command. */
+            uint8_t previous_type = sonicell_effect_types[section];
+            n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
+                                          sysex, sizeof sysex, 0x10u);
+            if (n && !midi_sendn(sysex, (int)n))
+                sonicell_effect_types[section] = previous_type;
         }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
         else if (row_clear_ok() && !fire_held(IN_SHIFT)) {
@@ -4354,9 +4311,9 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
                 if (performance_write_active &&
                     sonicell_performance_write_transfer_receive(&performance_write_transfer, sx, sx_len)) {
                     dirty = true;
-                } else if (!user_performance_name_receive(sx, sx_len) &&
-                    !patch_name_receive(sx, sx_len))
-                    (void)sonicell_effect_type_receive(sx, sx_len);
+                } else if (!user_performance_name_receive(sx, sx_len)) {
+                    (void)patch_name_receive(sx, sx_len);
+                }
             }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
                 host_cmd(hp, hn);                   /* F0 7D 'O' 'R' 'C' <cmd + data> F7 (a message longer than the buffer is dropped) */
@@ -4662,7 +4619,6 @@ int main(void)
             user_performance_scan_pump(ms_ticks);
         }
         sonicell_part_route_pump();
-        sonicell_effect_type_request_pump(ms_ticks);
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
@@ -4684,11 +4640,7 @@ int main(void)
             user_performance_scan_active = false;
             user_performance_scan_waiting = false;
             for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
-                sonicell_effect_type_valid[section]=false;
-                sonicell_effect_type_requested[section]=false;
-                sonicell_effect_type_request_attempts[section]=0u;
-                sonicell_effect_type_request_due[section]=0u;
-                /* No parameter cache or readback state is retained. */
+                /* Local effect selection is retained; no effect-type readback state. */
             }
         }
 
