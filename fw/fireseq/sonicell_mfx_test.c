@@ -4,10 +4,13 @@
 #include <stdio.h>
 #include <string.h>
 
+#define SONICELL_EFFECT_TYPE_REQUEST_MAX 17u
+
 int main(void)
 {
     uint8_t types[SONICELL_SECTION_COUNT] = {0u, 1u, 2u, 3u};
     uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+    uint8_t request[SONICELL_EFFECT_TYPE_REQUEST_MAX];
     uint8_t sources[SONICELL_SOURCE_MESSAGES_MAX];
     unsigned section = 99u;
     uint8_t type = 0xffu;
@@ -32,7 +35,7 @@ int main(void)
         assert(sonicell_effect_type_build(message, sizeof message, 0x10u, s, 65u) ==
             SONICELL_EFFECT_TYPE_MESSAGE_MAX);
         assert(sonicell_effect_type_build(message, sizeof message, 0x10u, s, 66u) == 0u);
-        assert(sonicell_effect_type_request_build(message, sizeof message, 0x10u, s) > 0u);
+        assert(sonicell_effect_type_request_build(request, sizeof request, 0x10u, s) == sizeof request);
     }
     assert(sonicell_effect_type_build(message, sizeof message, 0x10u,
         SONICELL_SECTION_CHORUS, SONICELL_CHORUS_TYPE_MAX) == SONICELL_EFFECT_TYPE_MESSAGE_MAX);
