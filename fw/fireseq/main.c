@@ -2515,9 +2515,7 @@ static void __attribute__((noinline)) render(void)
                             sonicell_chorus_delay_note[k] : 0u]]);
                     } else {
                         int pct = (int)sonicell_chorus_delay_feedback - 98;
-                        char *v = cat(value, pct > 0 ? "+" : "");
-                        cat_int(v, pct);
-                        cat(v, "%");
+                        cat_int(value, pct);
                     }
                     int vw = (int)strlen(value) * 6;
                     draw_text(x + (32 - vw) / 2, 39, value, 1);
