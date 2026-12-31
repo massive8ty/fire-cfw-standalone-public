@@ -2750,7 +2750,7 @@ static void __attribute__((noinline)) render(void)
             if (rt >= 0) {
                 char heading[40];
                 o = cat(heading, track_name_rt(rt));
-                o = cat(o, " CH"); o = cat_int(o, rt_channel(rt));
+                o = cat(o, " CH"); cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
                     rhythm_tone_name_schedule((unsigned)rt);
                     const char *set_name = patch_name_find(track_patch_msb[rt], track_patch_lsb[rt], track_patch_pc[rt], true);
