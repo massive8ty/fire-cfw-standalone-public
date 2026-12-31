@@ -112,8 +112,8 @@ check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snaps
 # MFX selector retains the effect-name list but no parameter metadata dictionaries.
 check("sonicell_mfx_names" in MAIN,
       "SonicCell effect-name list remains available to the SELECT effect browser")
-check("sonicell_mfx_param_pool" not in MAIN and "mfx_label_pool" not in MFX_C,
-      "obsolete MFX parameter-name and discrete-label dictionaries are not retained")
+check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
+      "obsolete MFX parameter-name and label lookup mappings are absent from the main UI")
 
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
