@@ -4103,7 +4103,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                             sonicell_chorus_delay_note[k] = sonicell_order;
                     }
                 } else {
-                    int next = (int)sonicell_chorus_delay_feedback + v;
+                    /* SonicCell feedback changes in two-unit increments (-98..+98). */
+                    int next = (int)sonicell_chorus_delay_feedback + (v * 2);
                     if (next < 0) next = 0;
                     if (next > 196) next = 196;
                     if (next != sonicell_chorus_delay_feedback) {
