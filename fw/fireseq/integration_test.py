@@ -138,9 +138,11 @@ check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not 
 # DRUM-mode MFX controls are protected: Part routing, side-button focus and SELECT effect browsing.
 check("if (pad >= 0 && mode == MODE_DRUM)" in MAIN
       and "sonicell_part_route_set(G.sonicell_part_route, part, route)" in MAIN
-      and "sonicell_part_route_build(route_sysex" in MAIN
-      and "sonicell_part_routes_build(routes_sysex" in MAIN,
-      "DRUM pads preserve per-Part L/R, MFX1, MFX2 and MFX3 routing and SysEx restore")
+      and "sonicell_part_route_pending_valid[part] = 1u;" in MAIN
+      and "sonicell_part_route_queue_all();" in MAIN
+      and "sonicell_part_route_pump();" in MAIN
+      and "if (n && midi_sendn(message, (int)n))" in MAIN,
+      "DRUM pad route changes and startup restore use retryable per-Part SysEx transactions")
 check("if (row >= 0 && mode == MODE_DRUM)" in MAIN
       and "sonicell_section_select(&sonicell_selected_section, (unsigned)row)" in MAIN
       and "LED_ROW_G[r]" in MAIN and "LED_ROWSIDE_G[r]" in MAIN,
