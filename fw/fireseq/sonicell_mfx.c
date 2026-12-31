@@ -43,7 +43,7 @@ size_t sonicell_effect_type_request_build(uint8_t *out, size_t capacity, uint8_t
         {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
         {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
     };
-    static const uint8_t size[SONICELL_SECTION_COUNT] = {1u, 1u, 1u, 1u};
+    static const uint8_t size[4] = {0u, 0u, 0u, 1u};
     if(section>=SONICELL_SECTION_COUNT)return 0u;
     return sonicell_rq1_build(out,capacity,device_id,addresses[section],size);
 }
