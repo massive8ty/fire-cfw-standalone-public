@@ -29,6 +29,16 @@ size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_
 size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT],
     unsigned section, int delta, uint8_t *out, size_t capacity, uint8_t device_id);
 
+/* Performance Common MFX output controls: 0=Output, 1=Chorus send, 2=Reverb send. */
+typedef enum {
+    SONICELL_MFX_OUTPUT_LEVEL = 0,
+    SONICELL_MFX_CHORUS_SEND = 1,
+    SONICELL_MFX_REVERB_SEND = 2
+} sonicell_mfx_output_param_t;
+
+size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id,
+    unsigned section, sonicell_mfx_output_param_t param, uint8_t value);
+
 /* Assign all Performance effects to the Performance source. */
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id);
 
