@@ -3809,6 +3809,23 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             continue;
         }
+        /* In latched STEP CC view, side buttons select the target track directly.
+           They must not enter the normal hold/tap path (which can mute, solo, or
+           arm tracks) and the selected channel is reflected by the CC header. */
+        if (row >= 0 && mode == MODE_STEP && step_cc_view) {
+            if (down) {
+                int rt = step_view_track(row);
+                if (rt >= 0 && rt < RT_TRACKS) armed_track = rt;
+                held_row = -1;
+                held_row_t = -1;
+                held_row_turned = false;
+                row_consumed |= (uint8_t)(1u << row);
+            } else {
+                row_consumed &= (uint8_t)~(1u << row);
+            }
+            dirty = true;
+            continue;
+        }
         if (row >= 0 && mode == MODE_MUTE) {        /* row 1 = recall snapshot; row 2 = save snapshot; row 4 = timing */
             if (!down) continue;
             if (row == 0) mute_snapshot_recall();
