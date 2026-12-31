@@ -814,6 +814,8 @@ static bool step_cc_view;
 static bool step_cc_chord_active; /* physical side-button + KNOB SELECT chord consumed */
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
+static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
+static uint8_t sonicell_chorus_delay_feedback = 98u; /* raw 98 = 0%, manual range -98..+98 */
 /* Output-page values are local working values (no SonicCell readback/polling).
    Manual defaults: Output 127, Chorus Send 0, Reverb Send 0. */
 static uint8_t sonicell_mfx_output_level[3] = {127u, 127u, 127u};
@@ -2484,9 +2486,40 @@ static void __attribute__((noinline)) render(void)
         char *h = heading;
         unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
         if (section == SONICELL_SECTION_CHORUS) {
-            h = cat(h, "CHORUS ");
-            h = cat(h, chorus_names[type < 4u ? type : 0u]);
-            draw_text(0, 1, heading, 1);
+            if (type == 2u) {
+                static const char *const note_labels[22] = {
+                    "1/64T", "1/64", "1/32T", "1/32", "1/16T", "D32",
+                    "1/16", "D16", "1/8T", "1/8", "D8", "1/4T",
+                    "1/4", "D4", "1/2T", "1/2", "D2", "1/1T",
+                    "1/1", "D1", "2/1T", "2/1"
+                };
+                static const char *const labels[4] = {"LEFT", "CENTR", "RIGHT", "FBCK"};
+                h = cat(h, "CHORUS DELAY");
+                draw_text(0, 1, heading, 1);
+                draw_hline(0, 127, 10);
+                for (int k = 0; k < 4; ++k) {
+                    char value[12];
+                    int x = k * 32;
+                    int tw = (int)strlen(labels[k]) * 6;
+                    draw_text(x + (32 - tw) / 2, 18, labels[k], 1);
+                    if (k < 3) {
+                        cat(value, note_labels[sonicell_chorus_delay_note[k] < 22u ?
+                                               sonicell_chorus_delay_note[k] : 0u]);
+                    } else {
+                        int pct = (int)sonicell_chorus_delay_feedback - 98;
+                        char *v = cat(value, pct > 0 ? "+" : "");
+                        cat_int(v, pct);
+                        cat(v, "%");
+                    }
+                    int vw = (int)strlen(value) * 6;
+                    draw_text(x + (32 - vw) / 2, 39, value, 1);
+                    if (k < 3) draw_vline(x + 31, 14, 60);
+                }
+            } else {
+                h = cat(h, "CHORUS ");
+                h = cat(h, chorus_names[type < 4u ? type : 0u]);
+                draw_text(0, 1, heading, 1);
+            }
             return;
         }
         if (section < 3u) h = cat(h, slot_names[section]);
@@ -4056,7 +4089,27 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         if (mode == MODE_DRUM) {
             unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-            if (section < 3u && k < 3) {
+            if (section == SONICELL_SECTION_CHORUS &&
+                sonicell_effect_types[SONICELL_SECTION_CHORUS] == 2u) {
+                uint8_t sysex[17];
+                if (k < 3u) {
+                    int next = (int)sonicell_chorus_delay_note[k] + (v > 0 ? 1 : -1);
+                    if (next < 0) next = 0;
+                    if (next > 21) next = 21;
+                    if (next != sonicell_chorus_delay_note[k]) {
+                        size_t n = sonicell_chorus_delay_note_build(sysex, sizeof sysex, 0x10u, k, (uint8_t)next);
+                        if (n && midi_sendn(sysex, (int)n)) sonicell_chorus_delay_note[k] = (uint8_t)next;
+                    }
+                } else {
+                    int next = (int)sonicell_chorus_delay_feedback + (v > 0 ? 1 : -1);
+                    if (next < 0) next = 0;
+                    if (next > 196) next = 196;
+                    if (next != sonicell_chorus_delay_feedback) {
+                        size_t n = sonicell_chorus_delay_feedback_build(sysex, sizeof sysex, 0x10u, (uint8_t)next);
+                        if (n && midi_sendn(sysex, (int)n)) sonicell_chorus_delay_feedback = (uint8_t)next;
+                    }
+                }
+            } else if (section < 3u && k < 3) {
                 uint8_t *current = k == 0 ? &sonicell_mfx_chorus_send[section] :
                                    k == 1 ? &sonicell_mfx_reverb_send[section] :
                                             &sonicell_mfx_output_level[section];
