@@ -36,6 +36,14 @@ int main(void)
             SONICELL_EFFECT_TYPE_MESSAGE_MAX);
         assert(sonicell_effect_type_build(message, sizeof message, 0x10u, s, 66u) == 0u);
         assert(sonicell_effect_type_request_build(request, sizeof request, 0x10u, s) == sizeof request);
+        /* RQ1 must request the one-byte effect-type field, not a zero-byte range. */
+        assert(request[0] == 0xf0u && request[1] == 0x41u && request[2] == 0x10u);
+        assert(request[5] == 0x25u && request[6] == 0x11u);
+        assert(request[11] == 0u && request[12] == 0u && request[13] == 0u && request[14] == 1u);
+        unsigned request_sum = 0u;
+        for (unsigned i = 7u; i <= 14u; ++i) request_sum += request[i];
+        assert(request[15] == (uint8_t)((128u - (request_sum & 0x7fu)) & 0x7fu));
+        assert(request[16] == 0xf7u);
     }
     assert(sonicell_effect_type_build(message, sizeof message, 0x10u,
         SONICELL_SECTION_CHORUS, SONICELL_CHORUS_TYPE_MAX) == SONICELL_EFFECT_TYPE_MESSAGE_MAX);
