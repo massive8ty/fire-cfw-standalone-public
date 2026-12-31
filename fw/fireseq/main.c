@@ -1533,10 +1533,18 @@ static void sonicell_effect_param_request_pump(uint32_t now_ms)
         if (section >= 3u || !sonicell_effect_type_valid[section]) return;
         unsigned count = sonicell_effect_param_count(section, sonicell_effect_type_get(sonicell_effect_types, section));
         if (sonicell_manual_resync_phase == 4u) {
-            bool complete = true;
-            for (unsigned p = 0; p < count; ++p)
-                if (!sonicell_effect_param_valid[section][p] && sonicell_effect_param_requested[section][p]) complete = false;
-            if (complete) { sonicell_manual_resync_phase = 0u; sonicell_effect_param_final_reselect_pending[section] = false; status_brief("FX synced"); return; }
+            bool pending = false, failed = false;
+            for (unsigned p = 0; p < count; ++p) {
+                if (sonicell_effect_param_valid[section][p]) continue;
+                if (sonicell_effect_param_requested[section][p]) pending = true;
+                else failed = true;
+            }
+            if (!pending) {
+                sonicell_manual_resync_phase = 0u;
+                sonicell_effect_param_final_reselect_pending[section] = false;
+                status_brief(failed ? "FX partial" : "FX synced");
+                return;
+            }
         }
         for (unsigned p = 0; p < count; ++p) {
             if (!sonicell_effect_param_requested[section][p] || sonicell_effect_param_valid[section][p]) continue;
