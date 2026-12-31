@@ -2789,10 +2789,19 @@ static void __attribute__((noinline)) render(void)
                 o = cat(o, " CH");
                 o = cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
+                    /* Rhythm tracks show the assigned key's drum instrument, not the set name. */
                     rhythm_tone_name_schedule((unsigned)rt);
                     if (rhythm_tone_valid[rt] && rhythm_tone_note[rt] == rt_note(rt)) {
                         o = cat(o, " (");
                         o = cat(o, rhythm_tone_name[rt]);
+                        cat(o, ")");
+                    }
+                } else {
+                    /* Melodic/basic patches show their cached preset name beside the channel. */
+                    unsigned channel = (unsigned)rt_channel(rt);
+                    if (channel >= 1u && channel <= 16u && midi_channel_patch_name_valid[channel - 1u]) {
+                        o = cat(o, " (");
+                        o = cat(o, midi_channel_patch_name[channel - 1u]);
                         cat(o, ")");
                     }
                 }
