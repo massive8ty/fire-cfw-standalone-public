@@ -317,7 +317,8 @@ check("mode == MODE_STEP && step_cc_view" in MAIN
 check("if (step_cc_view) {" in MAIN
       and 'status_brief("STEP lanes");' in MAIN
       and "step_cc_view = false;" in MAIN
-      and "else if (mode == MODE_STEP && !picker_on())" in MAIN,
+      and "if (mode == MODE_STEP && !picker_on())" in MAIN
+      and "case IN_KNOB_SELECT:" in MAIN,
       "second KNOB SELECT press exits latched STEP CC view while the initial latch is not blocked by pick_on")
 check("mode == MODE_STEP) { /* STEP has no knob-bank switching" in MAIN
       and "MUTE and latched STEP CC use one fixed bank" in MAIN,
@@ -327,8 +328,8 @@ check("if (row >= 0 && mode == MODE_STEP && step_cc_view)" in MAIN
       and "held_row_turned = true;" in MAIN
       and "else if (held_row == row)" in MAIN,
       "latched STEP CC side buttons retarget the armed track without triggering mute/solo on release")
-check('o = cat(o, "  CH "); cat_int(o, rt_channel(rt));' in MAIN
-      and 'o = cat(o, "  CC "); cat_int(o, bank + 1);' in MAIN,
+check('o = cat(o, " CH"); cat_int(o, rt_channel(rt));' in MAIN
+      and 'o = cat(o, "  CC "); cat_int(o, bank + 1);' not in MAIN,
       "latched CC OLED heading displays the selected track and its active MIDI channel")
 
 # MFX output page: effect index/name and three independently addressable controls.
