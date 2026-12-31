@@ -51,6 +51,23 @@ size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned
     return n;
 }
 
+size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id,
+                                 unsigned section, sonicell_mfx_output_param_t param,
+                                 uint8_t value)
+{
+    static const uint8_t base[3][4] = {
+        {0x10u, 0x00u, 0x02u, 0x00u}, /* Performance Common MFX1 */
+        {0x10u, 0x00u, 0x08u, 0x00u}, /* Performance Common MFX2 */
+        {0x10u, 0x00u, 0x0au, 0x00u}  /* Performance Common MFX3 */
+    };
+    uint8_t address[4];
+    if (section >= 3u || param < SONICELL_MFX_OUTPUT_LEVEL ||
+        param > SONICELL_MFX_REVERB_SEND || value > 127u) return 0u;
+    memcpy(address, base[section], sizeof address);
+    address[3] = (uint8_t)(0x01u + (unsigned)param);
+    return sonicell_dt1_build(out, capacity, device_id, address, &value, 1u);
+}
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id)
 {
     static const uint8_t addresses[4][4] = {
