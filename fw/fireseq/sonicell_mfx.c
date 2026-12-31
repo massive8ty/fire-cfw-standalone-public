@@ -68,6 +68,26 @@ size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_i
     return sonicell_dt1_build(out, capacity, device_id, address, &value, 1u);
 }
 
+size_t sonicell_chorus_delay_note_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned parameter, uint8_t note_index)
+{
+    static const uint8_t addresses[3][4] = {
+        {0x10u, 0x00u, 0x04u, 0x0cu}, /* LEFT */
+        {0x10u, 0x00u, 0x04u, 0x24u}, /* CENTR */
+        {0x10u, 0x00u, 0x04u, 0x18u}  /* RIGHT */
+    };
+    uint8_t data[4] = {0x08u, 0x00u, (uint8_t)(note_index >> 4), (uint8_t)(note_index & 0x0fu)};
+    if (parameter >= 3u || note_index >= 22u) return 0u;
+    return sonicell_dt1_build(out, capacity, device_id, addresses[parameter], data, sizeof data);
+}
+
+size_t sonicell_chorus_delay_feedback_build(uint8_t *out, size_t capacity, uint8_t device_id, uint8_t raw_value)
+{
+    static const uint8_t address[4] = {0x10u, 0x00u, 0x04u, 0x28u};
+    uint8_t data[4] = {0x08u, 0x00u, (uint8_t)(raw_value >> 4), (uint8_t)(raw_value & 0x0fu)};
+    if (raw_value > 196u) return 0u;
+    return sonicell_dt1_build(out, capacity, device_id, address, data, sizeof data);
+}
+
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id)
 {
     static const uint8_t addresses[4][4] = {
