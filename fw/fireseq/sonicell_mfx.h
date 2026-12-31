@@ -39,6 +39,10 @@ typedef enum {
 size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id,
     unsigned section, sonicell_mfx_output_param_t param, uint8_t value);
 
+/* Chorus Type 02 (DELAY) parameter writers. */
+size_t sonicell_chorus_delay_note_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned parameter, uint8_t note_index);
+size_t sonicell_chorus_delay_feedback_build(uint8_t *out, size_t capacity, uint8_t device_id, uint8_t raw_value);
+
 /* Assign all Performance effects to the Performance source. */
 size_t sonicell_mfx_sources_build(uint8_t *out, size_t capacity, uint8_t device_id);
 
