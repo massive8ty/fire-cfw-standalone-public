@@ -802,6 +802,9 @@ static sonicell_performance_write_transfer_t performance_write_transfer;
 static bool performance_write_active;
 static bool performance_write_armed;
 static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
+static uint8_t sonicell_part_route_pending[SONICELL_PART_COUNT];
+static uint8_t sonicell_part_route_pending_valid[SONICELL_PART_COUNT];
+
 
 /* live play */
 enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
@@ -1043,6 +1046,28 @@ static bool midi_sendn(const uint8_t *data, int length)
 {
     if (!data || length <= 0 || !tud_midi_mounted()) return false;
     return tud_midi_stream_write(0, data, (uint32_t)length) == (uint32_t)length;
+}
+
+/* Queue Part routes independently: the full 16-Part restore is larger than a
+   single USB-MIDI endpoint transfer on some hosts. Keep failed sends pending. */
+static void sonicell_part_route_queue_all(void)
+{
+    for (unsigned part = 0; part < SONICELL_PART_COUNT; ++part)
+        sonicell_part_route_pending_valid[part] = 1u;
+}
+
+static void sonicell_part_route_pump(void)
+{
+    if (!tud_midi_mounted()) return;
+    for (unsigned part = 0; part < SONICELL_PART_COUNT; ++part) {
+        if (!sonicell_part_route_pending_valid[part]) continue;
+        uint8_t message[SONICELL_PART_ROUTE_MAX];
+        size_t n = sonicell_part_route_build(message, sizeof message, 0x10u, part,
+            sonicell_part_route_get(G.sonicell_part_route, part));
+        if (n && midi_sendn(message, (int)n))
+            sonicell_part_route_pending_valid[part] = 0u;
+        return; /* one bounded SysEx transaction per main-loop pass */
+    }
 }
 
 static void sonicell_effect_type_request(unsigned section)
@@ -3491,10 +3516,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_route_t route = (sonicell_route_t)(physical_row == 0 ? SONICELL_ROUTE_LR : 4u - physical_row);
                 if (sonicell_part_route_set(G.sonicell_part_route, part, route)) {
                     edited_global();
-                    uint8_t route_sysex[SONICELL_PART_ROUTE_MAX];
-                    size_t route_n = sonicell_part_route_build(route_sysex, sizeof route_sysex,
-                                                                0x10u, part, route);
-                    if (route_n) midi_sendn(route_sysex, (int)route_n);
+                    /* Persist the desired route and let the TX pump retry until accepted. */
+                    sonicell_part_route_pending_valid[part] = 1u;
                     char *o = cat(status_line, "Part "); o = cat_int(o, (int)part + 1);
                     o = cat(o, " -> ");
                     static const char *const names[SONICELL_ROUTE_COUNT] = {"L/R", "MFX1", "MFX2", "MFX3"};
@@ -4613,6 +4636,7 @@ int main(void)
             patch_name_request_pump(ms_ticks);
             user_performance_scan_pump(ms_ticks);
         }
+        sonicell_part_route_pump();
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
@@ -4623,15 +4647,14 @@ int main(void)
                 if (sysex_n) midi_sendn(sysex, (int)sysex_n);
                 /* Do not request effect types or parameters on USB connect.
                    Effect-type lookup starts only when a side button selects a section. */
-                /* Restore the saved 16-Part output matrix after the Performance effect sources. */
-                uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
-                size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
-                                                              0x10u, G.sonicell_part_route);
-                if (routes_n) midi_sendn(routes_sysex, (int)routes_n);
-                sonicell_sources_sent = sysex_n != 0u && routes_n != 0u;
+                /* Restore routes as separate bounded transactions; never concatenate
+                   the complete matrix into one potentially oversized USB-MIDI write. */
+                sonicell_part_route_queue_all();
+                sonicell_sources_sent = sysex_n != 0u;
             }
         } else {
             sonicell_sources_sent = false;
+            sonicell_part_route_queue_all();
             user_performance_scan_active = false;
             user_performance_scan_waiting = false;
             for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
