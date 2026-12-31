@@ -321,6 +321,14 @@ check("sonicell_effect_performance_block_parse" not in MAIN
       and "sonicell_effect_param_request_visible_bank" not in MAIN
       and "sonicell_effect_param_request_bank" not in MAIN,
       "selector-only MFX runtime has no parameter cache routing or bank navigation")
+check("size[SONICELL_SECTION_COUNT] = {1u, 1u, 1u, 1u}" in MFX_C
+      and "sonicell_effect_type_requested[section] = true;" in MAIN
+      and "n && midi_sendn(message, (int)n)" in MAIN,
+      "SonicCell effect-type RQ1 requests read one byte and latch only after a successful USB-MIDI send")
+check("Never guess the current SonicCell effect" in MAIN
+      and "sonicell_effect_type_request(section);" in MAIN
+      and "sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN,
+      "SELECT waits for the actual SonicCell effect readback before applying relative changes")
 check("sonicell_effect_type_request_build" in MFX_C
       and "sonicell_effect_type_response_parse" in MFX_C
       and "sonicell_effect_type_turn" in MFX_C,
