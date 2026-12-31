@@ -353,5 +353,19 @@ check("sonicell_effect_performance_block_parse(message, length, slot" in MAIN,
 check("bool sonicell_effect_performance_block_parse" in MFX_C
       and "message[11u]!=(uint8_t)effect_type" in MFX_C,
       "Performance-block parser validates slot effect type and parameter metadata")
+
+# JOB 872: all three MFX slots are queued and serviced fairly with bounded retries.
+check("for(unsigned p=0;p<count;p++) sonicell_effect_param_request_one(section,p);" in MAIN,
+      "acknowledged MFX effect queues its complete documented parameter set")
+pump_start = MAIN.find("static void sonicell_effect_param_request_pump(uint32_t now_ms)\\n{")
+pump_end = MAIN.find("\\nstatic void sonicell_mfx_output_request_all", pump_start)
+pump_body = MAIN[pump_start:pump_end] if pump_start >= 0 and pump_end > pump_start else ""
+check("round_robin_section" in pump_body and "(round_robin_section + offset) % 3u" in pump_body,
+      "MFX parameter scheduler services all three slots round-robin")
+check("sonicell_effect_param_attempts[section][p] >= 8u" in pump_body
+      and "sonicell_effect_param_requested[section][p] = false;" in pump_body,
+      "unanswered MFX parameter requests stop after a bounded retry count")
+check("status_brief(failed ? \"FX partial\" : \"FX synced\")" in pump_body,
+      "manual recovery distinguishes complete and partial parameter synchronisation")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
