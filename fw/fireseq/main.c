@@ -2601,9 +2601,10 @@ static void __attribute__((noinline)) render(void)
             int bank = 0;                         /* MUTE has one fixed CC bank */
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
-                char heading[24];
+                char heading[32];
                 o = cat(heading, track_name_rt(rt));
-                o = cat(o, "  CC BANK "); cat_int(o, bank + 1);
+                o = cat(o, "  CH "); cat_int(o, rt_channel(rt));
+                o = cat(o, "  CC "); cat_int(o, bank + 1);
                 draw_text(2, 1, heading, 1);
                 draw_hline(0, 127, 10);
                 for (int k = 0; k < 4; k++) {
@@ -3667,6 +3668,27 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         }
         int row = -1;
         for (int r = 0; r < VIEW_ROWS; r++) if (idx == IN_ROWBTN[r]) row = r;
+        /* While STEP CC control is latched, side buttons select the target
+           track directly. They must not run the normal row tap/mute gesture:
+           the selected track stays armed after release, and another row can
+           immediately retarget the CC controls to its MIDI channel. */
+        if (row >= 0 && mode == MODE_STEP && step_cc_view) {
+            if (down) {
+                int rt = step_view_track(row);
+                if (rt >= 0 && rt < RT_TRACKS) {
+                    armed_track = rt;
+                    held_row = row;
+                    held_row_t = rt;
+                    held_row_turned = true;
+                }
+            } else if (held_row == row) {
+                held_row = -1;
+                held_row_t = -1;
+                held_row_turned = false;
+            }
+            dirty = true;
+            continue;
+        }
         if (row >= 0 && mode == MODE_DRUM) {
             if (down && sonicell_section_select(&sonicell_selected_section, (unsigned)row)) {
                 static const char *const section_names[SONICELL_SECTION_COUNT] = {"MFX1", "MFX2", "MFX3", "Chorus"};
