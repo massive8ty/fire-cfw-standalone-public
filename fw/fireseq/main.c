@@ -859,9 +859,11 @@ static void sonicell_mfx_output_request_all(unsigned section);
 
 static const char *sonicell_mfx_name(unsigned type)
 {
-    const char *name=sonicell_mfx_names;
-    while(type-- && *name){while(*name)++name;++name;}
-    return name;
+    /* The legacy packed effect-name string was removed with the MFX metadata
+       tables. Keep the selector's display helper safe until the compact
+       effect-name-only table is restored. */
+    (void)type;
+    return "MFX";
 }
 
 #define LIVE_VEL pad_velocity()                 /* v0.42: was a fixed 100 */
