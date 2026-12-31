@@ -4280,50 +4280,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (mode == MODE_DRUM) {
-            unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-            if(section<3u&&sonicell_mfx_output_page){static const uint8_t order[3]={1u,2u,0u};if(k<3u&&sonicell_mfx_output_valid[section][order[k]]){unsigned parameter=order[k];int next=(int)sonicell_mfx_output_values[section][parameter]+v;if(next<0)next=0;if(next>127)next=127;if(next!=(int)sonicell_mfx_output_values[section][parameter]){uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];size_t n=sonicell_mfx_output_build(message,sizeof message,0x10u,section,parameter,(uint8_t)next);if(n){midi_sendn(message,(int)n);sonicell_mfx_output_values[section][parameter]=(uint8_t)next;}}char *o=cat(status_line,parameter==1u?"Chorus send ":parameter==2u?"Reverb send ":"Output ");cat_int(o,sonicell_mfx_output_values[section][parameter]);}else if(k<3u){sonicell_mfx_output_request_all(section);cat(status_line,"FX output waiting for readback");}dirty=true;continue;}
-            unsigned bank=sonicell_effect_param_banks[section];
-            unsigned parameter=bank*4u+(unsigned)k;
-            if (parameter >= SONICELL_EFFECT_PARAM_COUNT) continue;
-            /* Never write against a guessed effect type or a fabricated zero.
-               The SonicCell readback is the only source of the starting value. */
-            if (!sonicell_effect_type_valid[section] ||
-                !sonicell_effect_param_valid[section][parameter]) {
-                sonicell_effect_param_request_visible_bank(section);
-                cat(status_line, "FX waiting for readback");
-                dirty = true;
-                continue;
-            }
-            int32_t current = sonicell_effect_params[section][parameter];
-            sonicell_mfx_param_info_t info;
-            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            if (!native) continue;
-            int32_t next=sonicell_mfx_param_adjust(&info,current,v);
-            if(next!=current) {
-                uint8_t message[SONICELL_EFFECT_PARAM_MESSAGE_MAX];
-                int32_t wire_next;
-                size_t n=sonicell_mfx_param_encode_wire(&info,next,&wire_next)
-                    ? sonicell_effect_param_build(message,sizeof message,0x10u,section,parameter,wire_next) : 0u;
-                if(n) {
-                    midi_sendn(message,(int)n);
-                    /* Keep the local shadow live while the user is moving the knob.
-                       A per-detent RQ1 caused the control to lock whenever a reply was
-                       delayed, filtered, or not recognised by the parser. The write is
-                       reflected optimistically; any genuine SonicCell DT1 readback can
-                       still replace it asynchronously in sonicell_effect_param_receive.
-                       Do not echo a read request after every write. */
-                    sonicell_effect_params[section][parameter] = (int16_t)next;
-                    sonicell_effect_param_valid[section][parameter] = true;
-                    sonicell_effect_param_requested[section][parameter] = false;
-                    sonicell_effect_param_sent[section][parameter] = false;
-                    sonicell_effect_param_retry_ms[section][parameter] = 0u;
-                }
-            }
-            char display[24];
-            (void)sonicell_mfx_param_format(&info,next,display,sizeof display);
-            char *o=cat(status_line,"FX P"); cat_int(o,parameter+1u);
-            o=cat(o," "); cat(o,display);
-            dirty=true;
+            /* Four parameter knobs and bank mappings are intentionally disabled. */
+            dirty = true;
             continue;
         }
         if (patch_view) {
