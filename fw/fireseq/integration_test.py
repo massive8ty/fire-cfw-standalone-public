@@ -284,6 +284,25 @@ check("sonicell_sources_sent = false;" in MAIN
       "USB-MIDI reconnect resets SonicCell ownership, scan and effect-selector state for a clean session")
 
 
+# STEP mode latched per-track CC control.
+check("static bool step_cc_view;" in MAIN
+      and "mode == MODE_STEP && held_row >= 0 && held_row_t >= 0" in MAIN
+      and "armed_track = held_row_t;" in MAIN,
+      "STEP side-button plus KNOB SELECT latches CC control to the selected track")
+check("mode == MODE_STEP && step_cc_view" in MAIN
+      and "mode == MODE_STEP && step_cc_view && armed_track >= 0" in MAIN
+      and "pattern_fader_slot((int)ch + 1, f, true, 64)" in MAIN,
+      "latched STEP CC view uses the selected track's MIDI channel and existing MUTE fader controls")
+check("if (step_cc_view) {" in MAIN
+      and 'status_brief("STEP lanes");' in MAIN
+      and "step_cc_view = false;" in MAIN,
+      "second KNOB SELECT press exits latched STEP CC view back to standard lanes")
+check("mode == MODE_STEP) { /* STEP has no knob-bank switching" in MAIN
+      and "MUTE and latched STEP CC use one fixed bank" in MAIN,
+      "STEP knob-bank switching is disabled while retaining the fixed CC control bank")
+check("if (mode == MODE_STEP && step_cc_view) { /* the side button selected the CC target" in MAIN,
+      "releasing the STEP side button after entering CC view does not mute the selected track")
+
 # Selector-only MFX intentionally removes all effect-parameter metadata.
 # Selector-only MFX workflow: parameter caches, readback, manual recovery,
 # bank navigation and Performance-block parameter routing are intentionally absent.
