@@ -2327,6 +2327,24 @@ static void rhythm_tone_name_schedule(unsigned track)
     rhythm_tone_key = (uint8_t)key; rhythm_tone_request_pending = true;
     rhythm_tone_response_pending = false; rhythm_tone_request_due = ms_ticks + 30u;
 }
+/* A track inherits the SonicCell patch/rhythm identity of its assigned MIDI
+   channel in both STEP and MUTE. Rhythm sets additionally need a per-key name. */
+static void track_patch_inherit_channel(unsigned track, unsigned channel)
+{
+    if (track >= RT_TRACKS || channel >= 16u) return;
+    rhythm_tone_valid[track] = false;
+    if (!midi_channel_patch_valid[channel]) {
+        track_patch_valid[track] = false;
+        track_patch_rhythm[track] = false;
+        return;
+    }
+    track_patch_msb[track] = midi_channel_patch_msb[channel];
+    track_patch_lsb[track] = midi_channel_patch_lsb[channel];
+    track_patch_pc[track] = midi_channel_patch_pc[channel];
+    track_patch_rhythm[track] = midi_channel_patch_rhythm[channel];
+    track_patch_valid[track] = true;
+    if (track_patch_rhythm[track]) rhythm_tone_name_schedule(track);
+}
 static void rhythm_tone_name_pump(uint32_t now_ms)
 {
     if (rhythm_tone_response_pending && (int32_t)(now_ms - rhythm_tone_response_deadline) >= 0)
@@ -4365,22 +4383,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 ch = ch < 1 ? 1 : ch > 16 ? 16 : ch;
                 if (mode == MODE_STEP) {
                     rt_set_track_channel(t, (uint8_t)ch);
-                    /* A track inherits the selected SonicCell Part's patch.
-                       Request its per-key drum name immediately when that Part
-                       carries a rhythm set; no pad reselect is needed. */
-                    rhythm_tone_valid[t] = false;
-                    if (midi_channel_patch_valid[ch - 1]) {
-                        track_patch_msb[t] = midi_channel_patch_msb[ch - 1];
-                        track_patch_lsb[t] = midi_channel_patch_lsb[ch - 1];
-                        track_patch_pc[t] = midi_channel_patch_pc[ch - 1];
-                        track_patch_rhythm[t] = midi_channel_patch_rhythm[ch - 1];
-                        track_patch_valid[t] = true;
-                        if (track_patch_rhythm[t]) rhythm_tone_name_schedule((unsigned)t);
-                    } else {
-                        track_patch_valid[t] = false;
-                        track_patch_rhythm[t] = false;
-                    }
-                } else set_tchan(t, (uint8_t)ch);
+                    track_patch_inherit_channel((unsigned)t, (unsigned)(ch - 1));
+                } else {
+                    set_tchan(t, (uint8_t)ch);
+                    track_patch_inherit_channel((unsigned)engine_step_track(t), (unsigned)(ch - 1));
+                }
             }
             dirty = true; edited_global();
             continue;
