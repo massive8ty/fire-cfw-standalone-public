@@ -2594,7 +2594,7 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 37, buf, 1);
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
-     } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
+     } else if (mode == MODE_MUTE || (mode == MODE_STEP && step_cc_view)) { /* MUTE and latched STEP CC view */
         if ((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view)) {
             int rt = mode == MODE_STEP ? (armed_track >= 0 && armed_track < RT_TRACKS ? armed_track : -1) :
                      (armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -3704,7 +3704,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 row_knob4 = ROW_IDLE; row_delta = 0;
                 held_row_t = mode == MODE_STEP ? step_view_track(row) : vtrack(view_top + row); row_trk[row] = held_row_t;
             } else if (ctl_row_release(&held_row, &turned, &row_consumed, row)) {   /* a tap: mute; v0.40 SHIFT + tap = solo */
-                if (mode == MODE_STEP) step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else mute_flip(row_trk[row]);
+                if (mode == MODE_STEP && step_cc_view) { /* the side button selected the CC target; do not mute it on release. */ }
+                else if (mode == MODE_STEP) step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else mute_flip(row_trk[row]);
             }
             dirty = true;
             continue;
