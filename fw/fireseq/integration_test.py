@@ -249,50 +249,7 @@ check("sonicell_sources_sent = false;" in MAIN
       "USB-MIDI reconnect resets SonicCell ownership, scan and effect-selector state for a clean session")
 
 
-# STEP FILTER's final discrete controls must inherit the enum definitions,
-# not the packed generic definitions (notably RATE10 for Filter Slope).
-check("else if(p==18u){*i=mfx_defs[12];}" in MFX_C
-      and "else if(p==19u){*i=mfx_defs[13];}" in MFX_C,
-      "STEP FILTER Filter Type and Filter Slope use their exact discrete metadata definitions")
-
-# Roland SonicCell Owner's Manual pp. 199: STEP PAN has 16 steps plus
-# Rate, Attack, Input Sync Sw, Input Sync Threshold and Level (21 total).
-# SLICER has those controls plus Mode and Shuffle (23 total).
-def packed_u_values(source, symbol, width, count):
-    match = re.search(rf"static const uint8_t\s+{re.escape(symbol)}\[\d+\]\s*=\s*\{{([\s\S]*?)\}};", source)
-    if not match:
-        return None
-    data = [int(value) for value in re.findall(r"-?\d+", match.group(1))]
-    result = []
-    for index in range(count):
-        bit = index * width
-        byte = bit >> 3
-        shift = bit & 7
-        word = data[byte] | ((data[byte + 1] if byte + 1 < len(data) else 0) << 8)
-        result.append((word >> shift) & ((1 << width) - 1))
-    return result
-
-mfx_counts = packed_u_values(MFX_C, "mfx_cnt_packed", 5, 21)
-mfx_offsets = packed_u_values(MFX_C, "mfx_off_packed", 10, 21)
-mfx_ids = packed_u_values(MFX_C, "mfx_ids_packed", 6, 232)
-check(mfx_counts is not None and mfx_counts[19] == 21 and mfx_counts[20] == 23,
-      "STEP PAN and SLICER expose all manual-documented parameters")
-check(mfx_offsets is not None and mfx_ids is not None
-      and mfx_offsets[19] + 21 <= len(mfx_ids)
-      and mfx_offsets[20] == 209
-      and mfx_offsets[20] + 23 <= len(mfx_ids),
-      "STEP PAN and SLICER parameter metadata ranges are fully backed by packed IDs")
-if mfx_ids is not None and len(mfx_ids) >= 232:
-    check(mfx_ids[204:209] == [15, 6, 8, 6, 6],
-          "STEP PAN global controls map to Rate, Attack, Input Sync, Threshold and Level metadata")
-    check(mfx_ids[225:232] == [15, 6, 8, 6, 48, 6, 6],
-          "SLICER global controls map to Rate, Attack, Input Sync, Threshold, Mode, Shuffle and Level metadata")
-else:
-    check(False, "SLICER packed metadata contains all 23 parameter IDs")
-check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C
-      and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
-      "SLICER Mode uses the documented LEGATO/SLASH discrete choices")
-
+# Selector-only MFX intentionally removes all effect-parameter metadata.
 # Selector-only MFX workflow: parameter caches, readback, manual recovery,
 # bank navigation and Performance-block parameter routing are intentionally absent.
 check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
