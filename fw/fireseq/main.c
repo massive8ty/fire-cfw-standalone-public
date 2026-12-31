@@ -1075,7 +1075,8 @@ static void sonicell_part_route_pump(void)
 static void sonicell_effect_type_request(unsigned section)
 {
     if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
-    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+    /* RQ1 is 17 bytes; the 14-byte effect-type DT1 buffer is too small. */
+    uint8_t message[17u];
     size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
     if (n && midi_sendn(message, (int)n)) {
         sonicell_effect_type_requested[section] = true;
