@@ -892,6 +892,10 @@ static uint8_t patch_name_track;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 static uint8_t track_patch_msb[RT_TRACKS], track_patch_lsb[RT_TRACKS], track_patch_pc[RT_TRACKS];
 static bool track_patch_rhythm[RT_TRACKS], track_patch_valid[RT_TRACKS];
+/* The SonicCell patch belongs to its MIDI channel/Part, not to a sequencer track.
+   Cache the recalled name per channel so every track routed to that channel shares it. */
+static char midi_channel_patch_name[16][SONICELL_PATCH_NAME_LENGTH + 1u];
+static bool midi_channel_patch_name_valid[16];
 static char rhythm_tone_name[RT_TRACKS][SONICELL_PATCH_NAME_LENGTH + 1u];
 static uint8_t rhythm_tone_note[RT_TRACKS];
 static bool rhythm_tone_valid[RT_TRACKS];
@@ -2418,6 +2422,11 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
         !sonicell_patch_name_response_parse(message, length, &part, patch_name_request_rhythm, name) ||
         part != patch_name_part) return false;
     patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
+    if (part < 16u) {
+        memcpy(midi_channel_patch_name[part], name, sizeof midi_channel_patch_name[part]);
+        midi_channel_patch_name[part][SONICELL_PATCH_NAME_LENGTH] = 0;
+        midi_channel_patch_name_valid[part] = true;
+    }
     if (patch_name_request_rhythm && patch_name_track < RT_TRACKS)
         rhythm_tone_name_schedule((unsigned)patch_name_track);
     patch_name_response_pending = false;
@@ -2439,6 +2448,18 @@ static void patch_send_selected(void)
     track_patch_msb[patch_target_track] = v.msb; track_patch_lsb[patch_target_track] = v.lsb;
     track_patch_pc[patch_target_track] = v.pc; track_patch_rhythm[patch_target_track] = patch_rhythm_active;
     track_patch_valid[patch_target_track] = true; rhythm_tone_valid[patch_target_track] = false;
+    /* Reuse an already recalled preset name immediately; otherwise clear the
+       channel label until the fresh SonicCell readback arrives. */
+    const char *cached_name = patch_name_find(v.msb, v.lsb, v.pc, patch_rhythm_active);
+    if (ch < 16u) {
+        midi_channel_patch_name_valid[ch] = cached_name != NULL;
+        if (cached_name) {
+            size_t name_len = strlen(cached_name);
+            if (name_len > SONICELL_PATCH_NAME_LENGTH) name_len = SONICELL_PATCH_NAME_LENGTH;
+            memcpy(midi_channel_patch_name[ch], cached_name, name_len);
+            midi_channel_patch_name[ch][name_len] = 0;
+        } else midi_channel_patch_name[ch][0] = 0;
+    }
     patch_name_track = (uint8_t)patch_target_track;
     patch_name_schedule(ch, &v, patch_rhythm_active);
 }
@@ -2723,10 +2744,16 @@ static void __attribute__((noinline)) render(void)
         }
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS && !((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view))) {
-        char L0[24], L1[24], L2[40], L3[24];
+        char L0[24], L1[40], L2[40], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
-        o = cat(L1, "MIDI ch "); cat_int(o, rt_channel(inspect_track));
+        unsigned channel = (unsigned)rt_channel(inspect_track);
+        o = cat(L1, "MIDI ch "); cat_int(o, (int)channel);
+        if (channel >= 1u && channel <= 16u && midi_channel_patch_name_valid[channel - 1u]) {
+            o = cat(o, " (");
+            o = cat(o, midi_channel_patch_name[channel - 1u]);
+            cat(o, ")");
+        }
         o = cat(L2, "Note ");
         if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
         else {
