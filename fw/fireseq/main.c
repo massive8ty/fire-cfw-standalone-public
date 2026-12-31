@@ -807,6 +807,7 @@ static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;
+static bool step_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
@@ -1666,7 +1667,7 @@ static void kb_fn_step(int c, int b, int k, int d, int big);
 enum { KC_STEP, KC_NOTE, KC_MPC, KC_PATTERN, KC_N };
 static const char *const NM_KCTX[KC_N] = {"step", "note", "remote", "Pattern"};
 /* KC_MPC retains the former remote bank's saved slot; it is not a live performance mode. */
-static int kctx(void) { return mode == MODE_MUTE ? KC_PATTERN : KC_STEP; }
+static int kctx(void) { return (mode == MODE_MUTE || (mode == MODE_STEP && step_cc_view)) ? KC_PATTERN : KC_STEP; }
 static uint8_t *kc_bank(int c) { return c > 0 && c < KC_N ? &G.kbx_bank[c - 1] : &G.knob_bank; }
 static uint8_t *kc_fn(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_fn[c - 1][b & 3][k & 3] : &G.kb_fn[b & 3][k & 3]; }
 static uint8_t *kc_ch(int c, int b, int k) { return c > 0 && c < KC_N ? &G.kbx_ch[c - 1][b & 3][k & 3] : &G.kb_ch[b & 3][k & 3]; }
@@ -2575,7 +2576,7 @@ static void __attribute__((noinline)) render(void)
             draw_text(90, 0, bank, 1);
         }
     }
-    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !(mode == MODE_MUTE && mute_cc_view)) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view))) {
         char L0[24], L1[24], L2[24], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
@@ -2594,9 +2595,10 @@ static void __attribute__((noinline)) render(void)
         o = cat(buf, "1A color "); cat(o, FAD_COL_NAME[pat_col_idx(p)]);
         draw_text(0, 46, buf, 1);
      } else if (mode == MODE_MUTE) {                 /* v0.40 MUTE mode */
-        if (mute_cc_view) {
-            int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
-                     held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
+        if ((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view)) {
+            int rt = mode == MODE_STEP ? (armed_track >= 0 && armed_track < RT_TRACKS ? armed_track : -1) :
+                     (armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
+                      held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1);
             int bank = 0;                         /* MUTE has one fixed CC bank */
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
@@ -3144,6 +3146,7 @@ static void set_mode(int m)
 {
     if (m == mode) return;
     if (m != MODE_MUTE) mute_cc_view = false;
+    if (m != MODE_STEP) step_cc_view = false;
     if (mode == MODE_MUTE && m != MODE_MUTE) {
         /* A held source is scoped to MUTE. Never let a mode change leave a latent copy armed. */
         mute_pat_pending = -1; mute_copy_pat_src = -1; mute_copy_pat_ms = 0;
@@ -3715,6 +3718,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         if (!down && idx == IN_KNOBMODE && knob_key) {   /* KNOB MODE tap = next bank, or MUTE's CC monitor */
             knob_key = false;
             if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
+            else if (mode == MODE_STEP) { /* STEP has no knob-bank switching; CC mode is entered with side-button + KNOB SELECT. */ }
             else if (mode == MODE_DRUM) {
                 /* MFX parameter-bank navigation was removed; KNOB MODE has no MFX action. */
             }
@@ -3837,6 +3841,21 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
         case IN_KNOB_SELECT:
             if (mode == MODE_DRUM) dirty = true;
+            else if (mode == MODE_STEP && !pick_on) {
+                if (step_cc_view) {
+                    step_cc_view = false;
+                    armed_track = -1;
+                    status_brief("STEP lanes");
+                } else if (held_row >= 0 && held_row_t >= 0 && held_row_t < RT_TRACKS) {
+                    armed_track = held_row_t;
+                    step_cc_view = true;
+                    status_brief("STEP CC control");
+                } else {
+                    audition_on = !audition_on;
+                    status_brief(audition_on ? "Audition ON" : "Audition OFF");
+                }
+                dirty = true;
+            }
             else if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
             else if (mode == MODE_MUTE) {
                 int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -4027,7 +4046,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true; edited_global();
             continue;
         }
-        int kc = kctx(), b = (kc == KC_PATTERN && mode == MODE_MUTE) ? 0 : (*kc_bank(kc) & 3), f = kb_fn(kc, b, k);   /* MUTE uses its single bank; other sections retain bank selection */
+        int kc = kctx(), b = (kc == KC_PATTERN && (mode == MODE_MUTE || (mode == MODE_STEP && step_cc_view))) ? 0 : (*kc_bank(kc) & 3), f = kb_fn(kc, b, k);   /* MUTE and latched STEP CC use one fixed bank */
         if (kc == KC_PATTERN && b >= (G.pat_knob_banks ? G.pat_knob_banks : 2)) continue;
         if (f == KB_SWING) {
             int s = G.swing + v;
@@ -4056,8 +4075,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else if (legacy >= 0) ch = (uint8_t)(tchan(legacy) - 1);
         }
         char *o;
-        bool live_track_cc = kc == KC_PATTERN && mode == MODE_MUTE &&
-            (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)));
+        bool live_track_cc = kc == KC_PATTERN &&
+            ((mode == MODE_MUTE && (armed_track >= 0 || (held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)))) ||
+             (mode == MODE_STEP && step_cc_view && armed_track >= 0));
         uint8_t *knob_value = &kb_val[kc][b][k];
         int live_slot = live_track_cc ? pattern_fader_slot((int)ch + 1, f, true, 64) : -1;
         if (*kc_abs(kc, b, k)) {                    /* absolute: the knob moves a value 0-127 and sends it */
