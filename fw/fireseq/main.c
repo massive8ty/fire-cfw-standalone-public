@@ -2500,7 +2500,7 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 10);
         if (section < 3u) {
-            static const char *const labels[3] = {"CHORUS SEND", "REVERB SEND", "OUTPUT LEVEL"};
+            static const char *const labels[3] = {"K1 CH SEND", "K2 REV SEND", "K3 OUTPUT"};
             uint8_t values[3] = {sonicell_mfx_chorus_send[section],
                                  sonicell_mfx_reverb_send[section],
                                  sonicell_mfx_output_level[section]};
@@ -3893,7 +3893,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                CC mode the release event otherwise immediately exits the view. */
             if (!down) break;
             if (mode == MODE_DRUM) dirty = true;
-            else if (mode == MODE_STEP && !pick_on) {
+            else if (mode == MODE_STEP && !picker_on()) {
                 if (step_cc_view) {
                     step_cc_view = false;
                     armed_track = -1;
@@ -3915,6 +3915,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                         held_row_t = -1;
                         held_row_turned = false;
                         status_brief("STEP CC control");
+                    } else if (pick_on) {
+                        pick_on = false;
+                        status_brief("done");
                     } else {
                         audition_on = !audition_on;
                         status_brief(audition_on ? "Audition ON" : "Audition OFF");
