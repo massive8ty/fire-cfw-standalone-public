@@ -7,7 +7,7 @@
 
 /* Four DT1 messages that assign all SonicCell Performance effects to PFM (source 0). */
 #define SONICELL_EFFECT_TYPE_MESSAGE_MAX 14u
-#define SONICELL_MFX_TYPE_MAX 20u
+#define SONICELL_MFX_TYPE_MAX 65u
 #define SONICELL_CHORUS_TYPE_MAX 3u
 #define SONICELL_EFFECT_PARAM_COUNT 32u
 /* Roland's MIDI implementation exposes MFX Parameter 1 through 32. */
