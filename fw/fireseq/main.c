@@ -2470,23 +2470,19 @@ static void __attribute__((noinline)) render(void)
     /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
     if (mode == MODE_DRUM) {
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+        static const char *const slot_names[3] = {"MFX1 ", "MFX2 ", "MFX3 "};
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
         char heading[24] = {0};
         char *h = heading;
+        if (section == SONICELL_SECTION_CHORUS) h = cat(h, "CHORUS ");
+        else if (section < 3u) h = cat(h, slot_names[section]);
         if (sonicell_effect_type_valid[section]) {
             unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
-            if (section == SONICELL_SECTION_CHORUS) h = cat(h, "CHORUS ");
             if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
-            else if (type < 66u) {
-                h = cat_int(h, (int)type);
-                h = cat(h, " ");
-                h = cat(h, sonicell_mfx_name(type));
-            } else h = cat(h, "UNKNOWN");
+            else if (type < 66u) h = cat(h, sonicell_mfx_name(type));
+            else h = cat(h, "UNKNOWN");
         } else cat(h, "Reading...");
         draw_text(0, 1, heading, 1);
-        draw_hline(0, 127, 12);
-        draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);
-        draw_text(0, 42, "MFX SLOT 1 / 2 / 3", 1);
         return;
     }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
@@ -3890,10 +3886,6 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 midi_sendn(sysex, (int)n);
                 sonicell_effect_type_valid[section] = true;
                 sonicell_effect_type_requested[section] = false;
-            }
-            {
-                char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
-                cat_int(o, sonicell_effect_type_get(sonicell_effect_types, section));
             }
         }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
