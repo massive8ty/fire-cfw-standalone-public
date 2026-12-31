@@ -300,11 +300,13 @@ check("sonicell_sources_sent = false;" in MAIN
 
 # STEP mode latched per-track CC control.
 check("static bool step_cc_view;" in MAIN
-      and "case IN_KNOB_SELECT:" in MAIN
-      and "fire_held(IN_ROWBTN[r])" in MAIN
-      and "int target = side_row >= 0 ? step_view_track(side_row) : held_row_t;" in MAIN
-      and "step_cc_view = true;" in MAIN,
-      "STEP side-button plus KNOB SELECT uses the physically held side-button state to latch CC control")
+      and "step_cc_chord_active" in MAIN
+      and "bool chord_select = mode == MODE_STEP && !step_cc_view && !picker_on()" in MAIN
+      and "fire_held(IN_KNOB_SELECT)" in MAIN
+      and "if (fire_held(IN_ROWBTN[r])) { chord_row = r; break; }" in MAIN
+      and "step_cc_view = true;" in MAIN
+      and "if (!down || step_cc_chord_active) break;" in MAIN,
+      "STEP CC latch is triggered by the debounced physical side-button plus KNOB SELECT chord regardless of event-queue order")
 check("mode == MODE_STEP && step_cc_view" in MAIN
       and "mode == MODE_STEP && step_cc_view && armed_track >= 0" in MAIN
       and "pattern_fader_slot((int)ch + 1, f, true, 64)" in MAIN,
