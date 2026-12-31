@@ -1295,38 +1295,9 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     unsigned section;
     uint8_t type;
     if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
-    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section) {
-        if (sonicell_manual_resync_phase == 1u && type == sonicell_manual_resync_temporary_type) {
-            sonicell_manual_resync_phase = 2u;
-            return true;
-        }
-        if (sonicell_manual_resync_phase == 3u && type == sonicell_manual_resync_original_type) {
-            sonicell_effect_types[section] = type;
-            sonicell_effect_type_valid[section] = true;
-            sonicell_effect_type_requested[section] = false;
-            sonicell_effect_param_invalidate(section);
-            unsigned count = sonicell_effect_param_count(section, type);
-            for (unsigned p = 0; p < count; ++p) sonicell_effect_param_request_one(section, p);
-            sonicell_effect_param_next_send_ms = ms_ticks;
-            sonicell_manual_resync_phase = 4u;
-            return true;
-        }
-        return true;
-    }
     sonicell_effect_types[section] = type;
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
-    sonicell_effect_param_invalidate(section);
-    /* Keep the SonicCell's MSEC/NOTE selectors authoritative and visible.
-       Do not force NOTE on effect selection: read the selector like every other
-       parameter so the displayed mode and the delay-time knob mapping agree. */
-    /* Queue the complete documented parameter set for each MFX slot as soon
-       as its effect type is acknowledged. The scheduler drains slots fairly. */
-    if(section<3u) {
-        unsigned count=sonicell_effect_param_count(section,type);
-        for(unsigned p=0;p<count;p++) sonicell_effect_param_request_one(section,p);
-    } else for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
-        sonicell_effect_param_request_one(section,p);
     return true;
 }
 
