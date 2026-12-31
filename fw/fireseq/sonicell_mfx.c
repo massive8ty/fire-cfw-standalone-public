@@ -37,35 +37,6 @@ size_t sonicell_effect_type_build(uint8_t *out, size_t capacity, uint8_t device_
 }
 
 
-size_t sonicell_effect_type_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section)
-{
-    static const uint8_t addresses[SONICELL_SECTION_COUNT][4] = {
-        {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
-        {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
-    };
-    static const uint8_t size[4] = {0u, 0u, 0u, 1u};
-    if(section>=SONICELL_SECTION_COUNT)return 0u;
-    return sonicell_rq1_build(out,capacity,device_id,addresses[section],size);
-}
-
-bool sonicell_effect_type_response_parse(const uint8_t *message,size_t length,unsigned *section,uint8_t *type)
-{
-    static const uint8_t addresses[SONICELL_SECTION_COUNT][4] = {
-        {0x10,0x00,0x02,0x00},{0x10,0x00,0x08,0x00},
-        {0x10,0x00,0x0a,0x00},{0x10,0x00,0x04,0x00}
-    };
-    if(!message || !section || !type || length!=14u || message[0]!=0xf0 ||
-       message[1]!=0x41 || message[5]!=0x25 || message[6]!=0x12 || message[13]!=0xf7)return false;
-    for(unsigned s=0;s<SONICELL_SECTION_COUNT;s++){
-        unsigned sum=message[7]+message[8]+message[9]+message[10]+message[11];
-        uint8_t max=s==SONICELL_SECTION_CHORUS?SONICELL_CHORUS_TYPE_MAX:SONICELL_MFX_TYPE_MAX;
-        if(memcmp(message+7,addresses[s],4u)!=0)continue;
-        if(message[11]>max || message[12]!=(uint8_t)((128u-(sum&0x7f))&0x7f))return false;
-        *section=s;*type=message[11];return true;
-    }
-    return false;
-}
-
 size_t sonicell_effect_type_turn(uint8_t types[SONICELL_SECTION_COUNT], unsigned section, int delta,
                                  uint8_t *out, size_t capacity, uint8_t device_id)
 {
