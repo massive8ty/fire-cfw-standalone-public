@@ -822,7 +822,7 @@ static const uint8_t chorus_note_flame_to_sonicell[22] = {
     10u, 12u, 14u, 13u, 15u, 17u, 16u, 18u, 20u, 19u, 21u
 };
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
-static uint8_t sonicell_chorus_delay_feedback = 98u; /* raw 98 = 0%, manual range -98..+98 */
+static uint8_t sonicell_chorus_delay_feedback = 0u; /* wire offset from the minimum; Flame displays -98 + 2 per wire step */
 /* Output-page values are local working values (no SonicCell readback/polling).
    Manual defaults: Output 127, Chorus Send 0, Reverb Send 0. */
 static uint8_t sonicell_mfx_output_level[3] = {127u, 127u, 127u};
@@ -2516,7 +2516,7 @@ static void __attribute__((noinline)) render(void)
                         cat(value, note_labels[sonicell_chorus_delay_note[k] < 22u ?
                                                sonicell_chorus_delay_note[k] : 0u]);
                     } else {
-                        int pct = (int)sonicell_chorus_delay_feedback - 98;
+                        int pct = -98 + ((int)sonicell_chorus_delay_feedback * 2);
                         cat_int(value, pct);
                     }
                     int vw = (int)strlen(value) * 6;
@@ -4104,7 +4104,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     }
                 } else {
                     /* SonicCell feedback changes in two-unit increments (-98..+98). */
-                    int next = (int)sonicell_chorus_delay_feedback + (v * 2);
+                    int next = (int)sonicell_chorus_delay_feedback + v;
                     if (next < 0) next = 0;
                     if (next > 196) next = 196;
                     if (next != sonicell_chorus_delay_feedback) {
