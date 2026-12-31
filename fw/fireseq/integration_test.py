@@ -94,12 +94,11 @@ check("daw.c" not in src_line and "paint.c" not in src_line
       "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MAIN,
       "obsolete roller state and controls are absent")
-label_offset_match = re.search(r"static uint16_t sonicell_mfx_label_offset\(uint8_t id\)([\s\S]*?)\n}", MAIN)
-check(bool(label_offset_match) and "id*11u" in label_offset_match.group(1)
-      and "0x07ffu" in label_offset_match.group(1)
-      and "shift>5u" in label_offset_match.group(1)
-      and "offset-1u" in label_offset_match.group(1),
-      "MFX parameter labels decode the 11-bit packed dictionary and start at the first character")
+check("SELECT: CHANGE EFFECT" in MAIN and "MFX SLOT 1" in MAIN
+      and "MFX SLOT 2" in MAIN and "MFX SLOT 3" in MAIN,
+      "MFX UI exposes only independent effect selection for all three slots")
+check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
+      "obsolete MFX parameter-name pool and label decoder are absent from the UI")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
 
@@ -110,25 +109,11 @@ check(not re.search(r"\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_p
 check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snapshot_recall(void)" in MAIN,
       "removing Undo/Redo preserves normal MUTE snapshot save and recall")
 
-# Exact-string audits for the three retained MFX dictionaries. These tables are already
-# deduplicated; keep the invariant so future metadata additions do not silently waste flash.
-def string_initializer_entries(source, symbol):
-    match = re.search(
-        rf"static const char\s+{re.escape(symbol)}\s*\[?[^=;]*=\s*([\s\S]*?);",
-        source,
-    )
-    if not match:
-        return None
-    return re.findall(r'"((?:\\.|[^"\\])*)"', match.group(1))
-names = string_initializer_entries(MAIN, "sonicell_mfx_names")
-params = string_initializer_entries(MAIN, "sonicell_mfx_param_pool")
-labels = string_initializer_entries((HERE / "sonicell_mfx.c").read_text(encoding="utf-8"), "mfx_label_pool")
-check(names is not None and len(names) == len(set(names)),
-      "SonicCell MFX effect-name dictionary contains no exact duplicate strings")
-check(params is not None and len(params) == len(set(params)),
-      "SonicCell MFX parameter-name dictionary contains no exact duplicate strings")
-check(labels is not None and len(labels) == len(set(labels)),
-      "MFX discrete-value label dictionary contains no exact duplicate strings")
+# MFX selector retains the effect-name list but no parameter metadata dictionaries.
+check("sonicell_mfx_names" in MAIN,
+      "SonicCell effect-name list remains available to the SELECT effect browser")
+check("sonicell_mfx_param_pool" not in MAIN and "mfx_label_pool" not in MFX_C,
+      "obsolete MFX parameter-name and discrete-label dictionaries are not retained")
 
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
@@ -354,18 +339,12 @@ check("bool sonicell_effect_performance_block_parse" in MFX_C
       and "message[11u]!=(uint8_t)effect_type" in MFX_C,
       "Performance-block parser validates slot effect type and parameter metadata")
 
-# JOB 872: all three MFX slots are queued and serviced fairly with bounded retries.
-check("for(unsigned p=0;p<count;p++) sonicell_effect_param_request_one(section,p);" in MAIN,
-      "acknowledged MFX effect queues its complete documented parameter set")
-pump_start = MAIN.find("static void sonicell_effect_param_request_pump(uint32_t now_ms)")
-pump_end = MAIN.find("\nstatic void sonicell_mfx_output_request_all", pump_start)
-pump_body = MAIN[pump_start:pump_end] if pump_start >= 0 and pump_end > pump_start else ""
-check("round_robin_section" in pump_body and "(round_robin_section + offset) % 3u" in pump_body,
-      "MFX parameter scheduler services all three slots round-robin")
-check("sonicell_effect_param_attempts[section][p] >= 8u" in pump_body
-      and "sonicell_effect_param_requested[section][p] = false;" in pump_body,
-      "unanswered MFX parameter requests stop after a bounded retry count")
-check("status_brief(failed ? \"FX partial\" : \"FX synced\")" in pump_body,
-      "manual recovery distinguishes complete and partial parameter synchronisation")
+# Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
+check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
+      "MFX effect-type receive and selector range remain wired")
+check("sonicell_effect_param_request_one" not in MAIN
+      and "sonicell_effect_param_request_pump" not in MAIN
+      and "sonicell_mfx_output_request_all" not in MAIN,
+      "obsolete MFX parameter polling and output resync scheduler are absent")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
