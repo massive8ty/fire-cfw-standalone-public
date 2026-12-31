@@ -4101,7 +4101,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_types[SONICELL_SECTION_CHORUS] == 2u) {
                 uint8_t sysex[17];
                 if (k < 3u) {
-                    int flame_order = (int)sonicell_chorus_delay_note[k];
+                    int flame_order = (int)chorus_note_flame_to_sonicell[
+                        sonicell_chorus_delay_note[k] < 22u ?
+                        sonicell_chorus_delay_note[k] : 0u];
                     int next_flame = flame_order + v;
                     if (next_flame < 0) next_flame = 0;
                     if (next_flame > 21) next_flame = 21;
