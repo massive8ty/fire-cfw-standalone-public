@@ -813,6 +813,11 @@ static bool mute_cc_view;
 static bool step_cc_view;
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
+/* Output-page values are local working values (no SonicCell readback/polling).
+   Manual defaults: Output 127, Chorus Send 0, Reverb Send 0. */
+static uint8_t sonicell_mfx_output_level[3] = {127u, 127u, 127u};
+static uint8_t sonicell_mfx_chorus_send[3] = {0u, 0u, 0u};
+static uint8_t sonicell_mfx_reverb_send[3] = {0u, 0u, 0u};
 /* Local effect selection is authoritative in DRUM mode; no RQ1 readback. */
 static bool midi_sendn(const uint8_t *data, int length);
 
@@ -2474,15 +2479,41 @@ static void __attribute__((noinline)) render(void)
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
         static const char *const slot_names[3] = {"MFX1 ", "MFX2 ", "MFX3 "};
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
-        char heading[24] = {0};
+        char heading[36] = {0};
         char *h = heading;
-        if (section == SONICELL_SECTION_CHORUS) h = cat(h, "CHORUS ");
-        else if (section < 3u) h = cat(h, slot_names[section]);
         unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
-        if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
-        else if (type < 66u) h = cat(h, sonicell_mfx_name(type));
-        else h = cat(h, "UNKNOWN");
+        if (section == SONICELL_SECTION_CHORUS) {
+            h = cat(h, "CHORUS ");
+            h = cat(h, chorus_names[type < 4u ? type : 0u]);
+            draw_text(0, 1, heading, 1);
+            return;
+        }
+        if (section < 3u) h = cat(h, slot_names[section]);
+        else h = cat(h, "MFX ");
+        if (type < 66u) {
+            *h++ = (char)('0' + type / 10u);
+            *h++ = (char)('0' + type % 10u);
+            *h++ = ' ';
+            *h = 0;
+            h = cat(h, sonicell_mfx_name(type));
+        } else h = cat(h, "UNKNOWN");
         draw_text(0, 1, heading, 1);
+        draw_hline(0, 127, 10);
+        if (section < 3u) {
+            static const char *const labels[3] = {"CHORUS SEND", "REVERB SEND", "OUTPUT LEVEL"};
+            uint8_t values[3] = {sonicell_mfx_chorus_send[section],
+                                 sonicell_mfx_reverb_send[section],
+                                 sonicell_mfx_output_level[section]};
+            for (int i = 0; i < 3; ++i) {
+                int y = 13 + i * 17;
+                char value_text[5];
+                cat_int(cat(value_text, ""), values[i]);
+                draw_text(2, y, labels[i], 1);
+                draw_text(104, y, value_text, 1);
+                draw_fill(2, y + 8, 125, y + 12, 1);
+                if (values[i]) draw_fill(2, y + 8, 2 + ((int)values[i] * 122) / 127, y + 12, 7);
+            }
+        }
         return;
     }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
@@ -3867,13 +3898,27 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     step_cc_view = false;
                     armed_track = -1;
                     status_brief("STEP lanes");
-                } else if (held_row >= 0 && held_row_t >= 0 && held_row_t < RT_TRACKS) {
-                    armed_track = held_row_t;
-                    step_cc_view = true;
-                    status_brief("STEP CC control");
                 } else {
-                    audition_on = !audition_on;
-                    status_brief(audition_on ? "Audition ON" : "Audition OFF");
+                    int side_row = -1;
+                    /* Read the physical debounced button state at SELECT time.
+                       The event queue may have consumed the row-down event before
+                       the encoder push arrives, so held_row alone is not reliable. */
+                    for (int r = 0; r < VIEW_ROWS; ++r) {
+                        if (fire_held(IN_ROWBTN[r])) { side_row = r; break; }
+                    }
+                    int target = side_row >= 0 ? step_view_track(side_row) : held_row_t;
+                    if (target >= 0 && target < RT_TRACKS &&
+                        (side_row >= 0 || held_row >= 0)) {
+                        armed_track = target;
+                        step_cc_view = true;
+                        held_row = -1;
+                        held_row_t = -1;
+                        held_row_turned = false;
+                        status_brief("STEP CC control");
+                    } else {
+                        audition_on = !audition_on;
+                        status_brief(audition_on ? "Audition ON" : "Audition OFF");
+                    }
                 }
                 dirty = true;
             }
@@ -3965,7 +4010,24 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             continue;
         }
         if (mode == MODE_DRUM) {
-            /* Four parameter knobs and bank mappings are intentionally disabled. */
+            unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
+            if (section < 3u && k < 3) {
+                uint8_t *current = k == 0 ? &sonicell_mfx_chorus_send[section] :
+                                   k == 1 ? &sonicell_mfx_reverb_send[section] :
+                                            &sonicell_mfx_output_level[section];
+                sonicell_mfx_output_param_t param = k == 0 ? SONICELL_MFX_CHORUS_SEND :
+                                                     k == 1 ? SONICELL_MFX_REVERB_SEND :
+                                                              SONICELL_MFX_OUTPUT_LEVEL;
+                int next = (int)*current + v;
+                if (next < 0) next = 0;
+                if (next > 127) next = 127;
+                if (next != *current) {
+                    uint8_t sysex[14];
+                    size_t n = sonicell_mfx_output_build(sysex, sizeof sysex, 0x10u,
+                                                         section, param, (uint8_t)next);
+                    if (n && midi_sendn(sysex, (int)n)) *current = (uint8_t)next;
+                }
+            }
             dirty = true;
             continue;
         }
