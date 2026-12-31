@@ -1017,6 +1017,14 @@ static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <=
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
 static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !picker_on(); }
+static bool row_clear_combo(void)
+{
+    if (!row_clear_ok() || !fire_held(IN_SHIFT) || !fire_held(IN_ALT)) return false;
+    row_clear_rt(CURPAT, held_row_t);
+    held_row_turned = true;
+    dirty = true;
+    return true;
+}
 
 #define NOFFS 129
 #define PREVIEW (NOFFS - 1)   /* one separate off slot for the edit preview */
@@ -1606,7 +1614,7 @@ static void __attribute__((noinline)) paint(void)
     led_set(LED_PATSONG_G, 0);                       /* retired Song-mode indicator */
     led_set(LED_PATSONG_Y, mode == MODE_MUTE ? 7 : 0);
     led_set(LED_SHIFT_Y, fire_held(IN_SHIFT) ? 7 : 1);
-    led_set(LED_ALT_Y, fire_held(IN_ALT) ? 7 : row_clear_ok() ? (((ms_ticks / 300) & 1) ? 7 : 1) : 1);   /* v0.40f: blinks = ALT clears the held row */
+    led_set(LED_ALT_Y, fire_held(IN_ALT) ? 7 : (row_clear_ok() && fire_held(IN_SHIFT)) ? (((ms_ticks / 300) & 1) ? 7 : 1) : 1);   /* STEP row clear requires SHIFT + ALT + side row */
     /* The four lights beside KNOB MODE (CHANNEL / MIXER / USER 1 / USER 2): only the selected one is lit. The other three
        were at level 1 until v0.34c and the owner could hardly tell which was on (2026-11-12: "the mode lights are blaring
        constantly so hard you almost can't tell which you're on ... the corner ones"; even 1 of 21 steps was "still too
@@ -3849,6 +3857,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 if (m >= 0) { int rt = row_trk[m]; if (mode == MODE_STEP) step_row_mute_or_solo(rt, fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << rt)); else rt_mute_flip(rt); }   /* a row another one landed on: its tap counts now */
                 row_knob4 = ROW_IDLE; row_delta = 0;
                 held_row_t = mode == MODE_STEP ? step_view_track(row) : vtrack(view_top + row); row_trk[row] = held_row_t;
+                (void)row_clear_combo();
             } else if (ctl_row_release(&held_row, &turned, &row_consumed, row)) {   /* a tap: mute; v0.40 SHIFT + tap = solo */
                 if (mode == MODE_STEP && step_cc_view) { /* the side button selected the CC target; do not mute it on release. */ }
                 else if (mode == MODE_STEP) step_row_mute_or_solo(row_trk[row], fire_held(IN_SHIFT)); else if (fire_held(IN_SHIFT)) solo_to(solo_next() ^ (UINT64_C(1) << row_trk[row])); else mute_flip(row_trk[row]);
@@ -4015,10 +4024,12 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 dirty = true;
             } else if (mode == MODE_DRUM) dirty = true;
             break;
-        case IN_ALT:                                /* v0.40f: a row button held (ALT blinking): clear that row's track */
-            if (row_clear_ok()) { row_clear_rt(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
+        case IN_ALT:                                /* STEP row clear requires the side row + SHIFT + ALT */
+            (void)row_clear_combo();
             dirty = true; break;
-        case IN_SHIFT: dirty = true; break;
+        case IN_SHIFT:
+            (void)row_clear_combo();
+            dirty = true; break;
         case IN_KNOBMODE:                           /* STEP keeps a fixed knob layout; no bank or page switching. */
             if (mode == MODE_STEP) { /* intentionally disabled in STEP mode */ }
             else if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { knob_page ^= 1; ctl_hold_turned(&hold); }   /* flipping the page is an edit: releasing must not erase the steps */
