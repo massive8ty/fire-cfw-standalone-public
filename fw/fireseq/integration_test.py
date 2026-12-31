@@ -357,9 +357,11 @@ check("bool sonicell_effect_performance_block_parse" in MFX_C
 # JOB 872: all three MFX slots are queued and serviced fairly with bounded retries.
 check("for(unsigned p=0;p<count;p++) sonicell_effect_param_request_one(section,p);" in MAIN,
       "acknowledged MFX effect queues its complete documented parameter set")
-pump_start = MAIN.find("static void sonicell_effect_param_request_pump(uint32_t now_ms)\\n{")
-pump_end = MAIN.find("\\nstatic void sonicell_mfx_output_request_all", pump_start)
-pump_body = MAIN[pump_start:pump_end] if pump_start >= 0 and pump_end > pump_start else ""
+pump_match = re.search(
+    r"static void sonicell_effect_param_request_pump\\(uint32_t now_ms\\)\\s*\\{([\\s\\S]*?)\\n\\}",
+    MAIN,
+)
+pump_body = pump_match.group(1) if pump_match else ""
 check("round_robin_section" in pump_body and "(round_robin_section + offset) % 3u" in pump_body,
       "MFX parameter scheduler services all three slots round-robin")
 check("sonicell_effect_param_attempts[section][p] >= 8u" in pump_body
