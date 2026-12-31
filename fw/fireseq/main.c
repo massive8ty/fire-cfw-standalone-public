@@ -3879,8 +3879,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             if (row_clear_ok()) { row_clear_rt(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
             dirty = true; break;
         case IN_SHIFT: dirty = true; break;
-        case IN_KNOBMODE:                           /* a step held: knob page 1 / 2; otherwise tap to change bank on release */
-            if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { knob_page ^= 1; ctl_hold_turned(&hold); }   /* flipping the page is an edit: releasing must not erase the steps */
+        case IN_KNOBMODE:                           /* STEP keeps a fixed knob layout; no bank or page switching. */
+            if (mode == MODE_STEP) { /* intentionally disabled in STEP mode */ }
+            else if (held_t >= 0 && hold.n && ctl_held_long(hold.e[hold.n - 1].at, ms_ticks) && held_row < 0) { knob_page ^= 1; ctl_hold_turned(&hold); }   /* flipping the page is an edit: releasing must not erase the steps */
             else { knob_key = true; }
             dirty = true; break;
         default: break;
