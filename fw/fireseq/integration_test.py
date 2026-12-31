@@ -95,9 +95,12 @@ check("daw.c" not in src_line and "paint.c" not in src_line
       "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MAIN,
       "obsolete roller state and controls are absent")
-check('draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);' in MAIN
-      and 'draw_text(0, 42, "MFX SLOT 1 / 2 / 3", 1);' in MAIN,
-      "MFX UI exposes the simplified effect-selector screen for all three slots")
+check('static const char *const slot_names[3] = {"MFX1 ", "MFX2 ", "MFX3 "};' in MAIN
+      and "sonicell_mfx_name(type)" in MAIN
+      and 'draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);' not in MAIN
+      and 'draw_text(0, 42, "MFX SLOT 1 / 2 / 3", 1);' not in MAIN
+      and '"MFX type "' not in MAIN,
+      "DRUM MFX display retains only the selected slot and its current effect name")
 check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
       "MFX parameter-name pool and label decoder are absent from the main UI")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
