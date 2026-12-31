@@ -2754,13 +2754,13 @@ static void __attribute__((noinline)) render(void)
             o = cat(o, midi_channel_patch_name[channel - 1u]);
             cat(o, ")");
         }
-        o = cat(L2, "Note ");
+        o = cat(L2, "");
         if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
         else {
             unsigned note = rt_note(inspect_track);
             o = cat(o, note_name((uint8_t)note));
-            /* Only rhythm-set tracks append the per-key drum instrument name.
-               Basic patch names are shown beside the MIDI channel above. */
+            /* Show only the per-key drum instrument name for rhythm sets.
+               The rhythm-set preset name is already shown on the channel line. */
             if (track_patch_valid[inspect_track] && track_patch_rhythm[inspect_track]) {
                 rhythm_tone_name_schedule((unsigned)inspect_track);
                 if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
