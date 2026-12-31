@@ -2723,13 +2723,22 @@ static void __attribute__((noinline)) render(void)
         }
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS && !((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view))) {
-        char L0[24], L1[24], L2[24], L3[24];
+        char L0[24], L1[24], L2[40], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
         o = cat(L1, "MIDI ch "); cat_int(o, rt_channel(inspect_track));
         o = cat(L2, "Note ");
         if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
-        else { o = cat(o, note_name(rt_note(inspect_track))); o = cat(o, " #"); cat_int(o, rt_note(inspect_track)); }
+        else {
+            unsigned note = rt_note(inspect_track);
+            o = cat(o, note_name((uint8_t)note));
+            if (track_patch_valid[inspect_track] && track_patch_rhythm[inspect_track]) {
+                rhythm_tone_name_schedule((unsigned)inspect_track);
+                if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
+                    o = cat(o, " ("); o = cat(o, rhythm_tone_name[inspect_track]); cat(o, ")");
+                }
+            }
+        }
         o = cat(L3, "Length "); o = cat_int(o, rt_tlen(CURPAT, inspect_track)); cat(o, " steps");
         const char *lp[4] = {L0, L1, L2, L3};
         scr_lines(lp);
