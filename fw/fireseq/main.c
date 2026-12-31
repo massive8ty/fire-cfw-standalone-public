@@ -3720,8 +3720,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             knob_key = false;
             if (mode == MODE_MUTE) mute_cc_view = !mute_cc_view;
             else if (mode == MODE_DRUM) {
-                /* MFX banks are selected with GRID Left/Right; KNOB MODE is
-                   deliberately not a second, cyclic bank-navigation control. */
+                /* MFX parameter-bank navigation was removed; KNOB MODE has no MFX action. */
             }
             else { uint8_t *kb = kc_bank(kctx()); int maxb = kctx() == KC_PATTERN ? (G.pat_knob_banks ? G.pat_knob_banks : 2) : 4; *kb = (uint8_t)((*kb + 1) % maxb); touched_global(); char *ko = cat(status_line, "knobs "); cat_int(ko, *kb + 1);
                    if (kctx() == KC_STEP) bank_view_apply(); }   /* v0.47 STEP's banks: the tracks it was on */
@@ -4609,7 +4608,7 @@ int main(void)
                 size_t sysex_n = sonicell_mfx_sources_build(sysex, sizeof sysex, 0x10u);
                 if (sysex_n) midi_sendn(sysex, (int)sysex_n);
                 /* Do not request effect types or parameters on USB connect.
-                   MFX readback begins only after the user selects an MFX section. */
+                   Effect-type lookup starts only when a side button selects a section. */
                 /* Restore the saved 16-Part output matrix after the Performance effect sources. */
                 uint8_t routes_sysex[SONICELL_PART_ROUTES_MAX];
                 size_t routes_n = sonicell_part_routes_build(routes_sysex, sizeof routes_sysex,
