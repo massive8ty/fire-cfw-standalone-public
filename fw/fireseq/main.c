@@ -1050,8 +1050,7 @@ static void sonicell_effect_type_request(unsigned section)
     if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
     uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
     size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
-    if (n) {
-        midi_sendn(message, (int)n);
+    if (n && midi_sendn(message, (int)n)) {
         sonicell_effect_type_requested[section] = true;
     }
 }
@@ -3901,12 +3900,16 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_types[section] = 0u;
                 sonicell_effect_type_valid[section] = true;
             }
+            uint8_t previous_type = sonicell_effect_types[section];
+            bool previous_valid = sonicell_effect_type_valid[section];
             n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
                                           sysex, sizeof sysex, 0x10u);
-            if (n) {
-                midi_sendn(sysex, (int)n);
+            if (n && midi_sendn(sysex, (int)n)) {
                 sonicell_effect_type_valid[section] = true;
                 sonicell_effect_type_requested[section] = false;
+            } else {
+                sonicell_effect_types[section] = previous_type;
+                sonicell_effect_type_valid[section] = previous_valid;
             }
         }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
