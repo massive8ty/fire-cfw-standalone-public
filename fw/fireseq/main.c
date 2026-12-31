@@ -3894,22 +3894,19 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             uint8_t sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
             unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
             size_t n = 0u;
-            /* Outbound-first: initialise a local shadow and send a complete DT1
-               effect-type command for every SELECT encoder movement. */
+            /* Never guess the current SonicCell effect: obtain its actual type
+               before applying a relative SELECT turn. */
             if (!sonicell_effect_type_valid[section]) {
-                sonicell_effect_types[section] = 0u;
-                sonicell_effect_type_valid[section] = true;
-            }
-            uint8_t previous_type = sonicell_effect_types[section];
-            bool previous_valid = sonicell_effect_type_valid[section];
-            n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
-                                          sysex, sizeof sysex, 0x10u);
-            if (n && midi_sendn(sysex, (int)n)) {
-                sonicell_effect_type_valid[section] = true;
-                sonicell_effect_type_requested[section] = false;
+                sonicell_effect_type_request(section);
             } else {
-                sonicell_effect_types[section] = previous_type;
-                sonicell_effect_type_valid[section] = previous_valid;
+                uint8_t previous_type = sonicell_effect_types[section];
+                n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
+                                              sysex, sizeof sysex, 0x10u);
+                if (n && midi_sendn(sysex, (int)n)) {
+                    sonicell_effect_type_requested[section] = false;
+                } else {
+                    sonicell_effect_types[section] = previous_type;
+                }
             }
         }
         else if (step_mod()) { scroll_tracks(d * VIEW_ROWS); step_used = true; }   /* v0.47: STEP held: 4 tracks a click */
