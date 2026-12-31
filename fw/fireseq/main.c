@@ -889,6 +889,14 @@ static uint8_t patch_name_cache_next;
 static bool patch_name_request_pending, patch_name_response_pending, patch_name_request_rhythm;
 static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
+static uint8_t track_patch_msb[RT_TRACKS], track_patch_lsb[RT_TRACKS], track_patch_pc[RT_TRACKS];
+static bool track_patch_rhythm[RT_TRACKS], track_patch_valid[RT_TRACKS];
+static char rhythm_tone_name[RT_TRACKS][SONICELL_PATCH_NAME_LENGTH + 1u];
+static uint8_t rhythm_tone_note[RT_TRACKS];
+static bool rhythm_tone_valid[RT_TRACKS];
+static bool rhythm_tone_request_pending, rhythm_tone_response_pending;
+static uint8_t rhythm_tone_part, rhythm_tone_key, rhythm_tone_track;
+static uint32_t rhythm_tone_request_due, rhythm_tone_response_deadline;
 /* User Performance browser readback: one outstanding RQ1 at a time, paced between replies. */
 static char user_performance_names[SONICELL_USER_PERFORMANCE_COUNT][SONICELL_USER_PERFORMANCE_NAME_LENGTH + 1u];
 static uint32_t user_performance_name_valid, user_performance_name_timeout;
@@ -2300,6 +2308,42 @@ static void patch_name_schedule(uint8_t part, const patch_value_t *v, bool rhyth
     patch_name_request_pending = true; patch_name_response_pending = false;
     patch_name_request_due = ms_ticks + 60u;
 }
+static void rhythm_tone_name_schedule(unsigned track)
+{
+    if (track >= RT_TRACKS || !track_patch_valid[track] || !track_patch_rhythm[track]) return;
+    unsigned key = rt_note((int)track);
+    if (key < 21u || key > 108u) { rhythm_tone_valid[track] = false; return; }
+    if (rhythm_tone_valid[track] && rhythm_tone_note[track] == key) return;
+    rhythm_tone_track = (uint8_t)track; rhythm_tone_part = (uint8_t)(rt_channel((int)track) - 1);
+    rhythm_tone_key = (uint8_t)key; rhythm_tone_request_pending = true;
+    rhythm_tone_response_pending = false; rhythm_tone_request_due = ms_ticks + 30u;
+}
+static void rhythm_tone_name_pump(uint32_t now_ms)
+{
+    if (rhythm_tone_response_pending && (int32_t)(now_ms - rhythm_tone_response_deadline) >= 0)
+        rhythm_tone_response_pending = false;
+    if (!rhythm_tone_request_pending || (int32_t)(now_ms - rhythm_tone_request_due) < 0) return;
+    uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
+    size_t n = sonicell_rhythm_tone_name_request_build(message, sizeof message, 0x10u, rhythm_tone_part, rhythm_tone_key);
+    if (!n) { rhythm_tone_request_pending = false; return; }
+    if (midi_sendn(message, (int)n)) {
+        rhythm_tone_request_pending = false; rhythm_tone_response_pending = true;
+        rhythm_tone_response_deadline = now_ms + 500u;
+    } else rhythm_tone_request_due = now_ms + 25u;
+}
+static bool rhythm_tone_name_receive(const uint8_t *message, size_t length)
+{
+    char name[SONICELL_PATCH_NAME_LENGTH + 1u];
+    if (!rhythm_tone_response_pending ||
+        !sonicell_rhythm_tone_name_response_parse(message, length, rhythm_tone_part, rhythm_tone_key, name)) return false;
+    if (rhythm_tone_track < RT_TRACKS && rt_note(rhythm_tone_track) == rhythm_tone_key &&
+        rt_channel(rhythm_tone_track) == rhythm_tone_part + 1u) {
+        memcpy(rhythm_tone_name[rhythm_tone_track], name, sizeof name);
+        rhythm_tone_note[rhythm_tone_track] = rhythm_tone_key;
+        rhythm_tone_valid[rhythm_tone_track] = true;
+    }
+    rhythm_tone_response_pending = false; dirty = true; return true;
+}
 static void patch_name_request_pump(uint32_t now_ms)
 {
     if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
@@ -2370,6 +2414,8 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
         !sonicell_patch_name_response_parse(message, length, &part, patch_name_request_rhythm, name) ||
         part != patch_name_part) return false;
     patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
+    if (patch_name_request_rhythm && patch_target_track >= 0 && patch_target_track < RT_TRACKS)
+        rhythm_tone_name_schedule((unsigned)patch_target_track);
     patch_name_response_pending = false;
     dirty = true;
     return true;
@@ -2386,6 +2432,9 @@ static void patch_send_selected(void)
     midi_send2((uint8_t)(0xC0 | ch), v.pc);
     /* SonicCell Performance defaults to Part N receiving MIDI channel N.
        Read that part's temporary Patch Common name after the Program Change settles. */
+    track_patch_msb[patch_target_track] = v.msb; track_patch_lsb[patch_target_track] = v.lsb;
+    track_patch_pc[patch_target_track] = v.pc; track_patch_rhythm[patch_target_track] = patch_rhythm_active;
+    track_patch_valid[patch_target_track] = true; rhythm_tone_valid[patch_target_track] = false;
     patch_name_schedule(ch, &v, patch_rhythm_active);
 }
 static void patch_scroll(int delta)
@@ -2696,7 +2745,14 @@ static void __attribute__((noinline)) render(void)
             if (rt >= 0) {
                 char heading[32];
                 o = cat(heading, track_name_rt(rt));
-                o = cat(o, " CH"); cat_int(o, rt_channel(rt));
+                o = cat(o, " CH"); o = cat_int(o, rt_channel(rt));
+                if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
+                    const char *set_name = patch_name_find(track_patch_msb[rt], track_patch_lsb[rt], track_patch_pc[rt], true);
+                    if (set_name) { o = cat(o, " "); o = cat(o, set_name); }
+                    if (rhythm_tone_valid[rt] && rhythm_tone_note[rt] == rt_note(rt)) {
+                        o = cat(o, " "); cat(o, rhythm_tone_name[rt]);
+                    }
+                }
                 draw_text(2, 1, heading, 1);
                 draw_hline(0, 127, 10);
                 for (int k = 0; k < 4; k++) {
@@ -4495,7 +4551,7 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
                     sonicell_performance_write_transfer_receive(&performance_write_transfer, sx, sx_len)) {
                     dirty = true;
                 } else if (!user_performance_name_receive(sx, sx_len)) {
-                    (void)patch_name_receive(sx, sx_len);
+                    if (!rhythm_tone_name_receive(sx, sx_len)) (void)patch_name_receive(sx, sx_len);
                 }
             }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
@@ -4799,6 +4855,7 @@ int main(void)
         } else {
             /* Effect selection is outbound-only; no parameter metadata/readback scheduler. */
             patch_name_request_pump(ms_ticks);
+            rhythm_tone_name_pump(ms_ticks);
             user_performance_scan_pump(ms_ticks);
         }
         sonicell_part_route_pump();
