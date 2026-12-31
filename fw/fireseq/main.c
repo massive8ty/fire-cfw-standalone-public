@@ -2500,18 +2500,30 @@ static void __attribute__((noinline)) render(void)
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 10);
         if (section < 3u) {
-            static const char *const labels[3] = {"K1 CH SEND", "K2 REV SEND", "K3 OUTPUT"};
+            /* Match the MUTE CC-control OLED: three side-by-side columns,
+               short parameter labels above large three-digit values. */
+            static const char *const labels[3] = {"CH SEND", "REV SEND", "OUTPUT"};
             uint8_t values[3] = {sonicell_mfx_chorus_send[section],
                                  sonicell_mfx_reverb_send[section],
                                  sonicell_mfx_output_level[section]};
-            for (int i = 0; i < 3; ++i) {
-                int y = 13 + i * 17;
-                char value_text[5];
-                cat_int(cat(value_text, ""), values[i]);
-                draw_text(2, y, labels[i], 1);
-                draw_text(104, y, value_text, 1);
-                draw_fill(2, y + 8, 125, y + 12, 1);
-                if (values[i]) draw_fill(2, y + 8, 2 + ((int)values[i] * 122) / 127, y + 12, 7);
+            static const uint8_t segs[10] = {63, 6, 91, 79, 102, 109, 125, 7, 127, 111};
+            for (int k = 0; k < 3; ++k) {
+                int x = k * 42;
+                int tw = (int)strlen(labels[k]) * 6;
+                draw_text(x + (42 - tw) / 2, 17, labels[k], 1);
+                int digits[3] = {values[k] / 100, (values[k] / 10) % 10, values[k] % 10};
+                for (int d = 0; d < 3; ++d) {
+                    int dx = x + 6 + d * 9, y = 38;
+                    uint8_t s = segs[digits[d]];
+                    if (s & 1)  draw_fill(dx + 1, y,      dx + 5, y + 1, 1);
+                    if (s & 2)  draw_fill(dx + 6, y + 1,  dx + 7, y + 6, 1);
+                    if (s & 4)  draw_fill(dx + 6, y + 8,  dx + 7, y + 13, 1);
+                    if (s & 8)  draw_fill(dx + 1, y + 14, dx + 5, y + 15, 1);
+                    if (s & 16) draw_fill(dx,     y + 8,  dx + 1, y + 13, 1);
+                    if (s & 32) draw_fill(dx,     y + 1,  dx + 1, y + 6, 1);
+                    if (s & 64) draw_fill(dx + 1, y + 7,  dx + 5, y + 8, 1);
+                }
+                if (k < 2) draw_vline(x + 41, 14, 60);
             }
         }
         return;
