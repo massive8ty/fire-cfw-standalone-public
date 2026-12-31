@@ -2732,10 +2732,17 @@ static void __attribute__((noinline)) render(void)
         else {
             unsigned note = rt_note(inspect_track);
             o = cat(o, note_name((uint8_t)note));
-            if (track_patch_valid[inspect_track] && track_patch_rhythm[inspect_track]) {
-                rhythm_tone_name_schedule((unsigned)inspect_track);
-                if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
-                    o = cat(o, " ("); o = cat(o, rhythm_tone_name[inspect_track]); cat(o, ")");
+            if (track_patch_valid[inspect_track]) {
+                const char *preset_name = patch_name_find(track_patch_msb[inspect_track],
+                                                          track_patch_lsb[inspect_track],
+                                                          track_patch_pc[inspect_track],
+                                                          track_patch_rhythm[inspect_track]);
+                if (preset_name) { o = cat(o, " ("); o = cat(o, preset_name); cat(o, ")"); }
+                if (track_patch_rhythm[inspect_track]) {
+                    rhythm_tone_name_schedule((unsigned)inspect_track);
+                    if (rhythm_tone_valid[inspect_track] && rhythm_tone_note[inspect_track] == note) {
+                        o = cat(o, " ("); o = cat(o, rhythm_tone_name[inspect_track]); cat(o, ")");
+                    }
                 }
             }
         }
