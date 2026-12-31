@@ -895,6 +895,8 @@ static bool track_patch_rhythm[RT_TRACKS], track_patch_valid[RT_TRACKS];
    Cache the recalled name per channel so every track routed to that channel shares it. */
 static char midi_channel_patch_name[16][SONICELL_PATCH_NAME_LENGTH + 1u];
 static bool midi_channel_patch_name_valid[16];
+static uint8_t midi_channel_patch_msb[16], midi_channel_patch_lsb[16], midi_channel_patch_pc[16];
+static bool midi_channel_patch_rhythm[16], midi_channel_patch_valid[16];
 static char rhythm_tone_name[RT_TRACKS][SONICELL_PATCH_NAME_LENGTH + 1u];
 static uint8_t rhythm_tone_note[RT_TRACKS];
 static bool rhythm_tone_valid[RT_TRACKS];
@@ -2447,6 +2449,11 @@ static void patch_send_selected(void)
     track_patch_msb[patch_target_track] = v.msb; track_patch_lsb[patch_target_track] = v.lsb;
     track_patch_pc[patch_target_track] = v.pc; track_patch_rhythm[patch_target_track] = patch_rhythm_active;
     track_patch_valid[patch_target_track] = true; rhythm_tone_valid[patch_target_track] = false;
+    /* Patch identity is channel/Part state: other tracks assigned to this
+       channel must inherit the same rhythm-set status and preset identity. */
+    midi_channel_patch_msb[ch] = v.msb; midi_channel_patch_lsb[ch] = v.lsb;
+    midi_channel_patch_pc[ch] = v.pc; midi_channel_patch_rhythm[ch] = patch_rhythm_active;
+    midi_channel_patch_valid[ch] = true;
     /* Reuse an already recalled preset name immediately; otherwise clear the
        channel label until the fresh SonicCell readback arrives. */
     const char *cached_name = patch_name_find(v.msb, v.lsb, v.pc, patch_rhythm_active);
@@ -4356,8 +4363,24 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else {
                 int ch = (mode == MODE_STEP ? rt_channel(t) : tchan(t)) + v;
                 ch = ch < 1 ? 1 : ch > 16 ? 16 : ch;
-                if (mode == MODE_STEP) rt_set_track_channel(t, (uint8_t)ch);
-                else set_tchan(t, (uint8_t)ch);
+                if (mode == MODE_STEP) {
+                    rt_set_track_channel(t, (uint8_t)ch);
+                    /* A track inherits the selected SonicCell Part's patch.
+                       Request its per-key drum name immediately when that Part
+                       carries a rhythm set; no pad reselect is needed. */
+                    rhythm_tone_valid[t] = false;
+                    if (midi_channel_patch_valid[ch - 1]) {
+                        track_patch_msb[t] = midi_channel_patch_msb[ch - 1];
+                        track_patch_lsb[t] = midi_channel_patch_lsb[ch - 1];
+                        track_patch_pc[t] = midi_channel_patch_pc[ch - 1];
+                        track_patch_rhythm[t] = midi_channel_patch_rhythm[ch - 1];
+                        track_patch_valid[t] = true;
+                        if (track_patch_rhythm[t]) rhythm_tone_name_schedule((unsigned)t);
+                    } else {
+                        track_patch_valid[t] = false;
+                        track_patch_rhythm[t] = false;
+                    }
+                } else set_tchan(t, (uint8_t)ch);
             }
             dirty = true; edited_global();
             continue;
