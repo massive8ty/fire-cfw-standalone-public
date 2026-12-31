@@ -156,6 +156,11 @@ check("if (mode == MODE_DRUM)" in MAIN
       and "sonicell_effect_param_receive" not in MAIN,
       "four MFX parameter knobs and their parameter synchronisation remain removed")
 
+check("case IN_KNOB_SELECT:\n            /* This is a press action" in MAIN
+      and "if (!down) break;" in MAIN
+      and "step_cc_view = true;" in MAIN,
+      "STEP CC view toggles only on KNOB SELECT press and remains latched on release")
+
 # Build and test pipeline.
 check("gcc -O2 -Wall -fsanitize=bounds -fsanitize-undefined-trap-on-error fw/fireseq/steps_test.c" in WORKFLOW
       and "fireseq-play-test" in WORKFLOW and "fireseq-screens-test" in WORKFLOW,
