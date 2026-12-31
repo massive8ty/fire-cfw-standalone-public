@@ -340,5 +340,18 @@ check("sonicell_effect_param_invalidate(section);" in resync_start_body
       and "sonicell_manual_resync_phase = 1u;" in resync_start_body,
       "explicit manual recovery invalidates the selected slot before a complete refresh")
 
+
+# JOB 871: preserve bank cache and accept complete MFX Performance-block replies.
+bank_start = MAIN.rfind("static void sonicell_effect_param_request_bank(unsigned section)")
+bank_end = MAIN.find("\\nstatic bool sonicell_effect_type_receive", bank_start)
+bank_body = MAIN[bank_start:bank_end] if bank_start >= 0 and bank_end > bank_start else ""
+check("sonicell_effect_param_request_visible_bank(section);" in bank_body
+      and "sonicell_effect_param_valid[section][p] = false;" not in bank_body,
+      "bank navigation preserves cached values")
+check("sonicell_effect_performance_block_parse(message, length, slot" in MAIN,
+      "full Performance-block replies are routed into the MFX cache")
+check("bool sonicell_effect_performance_block_parse" in MFX_C
+      and "message[11u]!=(uint8_t)effect_type" in MFX_C,
+      "Performance-block parser validates slot effect type and parameter metadata")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
