@@ -1026,6 +1026,7 @@ static inline uint8_t pad_velocity(void) { return G.pad_vel >= 1 && G.pad_vel <=
 static bool picker_on(void) { return pat_btn >= 0 && fire_held(pat_btn) && ms_ticks - pat_down_ms >= 200; }
 /* v0.40f: a row (mute) button held over the steps in STEP mode: ALT clears that track in this pattern (ALT blinks) */
 static bool row_clear_ok(void) { return held_row >= 0 && mode == MODE_STEP && !picker_on(); }
+static void row_clear_rt(int p, int rt);
 static bool row_clear_combo(void)
 {
     if (!row_clear_ok() || !fire_held(IN_SHIFT) || !fire_held(IN_ALT)) return false;
