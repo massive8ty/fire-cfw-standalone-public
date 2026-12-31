@@ -1680,28 +1680,17 @@ static void sonicell_effect_param_request_bank(unsigned section)
         sonicell_effect_type_request(section);
         return;
     }
-    /* Effect focus is the visible bank only. Keep cached values in hidden banks;
-       discard their queued work so a destination change cannot drain an old queue. */
+    /* Bank navigation preserves cached values and in-flight requests. Queue
+       only missing parameters; do not blank a bank merely because it is shown. */
     if (section < 3u) {
-        for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-            sonicell_effect_param_requested[section][p] = false;
-            sonicell_effect_param_sent[section][p] = false;
-            sonicell_effect_param_retry_ms[section][p] = 0u;
-            sonicell_effect_param_attempts[section][p] = 0u;
-        }
         sonicell_effect_param_request_visible_bank(section);
         return;
     }
     unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
-    for (unsigned p = first; p < first + 4u && p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-        /* Refresh the four visible parameters when entering this bank. */
-        sonicell_effect_param_valid[section][p] = false;
-        sonicell_effect_param_requested[section][p] = false;
-        sonicell_effect_param_sent[section][p] = false;
-        sonicell_effect_param_retry_ms[section][p] = 0u;
-        sonicell_effect_param_attempts[section][p] = 0u;
+    unsigned count = sonicell_effect_param_count(section,
+        sonicell_effect_type_get(sonicell_effect_types, section));
+    for (unsigned p = first; p < first + 4u && p < count; ++p)
         sonicell_effect_param_request_one(section, p);
-    }
 }
 
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
@@ -1748,6 +1737,27 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
     if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
         message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
         return false;
+
+    /* Full Performance-block replies carry all effect parameters after 17
+       common bytes. Match slot address and acknowledged effect before caching. */
+    for (unsigned slot = 0; slot < 3u; ++slot) {
+        int16_t values[SONICELL_EFFECT_PARAM_COUNT]; uint32_t valid_mask = 0u;
+        if (!sonicell_effect_type_valid[slot] ||
+            !sonicell_effect_performance_block_parse(message, length, slot,
+                sonicell_effect_type_get(sonicell_effect_types, slot), values, &valid_mask)) continue;
+        if (sonicell_manual_resync_phase && slot == sonicell_manual_resync_section &&
+            sonicell_manual_resync_phase != 4u) return true;
+        for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
+            if (!(valid_mask & (UINT32_C(1) << p))) continue;
+            sonicell_effect_params[slot][p] = values[p];
+            sonicell_effect_param_valid[slot][p] = true;
+            sonicell_effect_param_requested[slot][p] = false;
+            sonicell_effect_param_sent[slot][p] = false;
+            sonicell_effect_param_retry_ms[slot][p] = 0u;
+            sonicell_effect_param_attempts[slot][p] = 0u;
+        }
+        return true;
+    }
 
     /* MFX and Chorus both use individual addressed DT1 responses. The parser
        verifies the exact parameter address, checksum, wire encoding and metadata
