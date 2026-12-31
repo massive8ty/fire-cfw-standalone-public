@@ -312,8 +312,14 @@ check("if (step_cc_view) {" in MAIN
 check("mode == MODE_STEP) { /* STEP has no knob-bank switching" in MAIN
       and "MUTE and latched STEP CC use one fixed bank" in MAIN,
       "STEP knob-bank switching is disabled while retaining the fixed CC control bank")
-check("if (mode == MODE_STEP && step_cc_view) { /* the side button selected the CC target" in MAIN,
-      "releasing the STEP side button after entering CC view does not mute the selected track")
+check("if (row >= 0 && mode == MODE_STEP && step_cc_view)" in MAIN
+      and "armed_track = rt;" in MAIN
+      and "held_row_turned = true;" in MAIN
+      and "else if (held_row == row)" in MAIN,
+      "latched STEP CC side buttons retarget the armed track without triggering mute/solo on release")
+check('o = cat(o, "  CH "); cat_int(o, rt_channel(rt));' in MAIN
+      and 'o = cat(o, "  CC "); cat_int(o, bank + 1);' in MAIN,
+      "latched CC OLED heading displays the selected track and its active MIDI channel")
 
 # Selector-only MFX intentionally removes all effect-parameter metadata.
 # Selector-only MFX workflow: parameter caches, readback, manual recovery,
