@@ -1525,69 +1525,65 @@ static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
 
 static void sonicell_effect_param_request_pump(uint32_t now_ms)
 {
-    /* Drain every queued parameter for the acknowledged effect, not just
-       the currently visible four-knob bank. Replies are matched by their
-       SysEx address, so the SonicCell may return them in any order. */
+    static uint8_t round_robin_section = 0u;
     if (!tud_midi_mounted() || mode != MODE_DRUM ||
         (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
-    unsigned active_section = sonicell_manual_resync_phase
-        ? sonicell_manual_resync_section
-        : (unsigned)sonicell_section_get(sonicell_selected_section);
-    if (active_section >= SONICELL_SECTION_COUNT) return;
-    if (!sonicell_manual_resync_phase && sonicell_mfx_output_page && active_section < 3u) {
-        (void)sonicell_mfx_output_request_pump(now_ms);
-        return;
-    }
-    if (!sonicell_effect_type_valid[active_section]) return;
-
-    unsigned effect_type = sonicell_effect_type_get(sonicell_effect_types, active_section);
-    unsigned count = sonicell_effect_param_count(active_section, effect_type);
-
-    /* A manual refresh completes only after every documented parameter for
-       this slot's acknowledged effect has independently returned. */
-    if (sonicell_manual_resync_phase == 4u && active_section == sonicell_manual_resync_section) {
-        bool complete = true;
-        for (unsigned parameter = 0; parameter < count; ++parameter)
-            if (!sonicell_effect_param_valid[active_section][parameter]) complete = false;
-        if (complete) {
-            sonicell_manual_resync_phase = 0u;
-            sonicell_effect_param_final_reselect_pending[active_section] = false;
-            status_brief("FX synced");
+    if (sonicell_manual_resync_phase) {
+        unsigned section = sonicell_manual_resync_section;
+        if (section >= 3u || !sonicell_effect_type_valid[section]) return;
+        unsigned count = sonicell_effect_param_count(section, sonicell_effect_type_get(sonicell_effect_types, section));
+        if (sonicell_manual_resync_phase == 4u) {
+            bool complete = true;
+            for (unsigned p = 0; p < count; ++p)
+                if (!sonicell_effect_param_valid[section][p] && sonicell_effect_param_requested[section][p]) complete = false;
+            if (complete) { sonicell_manual_resync_phase = 0u; sonicell_effect_param_final_reselect_pending[section] = false; status_brief("FX synced"); return; }
+        }
+        for (unsigned p = 0; p < count; ++p) {
+            if (!sonicell_effect_param_requested[section][p] || sonicell_effect_param_valid[section][p]) continue;
+            if (sonicell_effect_param_sent[section][p]) {
+                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[section][p]) < 0) continue;
+                if (sonicell_effect_param_attempts[section][p] >= 8u) { sonicell_effect_param_requested[section][p] = false; sonicell_effect_param_sent[section][p] = false; continue; }
+                sonicell_effect_param_sent[section][p] = false;
+            }
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_effect_param_sent[section][p] = true;
+                if (sonicell_effect_param_attempts[section][p] < UINT8_MAX) sonicell_effect_param_attempts[section][p]++;
+                sonicell_effect_param_retry_ms[section][p] = now_ms + (sonicell_effect_param_attempts[section][p] < 4u ? 250u : 1500u);
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            } else sonicell_effect_param_next_send_ms = now_ms + 20u;
             return;
         }
-    }
-
-    /* Parameter reads are one-shot. Do not resend RQ1 requests when the
-       SonicCell is slow or does not answer; encoder scrolling must remain
-       immediate and must never create a retry storm. A failed USB enqueue
-       remains queued and can be attempted on the next pump tick. */
-    for (unsigned parameter = 0; parameter < count; ++parameter) {
-        if (!sonicell_effect_param_requested[active_section][parameter] ||
-            sonicell_effect_param_valid[active_section][parameter]) continue;
-
-        /* A request that was successfully queued is not proof that the
-           SonicCell answered it. Expire unanswered requests and retry with
-           a backoff; otherwise one lost SysEx reply leaves this parameter
-           blank forever. Retries remain serialised to avoid flooding MIDI. */
-        if (sonicell_effect_param_sent[active_section][parameter]) {
-            if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[active_section][parameter]) < 0)
-                continue;
-            sonicell_effect_param_sent[active_section][parameter] = false;
-        }
-        uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-        size_t n = sonicell_effect_param_request_build(message, sizeof message,
-            0x10u, active_section, parameter);
-        if (n && midi_sendn(message, (int)n)) {
-            sonicell_effect_param_sent[active_section][parameter] = true;
-            if (sonicell_effect_param_attempts[active_section][parameter] < UINT8_MAX)
-                sonicell_effect_param_attempts[active_section][parameter]++;
-            sonicell_effect_param_retry_ms[active_section][parameter] =
-                now_ms + (sonicell_effect_param_attempts[active_section][parameter] < 4u ? 250u : 1500u);
-            sonicell_effect_param_next_send_ms = now_ms + 8u;
-        } else {
-            sonicell_effect_param_next_send_ms = now_ms + 20u;
-        }
+        bool pending = false;
+        for (unsigned p = 0; p < count; ++p) if (!sonicell_effect_param_valid[section][p] && sonicell_effect_param_requested[section][p]) pending = true;
+        if (!pending) { sonicell_manual_resync_phase = 0u; status_brief("FX partial"); }
         return;
+    }
+    unsigned selected = (unsigned)sonicell_section_get(sonicell_selected_section);
+    if (selected < 3u && sonicell_mfx_output_page && sonicell_mfx_output_request_pump(now_ms)) return;
+    for (unsigned offset = 0; offset < 3u; ++offset) {
+        unsigned section = (round_robin_section + offset) % 3u;
+        if (!sonicell_effect_type_valid[section]) continue;
+        unsigned count = sonicell_effect_param_count(section, sonicell_effect_type_get(sonicell_effect_types, section));
+        for (unsigned p = 0; p < count; ++p) {
+            if (!sonicell_effect_param_requested[section][p] || sonicell_effect_param_valid[section][p]) continue;
+            if (sonicell_effect_param_sent[section][p]) {
+                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[section][p]) < 0) continue;
+                if (sonicell_effect_param_attempts[section][p] >= 8u) { sonicell_effect_param_requested[section][p] = false; sonicell_effect_param_sent[section][p] = false; continue; }
+                sonicell_effect_param_sent[section][p] = false;
+            }
+            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
+            if (n && midi_sendn(message, (int)n)) {
+                sonicell_effect_param_sent[section][p] = true;
+                if (sonicell_effect_param_attempts[section][p] < UINT8_MAX) sonicell_effect_param_attempts[section][p]++;
+                sonicell_effect_param_retry_ms[section][p] = now_ms + (sonicell_effect_param_attempts[section][p] < 4u ? 250u : 1500u);
+                round_robin_section = (uint8_t)((section + 1u) % 3u);
+                sonicell_effect_param_next_send_ms = now_ms + 8u;
+            } else sonicell_effect_param_next_send_ms = now_ms + 20u;
+            return;
+        }
     }
 }
 
@@ -1723,9 +1719,12 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     /* Keep the SonicCell's MSEC/NOTE selectors authoritative and visible.
        Do not force NOTE on effect selection: read the selector like every other
        parameter so the displayed mode and the delay-time knob mapping agree. */
-    /* A newly selected effect starts with its final visible bank only. */
-    if(section<3u) sonicell_effect_param_request_visible_bank(section);
-    else for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
+    /* Queue the complete documented parameter set for each MFX slot as soon
+       as its effect type is acknowledged. The scheduler drains slots fairly. */
+    if(section<3u) {
+        unsigned count=sonicell_effect_param_count(section,type);
+        for(unsigned p=0;p<count;p++) sonicell_effect_param_request_one(section,p);
+    } else for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)
         sonicell_effect_param_request_one(section,p);
     return true;
 }
