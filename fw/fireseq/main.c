@@ -2281,7 +2281,7 @@ static void patch_name_request_pump(uint32_t now_ms)
         patch_name_response_pending = false;
     if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
     uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
-    size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part);
+    size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part, patch_name_request_rhythm);
     patch_name_request_pending = false;
     if (n) {
         if (midi_sendn(message, (int)n)) {
@@ -2342,7 +2342,7 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
     unsigned part;
     char name[SONICELL_PATCH_NAME_LENGTH + 1u];
     if (!patch_name_response_pending ||
-        !sonicell_patch_name_response_parse(message, length, &part, name) ||
+        !sonicell_patch_name_response_parse(message, length, &part, patch_name_request_rhythm, name) ||
         part != patch_name_part) return false;
     patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
     patch_name_response_pending = false;
