@@ -1068,19 +1068,6 @@ static void sonicell_part_route_pump(void)
 }
 
 
-static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
-{
-    unsigned section;
-    uint8_t type;
-    if (!sonicell_effect_type_response_parse(message, length, &section, &type)) return false;
-    sonicell_effect_types[section] = type;
-    sonicell_effect_type_valid[section] = true;
-    sonicell_effect_type_requested[section] = false;
-    sonicell_effect_type_request_attempts[section] = 0u;
-    sonicell_effect_type_request_due[section] = 0u;
-    return true;
-}
-
 static uint32_t step_us(void) { return 60000000u / (uint32_t)(BPM * 4); }
 static uint32_t swing_us(void) { return (uint32_t)((G.swing - 50) * 2) * step_us() / 100; }
 static inline int track_pos(int t, uint32_t g) { return (int)(g % (uint32_t)tlen(CURPAT, t)); }
