@@ -11,8 +11,14 @@ int main(void)
     uint8_t types[SONICELL_SECTION_COUNT]={0};
     unsigned total=0;
 
-    /* Effects 01-20 are enabled; effect 10 is Speaker Simulator. */
-    assert(SONICELL_MFX_TYPE_MAX==20u);
+    /* The selector exposes effects 00-65. Legacy metadata coverage below remains
+       limited to the first 20 entries until the metadata module is removed. */
+    assert(SONICELL_MFX_TYPE_MAX==65u);
+    uint8_t effect_sysex[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+    assert(sonicell_effect_type_build(effect_sysex,sizeof effect_sysex,0x10u,
+        SONICELL_SECTION_MFX1,65u)>0u);
+    assert(sonicell_effect_type_build(effect_sysex,sizeof effect_sysex,0x10u,
+        SONICELL_SECTION_MFX1,66u)==0u);
     for(unsigned effect=1;effect<=20u;effect++){
         types[SONICELL_SECTION_MFX1]=(uint8_t)effect;
         for(unsigned p=0;p<counts[effect-1u];p++){
