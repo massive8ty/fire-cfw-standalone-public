@@ -814,11 +814,10 @@ static bool step_cc_view;
 static bool step_cc_chord_active; /* physical side-button + KNOB SELECT chord consumed */
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
-/* SonicCell's wire order remains authoritative. The Flame presents dotted values
-   interleaved after their straight/triplet neighbours for a more logical scroll.
-   Both mappings are pairwise swaps, so the same table converts in either direction. */
-static const uint8_t chorus_note_flame_to_sonicell[22] = {
-    0u, 1u, 2u, 3u, 5u, 4u, 6u, 7u, 8u, 9u, 11u,
+/* SonicCell wire index -> Flame visual index. The reorder is a set of
+   pairwise swaps, so this same lookup also converts Flame index -> wire index. */
+static const uint8_t chorus_note_wire_to_flame[22] = {
+    0u, 1u, 2u, 3u, 5u, 4u, 6u, 8u, 7u, 9u, 11u,
     10u, 12u, 14u, 13u, 15u, 17u, 16u, 18u, 20u, 19u, 21u
 };
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
@@ -2593,11 +2592,10 @@ static void __attribute__((noinline)) render(void)
                     int tw = (int)strlen(labels[k]) * 6;
                     draw_text(x + (32 - tw) / 2, 18, labels[k], 1);
                     if (k < 3) {
-                        /* The stored index is already SonicCell's native wire index.
-                           Display its native label directly; the inverse remap is
-                           only for locating the value in Flame's scroll order. */
-                        cat(value, note_labels[sonicell_chorus_delay_note[k] < 22u ?
-                                               sonicell_chorus_delay_note[k] : 0u]);
+                        /* Convert the SonicCell wire index to Flame's reordered label. */
+                        uint8_t wire = sonicell_chorus_delay_note[k] < 22u ?
+                                       sonicell_chorus_delay_note[k] : 0u;
+                        cat(value, note_labels[chorus_note_wire_to_flame[wire]]);
                     } else {
                         int pct = -98 + ((int)sonicell_chorus_delay_feedback * 2);
                         cat_int(value, pct);
@@ -4213,14 +4211,14 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_types[SONICELL_SECTION_CHORUS] == 2u) {
                 uint8_t sysex[17];
                 if (k < 3u) {
-                    int flame_order = (int)chorus_note_flame_to_sonicell[
+                    int flame_order = (int)chorus_note_wire_to_flame[
                         sonicell_chorus_delay_note[k] < 22u ?
                         sonicell_chorus_delay_note[k] : 0u];
                     int next_flame = flame_order + v;
                     if (next_flame < 0) next_flame = 0;
                     if (next_flame > 21) next_flame = 21;
                     if (next_flame != flame_order) {
-                        uint8_t sonicell_order = chorus_note_flame_to_sonicell[next_flame];
+                        uint8_t sonicell_order = chorus_note_wire_to_flame[next_flame];
                         size_t n = sonicell_chorus_delay_note_build(sysex, sizeof sysex, 0x10u, k, sonicell_order);
                         if (n && midi_sendn(sysex, (int)n))
                             sonicell_chorus_delay_note[k] = sonicell_order;
