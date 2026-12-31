@@ -2747,7 +2747,7 @@ static void __attribute__((noinline)) render(void)
             int bank = 0;                         /* MUTE has one fixed CC bank */
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
-                char heading[32];
+                char heading[40];
                 o = cat(heading, track_name_rt(rt));
                 o = cat(o, " CH"); o = cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
