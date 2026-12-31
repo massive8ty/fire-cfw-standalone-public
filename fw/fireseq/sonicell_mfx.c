@@ -268,6 +268,40 @@ bool sonicell_effect_param_bulk_response_parse(const uint8_t *message,size_t len
     return true;
 }
 
+/* Parse a complete MFX Performance DT1 block: 17 common bytes followed by
+   four-byte effect parameters in Roland's documented order. */
+bool sonicell_effect_performance_block_parse(const uint8_t *message,size_t length,
+    unsigned section,unsigned effect_type,int16_t values[SONICELL_EFFECT_PARAM_COUNT],uint32_t *valid_mask)
+{
+    uint8_t address[4];
+    unsigned count=sonicell_effect_param_count(section,effect_type),sum=0u;
+    uint32_t mask=0u;
+    if(!message||!values||!valid_mask||section>=3u||!count||
+       !sonicell_effect_param_address(section,0u,address))return false;
+    address[3]=0u;
+    size_t data_length=17u+count*4u;
+    if(length!=13u+data_length||message[0]!=0xf0u||message[1]!=0x41u||
+       message[5]!=0x25u||message[6]!=0x12u||message[length-1u]!=0xf7u||
+       memcmp(message+7u,address,4u)!=0)return false;
+    for(unsigned i=0;i<4u;i++)sum+=address[i];
+    for(size_t i=0;i<data_length;i++){if(message[11u+i]>0x7fu)return false;sum+=message[11u+i];}
+    if(message[11u+data_length]!=(uint8_t)((128u-(sum&0x7fu))&0x7fu)||
+       message[11u]!=(uint8_t)effect_type)return false;
+    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++)values[p]=0;
+    for(unsigned p=0;p<count;p++){
+        unsigned o=28u+p*4u;
+        int32_t raw=((int32_t)message[o]<<12)|((int32_t)message[o+1u]<<8)|
+                    ((int32_t)message[o+2u]<<4)|(int32_t)message[o+3u];
+        int32_t semantic; sonicell_mfx_param_info_t info;
+        if(message[o]>0x0fu||message[o+1u]>0x0fu||message[o+2u]>0x0fu||message[o+3u]>0x0fu||
+           !sonicell_effect_param_info(section,effect_type,p,&info)||
+           !sonicell_mfx_param_decode_wire(&info,raw-32768,&semantic)||
+           semantic<INT16_MIN||semantic>INT16_MAX||!sonicell_mfx_param_value_valid(&info,semantic))return false;
+        values[p]=(int16_t)semantic; mask|=(UINT32_C(1)<<p);
+    }
+    *valid_mask=mask; return true;
+}
+
 unsigned sonicell_effect_param_mode_peer(unsigned effect_type,unsigned mode_parameter,int16_t mode_value)
 {
     if(mode_value!=0&&mode_value!=1)return SONICELL_EFFECT_PARAM_COUNT;
