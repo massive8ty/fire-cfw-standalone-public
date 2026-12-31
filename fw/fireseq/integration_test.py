@@ -245,9 +245,8 @@ check("if (performance_write_active) {" in MAIN
 check("sonicell_sources_sent = false;" in MAIN
       and "user_performance_scan_active = false;" in MAIN
       and "user_performance_scan_waiting = false;" in MAIN
-      and "sonicell_effect_type_valid[section]=false;" in MAIN
-      and "sonicell_effect_param_invalidate(section);" in MAIN,
-      "USB-MIDI reconnect resets SonicCell ownership, scan and MFX readback state for a clean session")
+      and "sonicell_effect_type_valid[section]=false;" in MAIN,
+      "USB-MIDI reconnect resets SonicCell ownership, scan and effect-selector state for a clean session")
 
 
 # STEP FILTER's final discrete controls must inherit the enum definitions,
@@ -294,50 +293,22 @@ check("MFX_ENUM(DISC_LEGATO_SLASH)" in MFX_C
       and "MFX_ENUM(DISC_LEGATO_SLASH)," in MFX_C,
       "SLICER Mode uses the documented LEGATO/SLASH discrete choices")
 
-# SonicCell parameter DT1 replies must populate the cache consumed by the Flame UI.
-receive_start = MAIN.rfind("static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)")
-receive_end = MAIN.find("\nstatic uint32_t step_us", receive_start)
-receive_body = MAIN[receive_start:receive_end] if receive_start >= 0 and receive_end > receive_start else ""
-check("sonicell_effect_param_response_decode" in receive_body
-      and "sonicell_effect_params[section][parameter] = semantic_value;" in receive_body
-      and "sonicell_effect_param_valid[section][parameter] = true;" in receive_body
-      and "sonicell_effect_param_requested[section][parameter] = false;" in receive_body,
-      "SonicCell parameter readback stores decoded values and marks them valid for the Flame display")
-check("if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section)" in receive_body,
-      "manual MFX re-sync ignores stale parameter replies while its full-slot refresh is active")
-resync_start = MAIN.rfind("static void sonicell_manual_resync_pump(uint32_t now_ms)")
-resync_end = MAIN.find("\nstatic void sonicell_effect_param_request_visible_bank", resync_start)
-resync_body = MAIN[resync_start:resync_end] if resync_start >= 0 and resync_end > resync_start else ""
-check("if (sonicell_manual_resync_phase && !tud_midi_mounted())" in resync_body
-      and "sonicell_manual_resync_phase = 0u;" in resync_body,
-      "manual MFX re-sync aborts cleanly when USB-MIDI disconnects")
-refresh_start = MAIN.rfind("static void sonicell_effect_param_request_visible_bank(unsigned section)")
-refresh_end = MAIN.find("\nstatic void sonicell_effect_param_request_bank", refresh_start)
-refresh_body = MAIN[refresh_start:refresh_end] if refresh_start >= 0 and refresh_end > refresh_start else ""
-check("for (unsigned p = 0; p < count; ++p)" in refresh_body
-      and "sonicell_effect_param_request_one(section, p);" in refresh_body
-      and "sonicell_effect_param_valid[section][p] = false;" not in refresh_body,
-      "effect loading queues every missing documented parameter without blanking valid cached values")
-resync_start = MAIN.rfind("static bool sonicell_manual_resync_start(unsigned section)")
-resync_end = MAIN.find("\nstatic void sonicell_manual_resync_pump", resync_start)
-resync_start_body = MAIN[resync_start:resync_end] if resync_start >= 0 and resync_end > resync_start else ""
-check("sonicell_effect_param_invalidate(section);" in resync_start_body
-      and "sonicell_manual_resync_phase = 1u;" in resync_start_body,
-      "explicit manual recovery invalidates the selected slot before a complete refresh")
-
-
-# JOB 871: preserve bank cache and accept complete MFX Performance-block replies.
-bank_start = MAIN.rfind("static void sonicell_effect_param_request_bank(unsigned section)")
-bank_end = MAIN.find("\nstatic bool sonicell_effect_type_receive", bank_start)
-bank_body = MAIN[bank_start:bank_end] if bank_start >= 0 and bank_end > bank_start else ""
-check("sonicell_effect_param_request_visible_bank(section);" in bank_body
-      and "sonicell_effect_param_valid[section][p] = false;" not in bank_body,
-      "bank navigation preserves cached values")
-check("sonicell_effect_performance_block_parse(message, length, slot" in MAIN,
-      "full Performance-block replies are routed into the MFX cache")
-check("bool sonicell_effect_performance_block_parse" in MFX_C
-      and "message[11u]!=(uint8_t)effect_type" in MFX_C,
-      "Performance-block parser validates slot effect type and parameter metadata")
+# Selector-only MFX workflow: parameter caches, readback, manual recovery,
+# bank navigation and Performance-block parameter routing are intentionally absent.
+check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
+      "MFX effect-type receive and selector range remain wired")
+check("sonicell_effect_param_receive" not in MAIN
+      and "sonicell_effect_param_request_pump" not in MAIN
+      and "sonicell_manual_resync" not in MAIN,
+      "selector-only MFX runtime has no parameter readback, polling or manual resync")
+check("sonicell_effect_performance_block_parse" not in MAIN
+      and "sonicell_effect_param_request_visible_bank" not in MAIN
+      and "sonicell_effect_param_request_bank" not in MAIN,
+      "selector-only MFX runtime has no parameter cache routing or bank navigation")
+check("sonicell_effect_type_request_build" in MFX_C
+      and "sonicell_effect_type_response_parse" in MFX_C
+      and "sonicell_effect_type_turn" in MFX_C,
+      "SonicCell effect selection request, response and encoder-turn helpers remain available")
 
 # Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
 check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
