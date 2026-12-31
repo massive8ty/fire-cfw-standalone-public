@@ -8,7 +8,7 @@
 int main(void)
 {
     uint8_t types[SONICELL_SECTION_COUNT] = {0u, 1u, 2u, 3u};
-    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
+    uint8_t message[17]; /* also holds the 17-byte four-data-byte Chorus DT1 messages */
     uint8_t sources[SONICELL_SOURCE_MESSAGES_MAX];
 
     assert(SONICELL_MFX_TYPE_MAX == 65u);
