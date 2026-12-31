@@ -811,6 +811,7 @@ enum { MODE_STEP, MODE_MUTE, MODE_DRUM };
 static int mode = MODE_STEP;
 static bool mute_cc_view;
 static bool step_cc_view;
+static bool step_cc_chord_active; /* physical side-button + KNOB SELECT chord consumed */
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 /* Output-page values are local working values (no SonicCell readback/polling).
@@ -3459,6 +3460,34 @@ static void row_clear_rt(int p, int rt)
 static void __attribute__((noinline)) handle_events(uint32_t now)
 {
     static bool knob_key;                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
+
+    /* Detect the STEP CC chord from the debounced physical matrix state,
+       independently of event-queue ordering. The row and SELECT press events
+       can be drained in either order; the combination itself is authoritative. */
+    bool chord_select = mode == MODE_STEP && !step_cc_view && !picker_on() &&
+                        fire_held(IN_KNOB_SELECT);
+    int chord_row = -1;
+    if (chord_select) {
+        for (int r = 0; r < VIEW_ROWS; ++r) {
+            if (fire_held(IN_ROWBTN[r])) { chord_row = r; break; }
+        }
+    }
+    if (chord_row >= 0) {
+        int target = step_view_track(chord_row);
+        if (target >= 0 && target < RT_TRACKS) {
+            armed_track = target;
+            step_cc_view = true;
+            step_cc_chord_active = true;
+            held_row = -1;
+            held_row_t = -1;
+            held_row_turned = false;
+            status_brief("STEP CC control");
+            dirty = true;
+        }
+    } else {
+        step_cc_chord_active = false;
+    }
+
     check_hold();
     pads_up_due();
     /* v0.29c: a knob turned while a row button is held counts as "turned" BEFORE the events below, which can include that
@@ -3901,9 +3930,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
         case IN_KNOB_SELECT:
-            /* This is a press action, not a press+release toggle. In STEP
-               CC mode the release event otherwise immediately exits the view. */
-            if (!down) break;
+            /* The physical chord poll above has already entered CC view.
+               Consume this SELECT-down event so it cannot immediately toggle
+               the newly opened view back off. */
+            if (!down || step_cc_chord_active) break;
             if (mode == MODE_DRUM) dirty = true;
             else if (mode == MODE_STEP && !picker_on()) {
                 if (step_cc_view) {
