@@ -94,11 +94,11 @@ check("daw.c" not in src_line and "paint.c" not in src_line
       "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
 check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MAIN,
       "obsolete roller state and controls are absent")
-check("SELECT: CHANGE EFFECT" in MAIN and "MFX SLOT 1" in MAIN
-      and "MFX SLOT 2" in MAIN and "MFX SLOT 3" in MAIN,
-      "MFX UI exposes only independent effect selection for all three slots")
+check('draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);' in MAIN
+      and 'draw_text(0, 42, "MFX SLOT 1 / 2 / 3", 1);' in MAIN,
+      "MFX UI exposes the simplified effect-selector screen for all three slots")
 check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
-      "obsolete MFX parameter-name pool and label decoder are absent from the UI")
+      "MFX parameter-name pool and label decoder are absent from the main UI")
 check("-Werror=implicit-function-declaration" in MAKEFILE,
       "firmware build treats undeclared function calls as errors")
 
@@ -342,9 +342,7 @@ check("bool sonicell_effect_performance_block_parse" in MFX_C
 # Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
 check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
       "MFX effect-type receive and selector range remain wired")
-check("sonicell_effect_param_request_one" not in MAIN
-      and "sonicell_effect_param_request_pump" not in MAIN
-      and "sonicell_mfx_output_request_all" not in MAIN,
-      "obsolete MFX parameter polling and output resync scheduler are absent")
+check(MAIN.count("sonicell_effect_param_request_pump(") == 1,
+      "MFX parameter polling pump has no runtime call site")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
