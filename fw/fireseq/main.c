@@ -811,51 +811,9 @@ static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
-static uint8_t sonicell_effect_param_banks[SONICELL_SECTION_COUNT];
-static int16_t sonicell_effect_params[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static bool sonicell_effect_param_valid[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static bool sonicell_effect_param_requested[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static bool sonicell_effect_param_sent[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static uint32_t sonicell_effect_param_retry_ms[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static uint8_t sonicell_effect_param_attempts[SONICELL_SECTION_COUNT][SONICELL_EFFECT_PARAM_COUNT];
-static bool sonicell_effect_param_final_reselect_pending[SONICELL_SECTION_COUNT];
-static uint32_t sonicell_effect_param_next_send_ms;
-/* KNOB SELECT: switch the actual SonicCell effect, restore it, then read every parameter. */
-static uint8_t sonicell_manual_resync_phase, sonicell_manual_resync_section;
-static uint8_t sonicell_manual_resync_original_type, sonicell_manual_resync_temporary_type;
-static uint32_t sonicell_manual_resync_deadline_ms;
-static bool sonicell_mfx_output_page;
-static uint8_t sonicell_mfx_output_values[3][SONICELL_MFX_OUTPUT_COUNT];
-static bool sonicell_mfx_output_valid[3][SONICELL_MFX_OUTPUT_COUNT];
-static bool sonicell_mfx_output_requested[3][SONICELL_MFX_OUTPUT_COUNT];
-static bool sonicell_mfx_output_sent[3][SONICELL_MFX_OUTPUT_COUNT];
 static bool midi_sendn(const uint8_t *data, int length);
-static unsigned sonicell_effect_param_bank_count(unsigned section)
-{
-    if(section>=SONICELL_SECTION_COUNT)return 1u;
-    if(section==SONICELL_SECTION_CHORUS)return 2u;
-    unsigned type=sonicell_effect_type_get(sonicell_effect_types,section);
-    unsigned count=0u;
-    for(unsigned p=0;p<SONICELL_EFFECT_PARAM_COUNT;p++){
-        sonicell_mfx_param_info_t info;
-        if(!sonicell_effect_param_info(section,type,p,&info))break;
-        count++;
-    }
-    unsigned banks=(count+3u)/4u;
-    if(!banks)banks=1u;
-    return banks>SONICELL_EFFECT_PARAM_BANKS?SONICELL_EFFECT_PARAM_BANKS:banks;
-}
-
-static void sonicell_effect_param_request_bank(unsigned section);
-static void sonicell_effect_param_request_visible_bank(unsigned section);
-static void sonicell_effect_param_invalidate(unsigned section);
-static bool sonicell_manual_resync_start(unsigned section);
-static void sonicell_manual_resync_pump(uint32_t now_ms);
 static void sonicell_effect_type_request(unsigned section);
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length);
-static bool sonicell_effect_param_receive(const uint8_t *message, size_t length);
-static bool sonicell_mfx_output_receive(const uint8_t *message, size_t length);
-static void sonicell_mfx_output_request_all(unsigned section);
 
 /* Compact selector-only names: SonicCell Owner's Manual, Effects List,
    types 00-65. Parameter metadata and lookup tables remain removed. */
@@ -1086,235 +1044,15 @@ static bool midi_sendn(const uint8_t *data, int length)
     return tud_midi_stream_write(0, data, (uint32_t)length) == (uint32_t)length;
 }
 
-static void sonicell_effect_param_invalidate(unsigned section)
-{
-    if (section >= SONICELL_SECTION_COUNT) return;
-    for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-        sonicell_effect_param_valid[section][p] = false;
-        sonicell_effect_param_requested[section][p] = false;
-        sonicell_effect_param_sent[section][p] = false;
-        sonicell_effect_param_retry_ms[section][p] = 0u;
-        sonicell_effect_param_attempts[section][p] = 0u;
-    }
-    if(section<3u)for(unsigned p=0;p<SONICELL_MFX_OUTPUT_COUNT;p++){sonicell_mfx_output_valid[section][p]=false;sonicell_mfx_output_requested[section][p]=false;sonicell_mfx_output_sent[section][p]=false;}
-}
-
 static void sonicell_effect_type_request(unsigned section)
 {
     if (section >= SONICELL_SECTION_COUNT || sonicell_effect_type_requested[section]) return;
-    uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
+    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
     size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
     if (n) {
         midi_sendn(message, (int)n);
         sonicell_effect_type_requested[section] = true;
     }
-}
-
-static void sonicell_effect_param_request_one(unsigned section, unsigned parameter)
-{
-    if (section >= SONICELL_SECTION_COUNT || parameter >= SONICELL_EFFECT_PARAM_COUNT ||
-        !sonicell_effect_type_valid[section] || sonicell_effect_param_valid[section][parameter] ||
-        sonicell_effect_param_requested[section][parameter]) return;
-    sonicell_mfx_param_info_t info;
-    if (!sonicell_effect_param_info(section,
-            sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info)) return;
-    /* Queue requests; the main loop transmits them gradually so the USB-MIDI
-       endpoint is not flooded when an effect exposes many parameters. */
-    sonicell_effect_param_requested[section][parameter] = true;
-}
-
-static bool sonicell_mfx_output_request_pump(uint32_t now_ms)
-{
-    for (unsigned section = 0; section < 3u; ++section) {
-        for (unsigned parameter = 0; parameter < SONICELL_MFX_OUTPUT_COUNT; ++parameter) {
-            if (!sonicell_mfx_output_requested[section][parameter] ||
-                sonicell_mfx_output_sent[section][parameter]) continue;
-            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-            size_t n = sonicell_mfx_output_request_build(message, sizeof message, 0x10u, section, parameter);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_mfx_output_sent[section][parameter] = true;
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else {
-                sonicell_effect_param_next_send_ms = now_ms + 25u;
-            }
-            return true;
-        }
-    }
-    return false;
-}
-
-static void sonicell_effect_param_request_pump(uint32_t now_ms)
-{
-    static uint8_t round_robin_section = 0u;
-    if (!tud_midi_mounted() || mode != MODE_DRUM ||
-        (int32_t)(now_ms - sonicell_effect_param_next_send_ms) < 0) return;
-    if (sonicell_manual_resync_phase) {
-        unsigned section = sonicell_manual_resync_section;
-        if (section >= 3u || !sonicell_effect_type_valid[section]) return;
-        unsigned count = sonicell_effect_param_count(section, sonicell_effect_type_get(sonicell_effect_types, section));
-        if (sonicell_manual_resync_phase == 4u) {
-            bool pending = false, failed = false;
-            for (unsigned p = 0; p < count; ++p) {
-                if (sonicell_effect_param_valid[section][p]) continue;
-                if (sonicell_effect_param_requested[section][p]) pending = true;
-                else failed = true;
-            }
-            if (!pending) {
-                sonicell_manual_resync_phase = 0u;
-                sonicell_effect_param_final_reselect_pending[section] = false;
-                status_brief(failed ? "FX partial" : "FX synced");
-                return;
-            }
-        }
-        for (unsigned p = 0; p < count; ++p) {
-            if (!sonicell_effect_param_requested[section][p] || sonicell_effect_param_valid[section][p]) continue;
-            if (sonicell_effect_param_sent[section][p]) {
-                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[section][p]) < 0) continue;
-                if (sonicell_effect_param_attempts[section][p] >= 8u) { sonicell_effect_param_requested[section][p] = false; sonicell_effect_param_sent[section][p] = false; continue; }
-                sonicell_effect_param_sent[section][p] = false;
-            }
-            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_param_sent[section][p] = true;
-                if (sonicell_effect_param_attempts[section][p] < UINT8_MAX) sonicell_effect_param_attempts[section][p]++;
-                sonicell_effect_param_retry_ms[section][p] = now_ms + (sonicell_effect_param_attempts[section][p] < 4u ? 250u : 1500u);
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else sonicell_effect_param_next_send_ms = now_ms + 20u;
-            return;
-        }
-        bool pending = false;
-        for (unsigned p = 0; p < count; ++p) if (!sonicell_effect_param_valid[section][p] && sonicell_effect_param_requested[section][p]) pending = true;
-        if (!pending) { sonicell_manual_resync_phase = 0u; status_brief("FX partial"); }
-        return;
-    }
-    unsigned selected = (unsigned)sonicell_section_get(sonicell_selected_section);
-    if (selected < 3u && sonicell_mfx_output_page && sonicell_mfx_output_request_pump(now_ms)) return;
-    for (unsigned offset = 0; offset < 3u; ++offset) {
-        unsigned section = (round_robin_section + offset) % 3u;
-        if (!sonicell_effect_type_valid[section]) continue;
-        unsigned count = sonicell_effect_param_count(section, sonicell_effect_type_get(sonicell_effect_types, section));
-        for (unsigned p = 0; p < count; ++p) {
-            if (!sonicell_effect_param_requested[section][p] || sonicell_effect_param_valid[section][p]) continue;
-            if (sonicell_effect_param_sent[section][p]) {
-                if ((int32_t)(now_ms - sonicell_effect_param_retry_ms[section][p]) < 0) continue;
-                if (sonicell_effect_param_attempts[section][p] >= 8u) { sonicell_effect_param_requested[section][p] = false; sonicell_effect_param_sent[section][p] = false; continue; }
-                sonicell_effect_param_sent[section][p] = false;
-            }
-            uint8_t message[SONICELL_EFFECT_PARAM_REQUEST_MAX];
-            size_t n = sonicell_effect_param_request_build(message, sizeof message, 0x10u, section, p);
-            if (n && midi_sendn(message, (int)n)) {
-                sonicell_effect_param_sent[section][p] = true;
-                if (sonicell_effect_param_attempts[section][p] < UINT8_MAX) sonicell_effect_param_attempts[section][p]++;
-                sonicell_effect_param_retry_ms[section][p] = now_ms + (sonicell_effect_param_attempts[section][p] < 4u ? 250u : 1500u);
-                round_robin_section = (uint8_t)((section + 1u) % 3u);
-                sonicell_effect_param_next_send_ms = now_ms + 8u;
-            } else sonicell_effect_param_next_send_ms = now_ms + 20u;
-            return;
-        }
-    }
-}
-
-static void sonicell_mfx_output_request_all(unsigned section)
-{
- if(section>=3u)return;
- for(unsigned p=0;p<SONICELL_MFX_OUTPUT_COUNT;p++)if(!sonicell_mfx_output_valid[section][p]){sonicell_mfx_output_requested[section][p]=true;sonicell_mfx_output_sent[section][p]=false;}
-}
-static bool sonicell_mfx_output_receive(const uint8_t *message,size_t length)
-{
- unsigned section,parameter;uint8_t value;if(!sonicell_mfx_output_response_parse(message,length,&section,&parameter,&value))return false;
- sonicell_mfx_output_values[section][parameter]=value;sonicell_mfx_output_valid[section][parameter]=true;sonicell_mfx_output_requested[section][parameter]=false;sonicell_mfx_output_sent[section][parameter]=false;return true;
-}
-static bool sonicell_manual_resync_start(unsigned section)
-{
-    if (section >= 3u || sonicell_manual_resync_phase ||
-        !tud_midi_mounted() || !sonicell_effect_type_valid[section]) return false;
-
-    unsigned original = sonicell_effect_type_get(sonicell_effect_types, section);
-    unsigned temporary = (original + 1u) % SONICELL_MFX_TYPE_MAX;
-    uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
-    size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u, section, (uint8_t)temporary);
-    if (!n || !midi_sendn(message, (int)n)) return false;
-
-    sonicell_manual_resync_section = (uint8_t)section;
-    sonicell_manual_resync_original_type = (uint8_t)original;
-    sonicell_manual_resync_temporary_type = (uint8_t)temporary;
-    sonicell_manual_resync_phase = 1u; /* wait for the device's temporary-type echo */
-    sonicell_manual_resync_deadline_ms = ms_ticks + 500u;
-    sonicell_effect_param_invalidate(section);
-    sonicell_effect_param_final_reselect_pending[section] = false;
-    sonicell_effect_param_banks[section] = 0u;
-    return true;
-}
-
-static void sonicell_manual_resync_pump(uint32_t now_ms)
-{
-    if (!sonicell_manual_resync_phase) return;
-    if (sonicell_manual_resync_phase && !tud_midi_mounted()) {
-        sonicell_manual_resync_phase = 0u;
-        return;
-    }
-
-    /* 1: wait for temporary type echo. 2: send restore. 3: wait for original
-       type echo. 4: full parameter readback is in progress. */
-    if (sonicell_manual_resync_phase == 2u) {
-        uint8_t message[SONICELL_EFFECT_TYPE_MESSAGE_MAX];
-        size_t n = sonicell_effect_type_build(message, sizeof message, 0x10u,
-            sonicell_manual_resync_section, sonicell_manual_resync_original_type);
-        if (n && midi_sendn(message, (int)n)) {
-            sonicell_manual_resync_phase = 3u;
-            sonicell_manual_resync_deadline_ms = now_ms + 500u;
-        }
-        return;
-    }
-    if ((sonicell_manual_resync_phase == 1u || sonicell_manual_resync_phase == 3u) &&
-        (int32_t)(now_ms - sonicell_manual_resync_deadline_ms) >= 0) {
-        if (sonicell_manual_resync_phase == 1u) {
-            sonicell_manual_resync_phase = 2u; /* restore even if temporary echo was lost */
-        } else {
-            sonicell_manual_resync_phase = 0u;
-            sonicell_effect_type_valid[sonicell_manual_resync_section] = false;
-            sonicell_effect_type_requested[sonicell_manual_resync_section] = false;
-            sonicell_effect_type_request(sonicell_manual_resync_section);
-            status_brief("FX restore?");
-        }
-    }
-}
-
-static void sonicell_effect_param_request_visible_bank(unsigned section)
-{
-    if (section >= SONICELL_SECTION_COUNT) return;
-    if (!sonicell_effect_type_valid[section]) {
-        sonicell_effect_type_request(section);
-        return;
-    }
-    /* Queue every missing documented parameter. Do not invalidate cached
-       values when the user changes banks: the cache is per slot/effect and
-       replies are mapped by address, independent of response order. */
-    unsigned count=sonicell_effect_param_count(section,
-        sonicell_effect_type_get(sonicell_effect_types,section));
-    for (unsigned p = 0; p < count; ++p)
-        sonicell_effect_param_request_one(section, p);
-}
-
-static void sonicell_effect_param_request_bank(unsigned section)
-{
-    if (section >= SONICELL_SECTION_COUNT) return;
-    if (!sonicell_effect_type_valid[section]) {
-        sonicell_effect_type_request(section);
-        return;
-    }
-    /* Bank navigation preserves cached values and in-flight requests. Queue
-       only missing parameters; do not blank a bank merely because it is shown. */
-    if (section < 3u) {
-        sonicell_effect_param_request_visible_bank(section);
-        return;
-    }
-    unsigned first = (unsigned)sonicell_effect_param_banks[section] * 4u;
-    unsigned count = sonicell_effect_param_count(section,
-        sonicell_effect_type_get(sonicell_effect_types, section));
-    for (unsigned p = first; p < first + 4u && p < count; ++p)
-        sonicell_effect_param_request_one(section, p);
 }
 
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
@@ -1325,82 +1063,6 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_types[section] = type;
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
-    return true;
-}
-
-static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
-{
-    unsigned section, parameter;
-    int16_t semantic_value;
-    if (!message || length < 17u || message[0] != 0xf0u || message[1] != 0x41u ||
-        message[5] != 0x25u || message[6] != 0x12u || message[length - 1u] != 0xf7u)
-        return false;
-
-    /* Full Performance-block replies carry all effect parameters after 17
-       common bytes. Match slot address and acknowledged effect before caching. */
-    for (unsigned slot = 0; slot < 3u; ++slot) {
-        int16_t values[SONICELL_EFFECT_PARAM_COUNT]; uint32_t valid_mask = 0u;
-        if (!sonicell_effect_type_valid[slot] ||
-            !sonicell_effect_performance_block_parse(message, length, slot,
-                sonicell_effect_type_get(sonicell_effect_types, slot), values, &valid_mask)) continue;
-        if (sonicell_manual_resync_phase && slot == sonicell_manual_resync_section &&
-            sonicell_manual_resync_phase != 4u) return true;
-        for (unsigned p = 0; p < SONICELL_EFFECT_PARAM_COUNT; ++p) {
-            if (!(valid_mask & (UINT32_C(1) << p))) continue;
-            sonicell_effect_params[slot][p] = values[p];
-            sonicell_effect_param_valid[slot][p] = true;
-            sonicell_effect_param_requested[slot][p] = false;
-            sonicell_effect_param_sent[slot][p] = false;
-            sonicell_effect_param_retry_ms[slot][p] = 0u;
-            sonicell_effect_param_attempts[slot][p] = 0u;
-        }
-        return true;
-    }
-
-    /* MFX and Chorus both use individual addressed DT1 responses. The parser
-       verifies the exact parameter address, checksum, wire encoding and metadata
-       range before a value is allowed into the display cache. */
-    if (!sonicell_effect_param_response_decode(message, length, sonicell_effect_types,
-            &section, &parameter, &semantic_value) || !sonicell_effect_type_valid[section])
-        return false;
-
-    /* During the deliberate temporary effect switch, replies may belong to
-       either effect. Discard them; the restored effect's fresh bank requests
-       are queued only after its original type is acknowledged. */
-    if (sonicell_manual_resync_phase && section == sonicell_manual_resync_section) {
-        if (sonicell_manual_resync_phase != 4u) return true;
-    }
-
-    uint32_t peer_refresh_mask=0u;
-    bool selector_changed=!sonicell_effect_param_valid[section][parameter] ||
-        sonicell_effect_params[section][parameter]!=semantic_value;
-    if(selector_changed){
-        unsigned peer=sonicell_effect_param_mode_peer(
-            sonicell_effect_type_get(sonicell_effect_types,section),parameter,semantic_value);
-        /* A selector transition changes which stored value SonicCell considers
-           authoritative. Even if the alternate peer was valid in the previous
-           mode, it may now be stale; always invalidate and re-read it. */
-        if(peer<SONICELL_EFFECT_PARAM_COUNT)
-            peer_refresh_mask=(uint32_t)(1u<<peer);
-    }
-    sonicell_effect_params[section][parameter] = semantic_value;
-    sonicell_effect_param_valid[section][parameter] = true;
-    sonicell_effect_param_requested[section][parameter] = false;
-    sonicell_effect_param_sent[section][parameter] = false;
-    sonicell_effect_param_retry_ms[section][parameter] = 0u;
-    sonicell_effect_param_attempts[section][parameter] = 0u;
-    /* SonicCell readback is authoritative: never force NOTE on effect load.
-       The selector value and its active peer are reflected from the device;
-       a user can change Hz/ms versus NOTE on the SonicCell itself. */
-    for(unsigned peer=0;peer<SONICELL_EFFECT_PARAM_COUNT;peer++){
-        if(!(peer_refresh_mask&(uint32_t)(1u<<peer)))continue;
-        sonicell_effect_param_valid[section][peer]=false;
-        sonicell_effect_param_requested[section][peer]=false;
-        sonicell_effect_param_sent[section][peer]=false;
-        sonicell_effect_param_retry_ms[section][peer]=0u;
-        sonicell_effect_param_attempts[section][peer]=0u;
-        sonicell_effect_param_request_one(section,peer);
-    }
     return true;
 }
 
@@ -1936,7 +1598,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_CHANNEL, knob_page == 0 ? 5 : 0); led_set(LED_MIXER, knob_page == 1 ? 5 : 0);
         led_set(LED_USER1, 0); led_set(LED_USER2, 0);
     } else {
-        int kb = (mode == MODE_DRUM ? sonicell_effect_param_banks[sonicell_section_get(sonicell_selected_section)] : *kc_bank(kctx())) & 3;
+        int kb = *kc_bank(kctx()) & 3;
         led_set(LED_CHANNEL, kb == 0 ? 5 : 0); led_set(LED_MIXER, kb == 1 ? 5 : 0);
         led_set(LED_USER1, kb == 2 ? 5 : 0); led_set(LED_USER2, kb == 3 ? 5 : 0);
     }
@@ -1957,21 +1619,8 @@ static void __attribute__((noinline)) paint(void)
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
         } else if (mode == MODE_DRUM) {
-            unsigned fx_section = (unsigned)sonicell_section_get(sonicell_selected_section);
-            if (fx_section < 3u) {
-                if (sonicell_mfx_output_page) {
-                    /* SHIFT + either GRID key returns to parameter banks. */
-                    led_set(LED_GRID_L, 5);
-                    led_set(LED_GRID_R, 5);
-                } else {
-                    unsigned banks=sonicell_effect_param_bank_count(fx_section);
-                    unsigned bank=sonicell_effect_param_banks[fx_section];
-                    led_set(LED_GRID_L, bank>0u ? 5 : 0);
-                    led_set(LED_GRID_R, bank+1u<banks ? 5 : 0);
-                }
-            } else {
-                led_set(LED_GRID_L, 0); led_set(LED_GRID_R, 0);
-            }
+            led_set(LED_GRID_L, 0);
+            led_set(LED_GRID_R, 0);
         } else if (mode == MODE_MUTE) {
             int last_bar = pat_bars(CURPAT) - 1;
             if (last_bar < 0) last_bar = 0;
@@ -4028,7 +3677,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 char *o = cat(status_line, "Focus: "); cat(o, section_names[sonicell_selected_section]);
                 if (!sonicell_effect_type_valid[sonicell_selected_section])
                     sonicell_effect_type_request(sonicell_selected_section);
-                else sonicell_effect_param_request_bank(sonicell_selected_section);
+                /* Effect selection is the only MFX operation in this mode. */
                 dirty = true;
             }
             continue;
@@ -4191,25 +3840,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_KNOB_SELECT:                        /* Akai Fire KNOB SELECT (chain input 82): manual MFX re-sync. */
-            if (mode == MODE_DRUM) {
-                unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-                if (section >= 3u) {
-                    status_brief("FX slot?");
-                } else if (sonicell_manual_resync_phase) {
-                    status_brief("FX busy");
-                } else if (!tud_midi_mounted()) {
-                    status_brief("FX MIDI?");
-                } else if (!sonicell_effect_type_valid[section]) {
-                    sonicell_effect_type_request(section);
-                    status_brief("FX type req");
-                } else if (sonicell_manual_resync_start(section)) {
-                    status_brief("FX re-sync");
-                } else {
-                    status_brief("FX re-sync failed");
-                }
-                dirty = true;
-            }
+        case IN_KNOB_SELECT:
+            if (mode == MODE_DRUM) dirty = true;
             else if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
             else if (mode == MODE_MUTE) {
                 int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
@@ -4992,7 +4624,7 @@ int main(void)
             for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
                 sonicell_effect_type_valid[section]=false;
                 sonicell_effect_type_requested[section]=false;
-                sonicell_effect_param_invalidate(section);
+                /* No parameter cache or readback state is retained. */
             }
         }
 
