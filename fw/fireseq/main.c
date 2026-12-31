@@ -2625,7 +2625,7 @@ static void __attribute__((noinline)) render(void)
         if (section < 3u) {
             /* Match the MUTE CC-control OLED: three side-by-side columns,
                short parameter labels above large three-digit values. */
-            static const char *const labels[3] = {"CH SEND", "REV SEND", "OUTPUT"};
+            static const char *const labels[3] = {"DLAY", "REVB", "LEVL"};
             uint8_t values[3] = {sonicell_mfx_chorus_send[section],
                                  sonicell_mfx_reverb_send[section],
                                  sonicell_mfx_output_level[section]};
