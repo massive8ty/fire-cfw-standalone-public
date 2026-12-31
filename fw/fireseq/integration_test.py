@@ -328,11 +328,15 @@ check("*h++ = (char)('0' + type / 10u);" in MAIN
       and "*h++ = (char)('0' + type % 10u);" in MAIN
       and "sonicell_mfx_name(type)" in MAIN,
       "DRUM MFX heading prefixes every effect name with its two-digit 00-65 index")
-check('{"K1 CH SEND", "K2 REV SEND", "K3 OUTPUT"}' in MAIN
+check('{"CH SEND", "REV SEND", "OUTPUT"}' in MAIN
       and "sonicell_mfx_chorus_send[section]" in MAIN
       and "sonicell_mfx_reverb_send[section]" in MAIN
-      and "sonicell_mfx_output_level[section]" in MAIN,
-      "MFX output page renders three horizontal Chorus, Reverb and Output value blocks")
+      and "sonicell_mfx_output_level[section]" in MAIN
+      and "int x = k * 42;" in MAIN
+      and "draw_vline(x + 41, 14, 60);" in MAIN
+      and "int digits[3] = {values[k] / 100" in MAIN
+      and "draw_fill(dx + 1, y" in MAIN,
+      "MFX output page matches the three-column MUTE CC OLED layout with labels, large values and separators")
 check("sonicell_mfx_output_build" in MAIN
       and "SONICELL_MFX_CHORUS_SEND" in MAIN
       and "SONICELL_MFX_REVERB_SEND" in MAIN
