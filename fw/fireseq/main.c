@@ -814,6 +814,13 @@ static bool step_cc_view;
 static bool step_cc_chord_active; /* physical side-button + KNOB SELECT chord consumed */
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
+/* SonicCell's wire order remains authoritative. The Flame presents dotted values
+   interleaved after their straight/triplet neighbours for a more logical scroll.
+   Both mappings are pairwise swaps, so the same table converts in either direction. */
+static const uint8_t chorus_note_flame_to_sonicell[22] = {
+    0u, 1u, 2u, 3u, 5u, 4u, 6u, 8u, 7u, 9u, 11u,
+    10u, 12u, 14u, 13u, 15u, 17u, 16u, 18u, 20u, 19u, 21u
+};
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
 static uint8_t sonicell_chorus_delay_feedback = 98u; /* raw 98 = 0%, manual range -98..+98 */
 /* Output-page values are local working values (no SonicCell readback/polling).
@@ -2503,8 +2510,9 @@ static void __attribute__((noinline)) render(void)
                     int tw = (int)strlen(labels[k]) * 6;
                     draw_text(x + (32 - tw) / 2, 18, labels[k], 1);
                     if (k < 3) {
-                        cat(value, note_labels[sonicell_chorus_delay_note[k] < 22u ?
-                                               sonicell_chorus_delay_note[k] : 0u]);
+                        cat(value, note_labels[chorus_note_flame_to_sonicell[
+                            sonicell_chorus_delay_note[k] < 22u ?
+                            sonicell_chorus_delay_note[k] : 0u]]);
                     } else {
                         int pct = (int)sonicell_chorus_delay_feedback - 98;
                         char *v = cat(value, pct > 0 ? "+" : "");
@@ -4093,12 +4101,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_types[SONICELL_SECTION_CHORUS] == 2u) {
                 uint8_t sysex[17];
                 if (k < 3u) {
-                    int next = (int)sonicell_chorus_delay_note[k] + v;
-                    if (next < 0) next = 0;
-                    if (next > 21) next = 21;
-                    if (next != sonicell_chorus_delay_note[k]) {
-                        size_t n = sonicell_chorus_delay_note_build(sysex, sizeof sysex, 0x10u, k, (uint8_t)next);
-                        if (n && midi_sendn(sysex, (int)n)) sonicell_chorus_delay_note[k] = (uint8_t)next;
+                    int flame_order = (int)sonicell_chorus_delay_note[k];
+                    int next_flame = flame_order + v;
+                    if (next_flame < 0) next_flame = 0;
+                    if (next_flame > 21) next_flame = 21;
+                    if (next_flame != flame_order) {
+                        uint8_t sonicell_order = chorus_note_flame_to_sonicell[next_flame];
+                        size_t n = sonicell_chorus_delay_note_build(sysex, sizeof sysex, 0x10u, k, sonicell_order);
+                        if (n && midi_sendn(sysex, (int)n))
+                            sonicell_chorus_delay_note[k] = sonicell_order;
                     }
                 } else {
                     int next = (int)sonicell_chorus_delay_feedback + v;
