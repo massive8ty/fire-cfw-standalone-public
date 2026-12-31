@@ -2510,9 +2510,11 @@ static void __attribute__((noinline)) render(void)
                     int tw = (int)strlen(labels[k]) * 6;
                     draw_text(x + (32 - tw) / 2, 18, labels[k], 1);
                     if (k < 3) {
-                        cat(value, note_labels[chorus_note_flame_to_sonicell[
-                            sonicell_chorus_delay_note[k] < 22u ?
-                            sonicell_chorus_delay_note[k] : 0u]]);
+                        /* The stored index is already SonicCell's native wire index.
+                           Display its native label directly; the inverse remap is
+                           only for locating the value in Flame's scroll order. */
+                        cat(value, note_labels[sonicell_chorus_delay_note[k] < 22u ?
+                                               sonicell_chorus_delay_note[k] : 0u]);
                     } else {
                         int pct = (int)sonicell_chorus_delay_feedback - 98;
                         cat_int(value, pct);
