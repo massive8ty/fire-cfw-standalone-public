@@ -286,7 +286,8 @@ check("sonicell_sources_sent = false;" in MAIN
 
 # STEP mode latched per-track CC control.
 check("static bool step_cc_view;" in MAIN
-      and "mode == MODE_STEP && held_row >= 0 && held_row_t >= 0" in MAIN
+      and "else if (mode == MODE_STEP && !pick_on)" in MAIN
+      and "else if (held_row >= 0 && held_row_t >= 0 && held_row_t < RT_TRACKS)" in MAIN
       and "armed_track = held_row_t;" in MAIN,
       "STEP side-button plus KNOB SELECT latches CC control to the selected track")
 check("mode == MODE_STEP && step_cc_view" in MAIN
