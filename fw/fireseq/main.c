@@ -857,413 +857,6 @@ static bool sonicell_effect_param_receive(const uint8_t *message, size_t length)
 static bool sonicell_mfx_output_receive(const uint8_t *message, size_t length);
 static void sonicell_mfx_output_request_all(unsigned section);
 
-/* Compact SonicCell MFX parameter labels. Dictionary IDs are shared across effects;
-   each effect stores one-byte indexes. Roland Owner's Manual parameter order, effects 00-65 only. */
-static const char sonicell_mfx_param_pool[] =
-    "\0"
-    "Low Freq\0"
-    "Low Gain\0"
-    "Mid1 Freq\0"
-    "Mid1 Gain\0"
-    "Mid1 Q\0"
-    "Mid2 Freq\0"
-    "Mid2 Gain\0"
-    "Mid2 Q\0"
-    "High Freq\0"
-    "High Gain\0"
-    "Level\0"
-    "Band1 (250Hz\0"
-    "Band2 (500Hz\0"
-    "Band3 (1000H\0"
-    "Band4 (1250H\0"
-    "Band5 (2000H\0"
-    "Band6 (3150H\0"
-    "Band7 (4000H\0"
-    "Band8 (8000H\0"
-    "Q\0"
-    "Boost/Cut Lo\0"
-    "Boost/Cut Mi\0"
-    "Boost/Cut Hi\0"
-    "Anti Phase L\0"
-    "Anti Phase M\0"
-    "Low Boost SW\0"
-    "Low Boost Le\0"
-    "Boost Freq\0"
-    "Boost Gain\0"
-    "Boost Width\0"
-    "Filter Type\0"
-    "Filter Slope\0"
-    "Cutoff Freq\0"
-    "Res\0"
-    "F Gain\0"
-    "Mod SW\0"
-    "Mod Wave\0"
-    "Rate\0"
-    "Depth\0"
-    "Attack\0"
-    "Manual\0"
-    "Peak\0"
-    "Sens\0"
-    "Polarity\0"
-    "Phase\0"
-    "Drive SW\0"
-    "Drive\0"
-    "Vowel 1\0"
-    "Vowel 2\0"
-    "Input Sync\0"
-    "Input Thresh\0"
-    "Speaker\0"
-    "Mic Set\0"
-    "Mic Level\0"
-    "Direct Level\0"
-    "Mix\0"
-    "Mode\0"
-    "X Fbk\0"
-    "Step Rate\0"
-    "Pan\0"
-    "Speed\0"
-    "Freq\0"
-    "Bal\0"
-    "STEP 01\0"
-    "STEP 02\0"
-    "STEP 03\0"
-    "STEP 04\0"
-    "STEP 05\0"
-    "STEP 06\0"
-    "STEP 07\0"
-    "STEP 08\0"
-    "STEP 09\0"
-    "STEP 10\0"
-    "STEP 11\0"
-    "STEP 12\0"
-    "STEP 13\0"
-    "STEP 14\0"
-    "STEP 15\0"
-    "STEP 16\0"
-    "Wf Slow Spee\0"
-    "Wf Fast Spee\0"
-    "Wf Accel\0"
-    "Wf Level\0"
-    "Tw Slow Spee\0"
-    "Tw Fast Spee\0"
-    "Tw Accel\0"
-    "Tw Level\0"
-    "Separation\0"
-    "Brake\0"
-    "Wf Up\0"
-    "Wf Down\0"
-    "Tw Up\0"
-    "Tw Down\0"
-    "Spread\0"
-    "Pre Delay\0"
-    "Fbk\0"
-    "Pre Deviatio\0"
-    "Depth Deviat\0"
-    "Pan Deviatio\0"
-    "Chorus Rate\0"
-    "Chorus Depth\0"
-    "Tremolo Rate\0"
-    "Tremolo Sepa\0"
-    "Tremolo Phas\0"
-    "Output Mode\0"
-    "Split Freq\0"
-    "Low Pre Dela\0"
-    "Low Rate\0"
-    "Low Depth\0"
-    "Low Phase\0"
-    "Low Fbk\0"
-    "High Pre Del\0"
-    "High Rate\0"
-    "High Depth\0"
-    "High Phase\0"
-    "High Fbk\0"
-    "Low Step\0"
-    "High Step\0"
-    "Amp Type\0"
-    "Tone\0"
-    "Amp SW\0"
-    "Preamp SW\0"
-    "Preamp Type\0"
-    "Preamp Volum\0"
-    "Preamp Maste\0"
-    "Preamp Gain\0"
-    "Preamp Bass\0"
-    "Preamp Mid\0"
-    "Preamp Trebl\0"
-    "Presence\0"
-    "Brightness\0"
-    "Speaker SW\0"
-    "Speaker Type\0"
-    "Thresh\0"
-    "Post Gain\0"
-    "Release\0"
-    "Ratio\0"
-    "Hold\0"
-    "Delay Left\0"
-    "Delay Right\0"
-    "Phase Left\0"
-    "Phase Right\0"
-    "Fbk Mode\0"
-    "HF Damp\0"
-    "Delay Time\0"
-    "Reverb Send\0"
-    "Delay1 Fbk\0"
-    "Delay1 HF Da\0"
-    "Delay2\0"
-    "Delay2 Fbk\0"
-    "Delay2 HF Da\0"
-    "Rate Mode\0"
-    "Delay Left M\0"
-    "Delay Right \0"
-    "Delay1 Mode\0"
-    "Delay1 Time\0"
-    "Delay1 Note\0"
-    "Delay2 Mode\0"
-    "Delay2 Time\0"
-    "Delay2 Note\0"
-    "Delay Left m\0"
-    "Delay Left N\0"
-    "Rate Note\0"
-    "Delay Center\0"
-    "Delay3 Time\0"
-    "Delay4 Time\0"
-    "Delay1 Level\0"
-    "Delay2 Level\0"
-    "Delay3 Level\0"
-    "Delay4 Level\0"
-    "Delay1 Pan\0"
-    "Delay2 Pan\0"
-    "Delay3 Pan\0"
-    "Delay4 Pan\0"
-    "Reverb Time\0"
-    "Reverb Fbk\0"
-    "Reverb HF Da\0"
-    "Reverb Pan\0"
-    "Reverb Level\0"
-    "Delay HF Dam\0"
-    "Shuffle Rate\0"
-    "Accel\0"
-    "Pan A\0"
-    "Pan B\0"
-    "Level A\0"
-    "Level B\0"
-    "W/P Noise Ty\0"
-    "W/P Noise LP\0"
-    "W/P Noise Le\0"
-    "Disc Noise T\0"
-    "Disc Noise L\0"
-    "Hum Noise Ty\0"
-    "Hum Noise LP\0"
-    "Hum Noise Le\0"
-    "Pre Fil Type\0"
-    "LoFi Type\0"
-    "Post Fil Typ\0"
-    "Post Fil Cut\0"
-    "Radio Detune\0"
-    "Radio Noise \0"
-    "Repeat Rate\0"
-    "Intensity\0"
-    "Bass\0"
-    "Treble\0"
-    "Head S Pan\0"
-    "Head M Pan\0"
-    "Head L Pan\0"
-    "Tape Distort\0"
-    "Wow/Flutter \0"
-    "Echo Level\0"
-    "Voice Qualit\0"
-    "Coarse\0"
-    "Fine\0"
-    "Signal Disto\0"
-    "Freq Range\0"
-    "Scratch Nois\0"
-    "Dust Noise L\0"
-    "Hiss Noise L\0"
-    "Total Noise \0"
-    "Wow\0"
-    "Flutter\0"
-    "Random\0"
-    "Total Wow/Fl\0"
-    "Type\0"
-    "Gate Time\0"
-    "Pitch 1: Coa\0"
-    "Pitch 1: Fin\0"
-    "Pitch 1: Del\0"
-    "Pitch 1: Fbk\0"
-    "Pitch 1: Pan\0"
-    "Pitch 1: Lev\0"
-    "Pitch 2: Coa\0"
-    "Pitch 2: Fin\0"
-    "Pitch 2: Del\0"
-    "Pitch 2: Fbk\0"
-    "Pitch 2: Pan\0"
-    "Pitch 2: Lev\0"
-;
-static const uint8_t sonicell_mfx_label_offsets_packed[344] = {
-    1, 16, 192, 2, 40, 224, 1, 20, 188, 32, 7, 67, 80, 2, 21, 188, 64, 134, 56, 248, 97, 17, 152, 40, 133, 44, 126, 193, 12, 103, 108, 3, 29, 245, 168, 135, 64, 4, 242, 16, 142, 164, 132, 38, 63, 89, 202, 85, 200, 2, 23, 186, 236, 69, 48, 139, 129, 140, 101, 58, 67, 154, 212, 184, 230, 54, 189, 49, 14, 115, 168, 195, 157, 243, 208, 135, 63, 4, 114, 208, 134, 62, 68, 162, 5, 80, 65, 69, 52, 194, 145, 143, 134, 116, 164, 39, 93, 233, 75, 103, 122, 211, 157, 254, 116, 168, 71, 93, 234, 83, 167, 122, 213, 173, 126, 117, 44, 106, 133, 75, 93, 243, 2, 88, 195, 44, 246, 49, 149, 193, 204, 102, 62, 35, 26, 211, 166, 214, 181, 176, 185, 109, 111, 136, 163, 92, 232, 92, 183, 59, 228, 81, 239, 123, 236, 171, 223, 255, 18, 24, 65, 15, 162, 112, 134, 62, 60, 34, 20, 181, 56, 70, 52, 190, 49, 143, 133, 148, 228, 39, 87, 121, 75, 97, 62, 19, 155, 227, 116, 39, 127, 8, 228, 160, 125, 10, 148, 161, 20, 213, 232, 71, 85, 106, 211, 160, 54, 213, 170, 94, 77, 107, 93, 1, 219, 88, 202, 126, 150, 181, 182, 29, 46, 116, 185, 139, 94, 250, 2, 152, 193, 24, 46, 241, 112, 135, 43, 227, 0, 240, 56, 201, 85, 14, 179, 155, 247, 140, 232, 74, 131, 122, 213, 182, 14, 118, 179, 177, 93, 110, 120, 247, 91, 225, 23, 239, 248, 200, 83, 30, 243, 156, 27, 125, 234, 96, 111, 123, 219, 245, 126, 120, 202, 135, 222, 245, 184, 47, 190, 244, 191, 207, 126, 252, 11, 224, 0, 15, 200, 64, 9, 94, 208, 131, 30, 36, 161, 10, 97, 72, 67, 27, 246, 80, 136, 73, 124, 162, 21, 185, 232, 69, 49, 154, 145, 141, 111, 164, 163, 30, 3, 121, 72, 71, 82, 114, 147, 161, 68, 165, 43, 107, 185, 75
-};
-/* Flattened effect-to-label map: offsets delimit each effect's real parameter list.
-   This removes the unused zero-filled tail of the former 66 x 16 matrix. */
-static const uint8_t sonicell_mfx_param_offsets_packed[83] = {
-    0, 4, 192, 128, 5, 32, 152, 16, 3, 18, 77, 96, 81, 134, 26, 117,
-    4, 178, 200, 36, 154, 192, 98, 11, 47, 204, 112, 115, 206, 61, 1, 49,
-    132, 17, 72, 40, 193, 180, 211, 81, 84, 125, 197, 214, 94, 129, 29, 246,
-    216, 101, 167, 181, 70, 219, 110, 198, 61, 231, 157, 123, 250, 33, 136, 33,
-    138, 53, 10, 185, 36, 149, 98, 202, 169, 103, 160, 133, 74, 170, 169, 170,
-    186, 10, 11
-};
-static const uint8_t sonicell_mfx_param_map[706] = {
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-    16, 17, 18, 19, 20, 11, 21, 22, 23, 24, 25, 26, 27, 28, 29, 11,
-    30, 31, 32, 61, 62, 11, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42,
-    11, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82,
-    83, 41, 43, 34, 35, 37, 38, 11, 45, 58, 61, 62, 11, 33, 43, 44,
-    45, 46, 40, 41, 47, 61, 62, 11, 48, 49, 50, 51, 40, 41, 52, 53,
-    43, 61, 62, 64, 11, 54, 55, 56, 57, 11, 59, 43, 40, 41, 46, 36,
-    60, 58, 61, 62, 11, 59, 43, 40, 41, 46, 36, 60, 63, 58, 61, 62,
-    11, 59, 43, 40, 41, 36, 58, 64, 61, 62, 11, 59, 65, 36, 58, 64,
-    61, 62, 11, 66, 45, 46, 61, 62, 67, 11, 68, 69, 70, 71, 72, 73,
-    74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 41, 43, 2, 10, 67, 11,
-    39, 40, 41, 61, 62, 11, 39, 40, 41, 61, 62, 11, 68, 69, 70, 71,
-    72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 68, 69, 70, 71,
-    72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 65, 84, 85, 86,
-    87, 88, 89, 90, 91, 92, 11, 65, 93, 84, 85, 94, 95, 87, 88, 89,
-    96, 97, 91, 98, 61, 62, 11, 33, 35, 99, 40, 41, 47, 61, 62, 67,
-    11, 33, 35, 99, 40, 41, 47, 100, 61, 62, 67, 11, 33, 35, 99, 40,
-    41, 47, 100, 63, 61, 62, 67, 11, 99, 40, 41, 101, 102, 103, 67, 11,
-    99, 104, 105, 106, 107, 108, 67, 11, 99, 40, 41, 47, 61, 62, 67, 11,
-    33, 35, 99, 40, 41, 47, 109, 61, 62, 67, 11, 33, 35, 99, 40, 41,
-    47, 100, 109, 61, 62, 67, 11, 33, 35, 99, 40, 41, 47, 100, 63, 109,
-    61, 62, 67, 11, 110, 111, 112, 113, 114, 116, 117, 118, 119, 67, 11, 110,
-    111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 67, 11, 110, 111, 112, 113,
-    114, 115, 121, 116, 117, 118, 119, 120, 122, 67, 11, 49, 123, 61, 62, 64,
-    11, 49, 123, 61, 62, 64, 11, 49, 124, 125, 123, 61, 62, 64, 11, 49,
-    124, 125, 123, 61, 62, 64, 11, 126, 127, 128, 129, 130, 131, 132, 133, 134,
-    135, 136, 137, 138, 139, 140, 64, 42, 141, 142, 61, 62, 11, 143, 141, 144,
-    142, 61, 62, 11, 141, 59, 42, 145, 143, 67, 11, 146, 147, 148, 149, 150,
-    100, 151, 61, 62, 67, 11, 152, 47, 100, 151, 64, 61, 62, 67, 11, 162,
-    163, 164, 154, 155, 165, 166, 167, 157, 158, 64, 61, 62, 67, 11, 160, 168,
-    169, 161, 170, 171, 150, 100, 151, 159, 40, 172, 41, 47, 61, 62, 146, 147,
-    174, 100, 151, 177, 178, 179, 61, 62, 67, 11, 163, 166, 175, 176, 100, 151,
-    177, 178, 179, 180, 61, 62, 67, 11, 163, 166, 175, 176, 100, 151, 181, 182,
-    183, 184, 177, 178, 179, 180, 61, 62, 141, 185, 186, 187, 188, 189, 163, 166,
-    175, 154, 190, 181, 182, 177, 178, 61, 152, 191, 192, 100, 151, 193, 194, 195,
-    196, 61, 62, 67, 11, 146, 147, 174, 100, 151, 177, 178, 179, 109, 61, 62,
-    67, 11, 152, 192, 100, 151, 64, 61, 62, 67, 11, 152, 192, 100, 151, 64,
-    61, 62, 67, 11, 59, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222,
-    140, 11, 207, 33, 35, 197, 198, 199, 200, 201, 202, 203, 204, 205, 61, 62,
-    67, 11, 206, 207, 208, 209, 61, 62, 67, 11, 207, 33, 35, 210, 211, 67,
-    11, 223, 215, 67, 11, 226, 227, 200, 228, 229, 230, 231, 232, 233, 234, 235,
-    67, 11, 224, 225, 152, 100, 61, 62, 67, 11, 238, 239, 240, 241, 242, 243,
-    244, 245, 246, 247, 248, 249, 61, 62, 67, 11, 68, 69, 70, 71, 72, 73,
-    74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 236, 99, 185, 151, 61, 62,
-    67, 11
-};
-static uint16_t sonicell_mfx_label_offset(uint8_t id)
-{
-    if(!id)return 0u;
-    unsigned bit=(unsigned)id*11u,byte=bit>>3,shift=bit&7u;
-    uint32_t word=(uint32_t)sonicell_mfx_label_offsets_packed[byte]|
-                  ((uint16_t)sonicell_mfx_label_offsets_packed[byte+1u]<<8);
-    if(shift>5u)word|=(uint32_t)sonicell_mfx_label_offsets_packed[byte+2u]<<16;
-    uint16_t offset=(uint16_t)((word>>shift)&0x07ffu);
-    return offset ? (uint16_t)(offset-1u) : 0u;
-}
-static uint16_t sonicell_mfx_param_offset(uint8_t type)
-{
-    unsigned bit=(unsigned)type*10u,byte=bit>>3,shift=bit&7u;
-    uint16_t word=(uint16_t)sonicell_mfx_param_offsets_packed[byte]|
-                  ((uint16_t)sonicell_mfx_param_offsets_packed[byte+1u]<<8);
-    return (uint16_t)((word>>shift)&0x03ffu);
-}
-
-static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter);
-static const char *sonicell_effect_param_label(unsigned section,unsigned type,unsigned parameter)
-{
-    if(section!=SONICELL_SECTION_CHORUS)return sonicell_mfx_param_label(type,parameter);
-    uint8_t id=sonicell_effect_param_label_id(section,type,parameter);
-    return id?sonicell_mfx_param_pool+sonicell_mfx_label_offset(id):"";
-}
-
-static const char *sonicell_mfx_param_label(unsigned type, unsigned parameter)
-{
-    if (type == 0u || type >= 66u) return "";
-    unsigned first=sonicell_mfx_param_offset((uint8_t)type);
-    unsigned count=sonicell_mfx_param_offset((uint8_t)(type+1u))-first;
-    if(parameter>=count)return "";
-    uint8_t id=sonicell_mfx_param_map[first+parameter];
-    if(!id||id>=250u)return "";
-    return sonicell_mfx_param_pool+sonicell_mfx_label_offset(id);
-}
-
-/* Parameter label maps follow Roland's documented order, including sequence-wide controls after each 16-step block. */
-static const char sonicell_mfx_names[] =
-    "THRU\0"
-    "EQUALIZER\0"
-    "SPECTRUM\0"
-    "ISOLATOR\0"
-    "LOW BOOST\0"
-    "SUPER FILTER\0"
-    "STEP FILTER\0"
-    "ENHANCER\0"
-    "AUTO WAH\0"
-    "HUMANIZER\0"
-    "SPEAKER SIM\0"
-    "PHASER\0"
-    "STEP PHASER\0"
-    "MLT STG PHASER\0"
-    "INFINITE PHASER\0"
-    "RING MOD\0"
-    "STEP RING MOD\0"
-    "TREMOLO\0"
-    "AUTO PAN\0"
-    "STEP PAN\0"
-    "SLICER\0"
-    "ROTARY\0"
-    "VK ROTARY\0"
-    "CHORUS\0"
-    "FLANGER\0"
-    "STEP FLANGER\0"
-    "HEXA-CHORUS\0"
-    "TREMOLO CHO\0"
-    "SPACE-D\0"
-    "3D CHORUS\0"
-    "3D FLANGER\0"
-    "3D STEP FLN\0"
-    "2BAND CHORUS\0"
-    "2BAND FLANGER\0"
-    "2BAND STEP FLN\0"
-    "OVERDRIVE\0"
-    "DISTORTION\0"
-    "VS OVERDRIVE\0"
-    "VS DISTORTION\0"
-    "GUITAR AMP\0"
-    "COMPRESSOR\0"
-    "LIMITER\0"
-    "GATE\0"
-    "DELAY\0"
-    "LONG DELAY\0"
-    "SERIAL DELAY\0"
-    "MOD DELAY\0"
-    "3TAP PAN DLY\0"
-    "4TAP PAN DLY\0"
-    "MULTI TAP DLY\0"
-    "REVERSE DLY\0"
-    "SHUFFLE DLY\0"
-    "3D DELAY\0"
-    "TIME CTRL DLY\0"
-    "LONG T CTRL\0"
-    "TAPE ECHO\0"
-    "LOFI NOISE\0"
-    "LOFI COMP\0"
-    "LOFI RADIO\0"
-    "TELEPHONE\0"
-    "PHONOGRAPH\0"
-    "PITCH SHIFT\0"
-    "2VOI PCH SHIFT\0"
-    "STEP PCH SHIFT\0"
-    "REVERB\0"
-    "GATED REVERB";
 static const char *sonicell_mfx_name(unsigned type)
 {
     const char *name=sonicell_mfx_names;
@@ -3230,9 +2823,8 @@ static void __attribute__((noinline)) render(void)
     /* DRUM owns the complete 128x64 display: no generic sequencer header underneath. */
     if (mode == MODE_DRUM) {
         unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-        unsigned bank = sonicell_effect_param_banks[section] % sonicell_effect_param_bank_count(section);
         static const char *const chorus_names[4] = {"Off", "Chorus", "Delay", "GM2 Chorus"};
-        char heading[24] = {0}, value[16];
+        char heading[24] = {0};
         char *h = heading;
         if (sonicell_effect_type_valid[section]) {
             unsigned type = sonicell_effect_type_get(sonicell_effect_types, section);
@@ -3246,37 +2838,8 @@ static void __attribute__((noinline)) render(void)
         } else cat(h, "Reading...");
         draw_text(0, 1, heading, 1);
         draw_hline(0, 127, 12);
-        if(section<3u && sonicell_mfx_output_page){static const uint8_t order[3]={1u,2u,0u};static const char *const labels[3]={"CHORUS SEND","REVERB SEND","OUTPUT"};for(unsigned k=0;k<3u;k++){unsigned p=order[k];int y=20+(int)k*14;char number[8];draw_text(0,y,labels[k],1);if(sonicell_mfx_output_valid[section][p]){char *q=number;q=cat_int(q,sonicell_mfx_output_values[section][p]);draw_text(88,y,number,1);}else draw_text(88,y,"--",1);}return;}
-        /* Four equal horizontal columns mirror the MUTE CC-bank inspector:
-           each physical knob owns one column, with the current bank's four
-           SonicCell parameters shown as a compact label/value pair. */
-        for (unsigned k = 0; k < 4u; ++k) {
-            unsigned parameter = bank * 4u + k;
-            int x = (int)k * 32;
-            const char *label = sonicell_effect_param_label(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter);
-            sonicell_mfx_param_info_t info;
-            bool native = sonicell_effect_param_info(section, sonicell_effect_type_get(sonicell_effect_types, section), parameter, &info);
-            if (label[0] && native) {
-                char compact_label[6], shown[16];
-                sonicell_mfx_param_label_compact(label, compact_label);
-                int label_width = (int)strlen(compact_label) * 6;
-                draw_text(x + (32 - label_width) / 2, 19, compact_label, 1);
-                if (sonicell_effect_param_valid[section][parameter]) {
-                    (void)sonicell_mfx_param_format(&info, sonicell_effect_params[section][parameter], shown, sizeof shown);
-                    /* Remove the separator before units so common values such as -13 dB fit. */
-                    char compact_value[16]; unsigned out = 0u;
-                    for (unsigned i = 0; shown[i] && out < 5u; ++i)
-                        if (shown[i] != ' ') compact_value[out++] = shown[i];
-                    compact_value[out] = '\0';
-                    int value_width = (int)out * 6;
-                    draw_text(x + (32 - value_width) / 2, 41, compact_value, 1);
-                } else {
-                    draw_text(x + 7, 41, "--", 1);
-                }
-            }
-            /* Leave columns beyond this effect's documented parameter count empty. */
-            if (k < 3u) draw_vline(x + 31, 14, 60);
-        }
+        draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);
+        draw_text(0, 42, "MFX SLOT 1 / 2 / 3", 1);
         return;
     }
     if (pop_kind && ms_ticks - pop_ms < 1200) {      /* tempo / swing: the number, big, for a moment after a change */
@@ -4224,28 +3787,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
     while ((e = fire_event()) >= 0) {
         int idx = e & 0x7F;
         bool down = e & 0x80;
-        /* Akai Fire KNOB SELECT is input 82 (IN_SELECT). Handle it before
-           patch/picker/overlay dispatch can consume the press. In DRUM mode
-           this physical button is the explicit SonicCell MFX refresh action. */
-        if (idx == IN_KNOB_SELECT && down && mode == MODE_DRUM) {
-            unsigned section = (unsigned)sonicell_section_get(sonicell_selected_section);
-            if (section >= 3u) {
-                status_brief("FX slot?");
-            } else if (sonicell_manual_resync_phase) {
-                status_brief("FX busy");
-            } else if (!tud_midi_mounted()) {
-                status_brief("FX MIDI?");
-            } else if (!sonicell_effect_type_valid[section]) {
-                sonicell_effect_type_request(section);
-                status_brief("FX type req");
-            } else if (sonicell_manual_resync_start(section)) {
-                status_brief("FX re-sync");
-            } else {
-                status_brief("FX re-sync failed");
-            }
-            dirty = true;
-            continue;
-        }
+        /* SELECT encoder rotation is the only MFX editing control. */
+
         int pad = pad_of_input(idx);
         if (patch_view) {
             if (pad >= 0) {
@@ -4593,23 +4136,8 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
         case IN_GRID_L:
         case IN_GRID_R:
             if (mode == MODE_DRUM) {
-                unsigned section=(unsigned)sonicell_section_get(sonicell_selected_section);
-                if (section < 3u && fire_held(IN_SHIFT)) {
-                    /* SHIFT + GRID toggles the retained FX output/send page. */
-                    sonicell_mfx_output_page=!sonicell_mfx_output_page;
-                    if (sonicell_mfx_output_page) sonicell_mfx_output_request_all(section);
-                    dirty=true;
-                } else if (!sonicell_mfx_output_page) {
-                    unsigned banks=sonicell_effect_param_bank_count(section);
-                    unsigned bank=sonicell_effect_param_banks[section];
-                    if (idx==IN_GRID_L && bank>0u) bank--;
-                    if (idx==IN_GRID_R && bank+1u<banks) bank++;
-                    if (bank!=sonicell_effect_param_banks[section]) {
-                        sonicell_effect_param_banks[section]=(uint8_t)bank;
-                        sonicell_effect_param_request_visible_bank(section);
-                    }
-                    dirty=true;
-                }
+                /* MFX is an effect selector only; GRID does not page parameters. */
+                dirty = true;
             }
             else if (mode == MODE_STEP && held_row >= 0 && row_clear_ok()) {
                 rt_track_length_step(held_row_t, idx == IN_GRID_R ? 1 : -1);
@@ -4730,16 +4258,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             n = sonicell_effect_type_turn(sonicell_effect_types, section, d,
                                           sysex, sizeof sysex, 0x10u);
             if (n) {
-                /* A new effect always opens on its first four-parameter bank. */
-                sonicell_effect_param_banks[section] = 0u;
-                sonicell_effect_param_final_reselect_pending[section] = false;
-                /* Do not invent zero-valued parameters after changing an effect.
-                   Wait for the SonicCell's type and parameter readback instead. */
                 midi_sendn(sysex, (int)n);
-                sonicell_effect_type_valid[section] = false;
+                sonicell_effect_type_valid[section] = true;
                 sonicell_effect_type_requested[section] = false;
-                sonicell_effect_param_invalidate(section);
-                sonicell_effect_type_request(section);
             }
             {
                 char *o = cat(status_line, section == SONICELL_SECTION_CHORUS ? "Chorus type " : "MFX type ");
@@ -5489,8 +5010,7 @@ int main(void)
                 menu_toast_set("WRITE failed");
             }
         } else {
-            sonicell_manual_resync_pump(ms_ticks);
-            sonicell_effect_param_request_pump(ms_ticks);
+            /* Effect selection is outbound-only; no parameter metadata/readback scheduler. */
             patch_name_request_pump(ms_ticks);
             user_performance_scan_pump(ms_ticks);
         }
