@@ -2488,10 +2488,10 @@ static void __attribute__((noinline)) render(void)
         if (section == SONICELL_SECTION_CHORUS) {
             if (type == 2u) {
                 static const char *const note_labels[22] = {
-                    "1/64T", "1/64", "1/32T", "1/32", "1/16T", "D32",
-                    "1/16", "D16", "1/8T", "1/8", "D8", "1/4T",
-                    "1/4", "D4", "1/2T", "1/2", "D2", "1/1T",
-                    "1/1", "D1", "2/1T", "2/1"
+                    "1/64T", "1/64", "1/32T", "1/32", "1/16T", "1/32.",
+                    "1/16", "1/16.", "1/8T", "1/8", "1/8.", "1/4T",
+                    "1/4", "1/4.", "1/2T", "1/2", "1/2.", "1/1T",
+                    "1/1", "1/1.", "2/1T", "2/1"
                 };
                 static const char *const labels[4] = {"LEFT", "CENTR", "RIGHT", "FBCK"};
                 h = cat(h, "CHORUS DELAY");
@@ -4093,7 +4093,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 sonicell_effect_types[SONICELL_SECTION_CHORUS] == 2u) {
                 uint8_t sysex[17];
                 if (k < 3u) {
-                    int next = (int)sonicell_chorus_delay_note[k] + (v > 0 ? 1 : -1);
+                    int next = (int)sonicell_chorus_delay_note[k] + v;
                     if (next < 0) next = 0;
                     if (next > 21) next = 21;
                     if (next != sonicell_chorus_delay_note[k]) {
@@ -4101,7 +4101,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                         if (n && midi_sendn(sysex, (int)n)) sonicell_chorus_delay_note[k] = (uint8_t)next;
                     }
                 } else {
-                    int next = (int)sonicell_chorus_delay_feedback + (v > 0 ? 1 : -1);
+                    int next = (int)sonicell_chorus_delay_feedback + v;
                     if (next < 0) next = 0;
                     if (next > 196) next = 196;
                     if (next != sonicell_chorus_delay_feedback) {
