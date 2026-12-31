@@ -4176,10 +4176,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                             sonicell_chorus_delay_note[k] = sonicell_order;
                     }
                 } else {
-                    /* SonicCell feedback changes in two-unit increments (-98..+98). */
+                    /* One SonicCell wire step displays two percent; clamp at +98 (wire offset 98). */
                     int next = (int)sonicell_chorus_delay_feedback + v;
                     if (next < 0) next = 0;
-                    if (next > 196) next = 196;
+                    if (next > 98) next = 98;
                     if (next != sonicell_chorus_delay_feedback) {
                         size_t n = sonicell_chorus_delay_feedback_build(sysex, sizeof sysex, 0x10u, (uint8_t)next);
                         if (n && midi_sendn(sysex, (int)n)) sonicell_chorus_delay_feedback = (uint8_t)next;
