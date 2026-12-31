@@ -2686,8 +2686,7 @@ static void __attribute__((noinline)) render(void)
             if (rt >= 0) {
                 char heading[32];
                 o = cat(heading, track_name_rt(rt));
-                o = cat(o, "  CH "); cat_int(o, rt_channel(rt));
-                o = cat(o, "  CC "); cat_int(o, bank + 1);
+                o = cat(o, " CH"); cat_int(o, rt_channel(rt));
                 draw_text(2, 1, heading, 1);
                 draw_hline(0, 127, 10);
                 for (int k = 0; k < 4; k++) {
@@ -3504,7 +3503,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
        independently of event-queue ordering. The row and SELECT press events
        can be drained in either order; the combination itself is authoritative. */
     bool chord_select = mode == MODE_STEP && !step_cc_view && !picker_on() &&
-                        fire_held(IN_KNOB_SELECT);
+                        fire_held(IN_SELECT);
     int chord_row = -1;
     if (chord_select) {
         for (int r = 0; r < VIEW_ROWS; ++r) {
@@ -3985,22 +3984,18 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             dirty = true;
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
-        case IN_KNOB_SELECT:
-            /* The physical chord poll above has already entered CC view.
-               Consume this SELECT-down event so it cannot immediately toggle
-               the newly opened view back off. */
+        case IN_SELECT:
+            /* Right-hand SELECT encoder push + a side button enters/exits
+               STEP CC control. The rectangular KNOB SELECT button is a
+               separate control and must not participate in this chord. */
             if (!down || step_cc_chord_active) break;
-            if (mode == MODE_DRUM) dirty = true;
-            else if (mode == MODE_STEP && !picker_on()) {
+            if (mode == MODE_STEP && !picker_on()) {
                 if (step_cc_view) {
                     step_cc_view = false;
                     armed_track = -1;
                     status_brief("STEP lanes");
                 } else {
                     int side_row = -1;
-                    /* Read the physical debounced button state at SELECT time.
-                       The event queue may have consumed the row-down event before
-                       the encoder push arrives, so held_row alone is not reliable. */
                     for (int r = 0; r < VIEW_ROWS; ++r) {
                         if (fire_held(IN_ROWBTN[r])) { side_row = r; break; }
                     }
@@ -4013,33 +4008,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                         held_row_t = -1;
                         held_row_turned = false;
                         status_brief("STEP CC control");
-                    } else if (pick_on) {
-                        pick_on = false;
-                        status_brief("done");
-                    } else {
-                        audition_on = !audition_on;
-                        status_brief(audition_on ? "Audition ON" : "Audition OFF");
                     }
                 }
                 dirty = true;
-            }
-            else if (pick_on) { pick_on = false; status_brief("done"); dirty = true; }
-            else if (mode == MODE_MUTE) {
-                int rt = armed_track >= 0 && armed_track < RT_TRACKS ? armed_track :
-                         held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks) ? held_mute_track : -1;
-                if (rt >= 0) {
-                    patch_view = true; patch_target_track = rt; patch_rhythm_active = false;
-                    patch_synth_sel = 0; patch_index = 1;
-                    patch_send_selected();
-                    if (held_mute_track == rt) { held_mute_used = true; held_mute_pending = false; }
-                    dirty = true;
-                }
-            }
-            else if (step_mod()) { jump_tracks(); step_used = true; }
-            else if (mode == MODE_STEP && !picker_on()) {
-                audition_on = !audition_on;
-                status_brief(audition_on ? "Audition ON" : "Audition OFF");
-            }
+            } else if (mode == MODE_DRUM) dirty = true;
             break;
         case IN_ALT:                                /* v0.40f: a row button held (ALT blinking): clear that row's track */
             if (row_clear_ok()) { row_clear_rt(CURPAT, held_row_t); held_row_turned = true; }   /* turned: letting go is not a mute tap */
