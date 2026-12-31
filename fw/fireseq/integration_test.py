@@ -128,6 +128,10 @@ check("rhythm ? 0x10u : 0u" in PATCH_NAME_C
 # MFX selector retains the effect-name list but no parameter metadata dictionaries.
 check("sonicell_mfx_names" in MAIN,
       "SonicCell effect-name list remains available to the SELECT effect browser")
+name_table = MAIN.split("static const char sonicell_mfx_names[] =", 1)[1].split(
+    "static const char *sonicell_mfx_name", 1)[0]
+check(r'"THRU\0"' in name_table and r"\\0" not in name_table,
+      "SonicCell MFX effect names use real C NUL terminators, not literal backslash-zero text")
 check("sonicell_mfx_param_pool" not in MAIN and "sonicell_mfx_label_offset" not in MAIN,
       "obsolete MFX parameter-name and label lookup mappings are absent from the main UI")
 
