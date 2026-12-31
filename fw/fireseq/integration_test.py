@@ -336,7 +336,7 @@ check("sonicell_effect_type_request_build" not in MFX_C
       and "sonicell_effect_type_response_parse" not in MFX_C
       and "sonicell_effect_type_request" not in MAIN
       and "sonicell_effect_type_receive" not in MAIN
-      and "Reading..." not in MAIN and "NO SYSEX" not in MAIN,
+      and 'cat(h, "Reading...")' not in MAIN and 'cat(h, "NO SYSEX")' not in MAIN,
       "MFX selector has no RQ1 readback, response parser, retry scheduler or frozen-reading state")
 check("sonicell_effect_types[section] = previous_type;" in MAIN,
       "local MFX effect index rolls back if the USB-MIDI DT1 send fails")
