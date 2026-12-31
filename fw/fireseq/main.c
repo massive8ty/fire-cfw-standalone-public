@@ -814,11 +814,11 @@ static bool step_cc_view;
 static bool step_cc_chord_active; /* physical side-button + KNOB SELECT chord consumed */
 static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
-/* SonicCell wire index -> Flame visual index. The reorder is a set of
-   pairwise swaps, so this same lookup also converts Flame index -> wire index. */
+/* SonicCell wire index -> Flame visual index. Only exchange the
+   1/16T and 1/32. positions; all other visual positions stay unchanged. */
 static const uint8_t chorus_note_wire_to_flame[22] = {
-    0u, 1u, 2u, 3u, 5u, 4u, 6u, 8u, 7u, 9u, 11u,
-    10u, 12u, 14u, 13u, 15u, 17u, 16u, 18u, 20u, 19u, 21u
+    0u, 1u, 2u, 3u, 5u, 4u, 6u, 7u, 8u, 9u, 10u,
+    11u, 12u, 13u, 14u, 15u, 16u, 17u, 18u, 19u, 20u, 21u
 };
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
 static uint8_t sonicell_chorus_delay_feedback = 0u; /* wire offset from the minimum; Flame displays -98 + 2 per wire step */
