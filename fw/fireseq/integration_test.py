@@ -343,7 +343,7 @@ check("sonicell_effect_param_invalidate(section);" in resync_start_body
 
 # JOB 871: preserve bank cache and accept complete MFX Performance-block replies.
 bank_start = MAIN.rfind("static void sonicell_effect_param_request_bank(unsigned section)")
-bank_end = MAIN.find("\\nstatic bool sonicell_effect_type_receive", bank_start)
+bank_end = MAIN.find("\nstatic bool sonicell_effect_type_receive", bank_start)
 bank_body = MAIN[bank_start:bank_end] if bank_start >= 0 and bank_end > bank_start else ""
 check("sonicell_effect_param_request_visible_bank(section);" in bank_body
       and "sonicell_effect_param_valid[section][p] = false;" not in bank_body,
