@@ -152,9 +152,12 @@ check("else if (mode == MODE_DRUM)" in MAIN
       and "SONICELL_MFX_TYPE_MAX 65u" in MFX_H,
       "SELECT scrolls the independently stored active MFX1/2/3 effect across types 0-65")
 check("if (mode == MODE_DRUM)" in MAIN
-      and "Four parameter knobs and bank mappings are intentionally disabled." in MAIN
+      and "sonicell_mfx_output_build(sysex, sizeof sysex, 0x10u" in MAIN
+      and "SONICELL_MFX_CHORUS_SEND" in MAIN
+      and "SONICELL_MFX_REVERB_SEND" in MAIN
+      and "SONICELL_MFX_OUTPUT_LEVEL" in MAIN
       and "sonicell_effect_param_receive" not in MAIN,
-      "four MFX parameter knobs and their parameter synchronisation remain removed")
+      "DRUM knob 1-3 control only the three MFX output sends/level; effect-parameter editing and readback remain removed")
 
 check("case IN_KNOB_SELECT:\n            /* This is a press action" in MAIN
       and "if (!down) break;" in MAIN
