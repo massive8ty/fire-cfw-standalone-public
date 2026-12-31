@@ -815,6 +815,8 @@ static uint8_t sonicell_selected_section = SONICELL_SECTION_MFX1;
 static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_valid[SONICELL_SECTION_COUNT];
 static bool sonicell_effect_type_requested[SONICELL_SECTION_COUNT];
+static uint32_t sonicell_effect_type_request_due[SONICELL_SECTION_COUNT];
+static uint8_t sonicell_effect_type_request_attempts[SONICELL_SECTION_COUNT];
 static bool midi_sendn(const uint8_t *data, int length);
 static void sonicell_effect_type_request(unsigned section);
 static bool sonicell_effect_type_receive(const uint8_t *message, size_t length);
@@ -1077,6 +1079,20 @@ static void sonicell_effect_type_request(unsigned section)
     size_t n = sonicell_effect_type_request_build(message, sizeof message, 0x10u, section);
     if (n && midi_sendn(message, (int)n)) {
         sonicell_effect_type_requested[section] = true;
+        sonicell_effect_type_request_due[section] = ms_ticks + 500u;
+    }
+}
+
+static void sonicell_effect_type_request_pump(uint32_t now_ms)
+{
+    for (unsigned section = 0; section < SONICELL_SECTION_COUNT; ++section) {
+        if (!sonicell_effect_type_requested[section] ||
+            (int32_t)(now_ms - sonicell_effect_type_request_due[section]) < 0) continue;
+        sonicell_effect_type_requested[section] = false;
+        if (sonicell_effect_type_request_attempts[section] < 3u) {
+            ++sonicell_effect_type_request_attempts[section];
+            sonicell_effect_type_request(section);
+        }
     }
 }
 
@@ -1088,6 +1104,8 @@ static bool sonicell_effect_type_receive(const uint8_t *message, size_t length)
     sonicell_effect_types[section] = type;
     sonicell_effect_type_valid[section] = true;
     sonicell_effect_type_requested[section] = false;
+    sonicell_effect_type_request_attempts[section] = 0u;
+    sonicell_effect_type_request_due[section] = 0u;
     return true;
 }
 
@@ -2506,7 +2524,10 @@ static void __attribute__((noinline)) render(void)
             if (section == SONICELL_SECTION_CHORUS) h = cat(h, chorus_names[type < 4u ? type : 0u]);
             else if (type < 66u) h = cat(h, sonicell_mfx_name(type));
             else h = cat(h, "UNKNOWN");
-        } else cat(h, "Reading...");
+        } else if (sonicell_effect_type_request_attempts[section] >= 3u &&
+                   !sonicell_effect_type_requested[section]) cat(h, "NO SYSEX");
+        else if (sonicell_effect_type_requested[section]) cat(h, "Reading...");
+        else cat(h, "SELECT to read");
         draw_text(0, 1, heading, 1);
         return;
     }
@@ -4640,6 +4661,7 @@ int main(void)
             user_performance_scan_pump(ms_ticks);
         }
         sonicell_part_route_pump();
+        sonicell_effect_type_request_pump(ms_ticks);
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
            A reconnect clears the latch so the host can receive the settings again. */
         static bool sonicell_sources_sent;
@@ -4663,6 +4685,8 @@ int main(void)
             for(unsigned section=0;section<SONICELL_SECTION_COUNT;section++) {
                 sonicell_effect_type_valid[section]=false;
                 sonicell_effect_type_requested[section]=false;
+                sonicell_effect_type_request_attempts[section]=0u;
+                sonicell_effect_type_request_due[section]=0u;
                 /* No parameter cache or readback state is retained. */
             }
         }
