@@ -60,6 +60,7 @@ size_t sonicell_effect_param_bulk_write_build(uint8_t *out, size_t capacity, uin
     const int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t valid_mask);
 size_t sonicell_effect_param_bulk_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned effect_type);
 bool sonicell_effect_param_bulk_response_parse(const uint8_t *message, size_t length, unsigned section, unsigned effect_type, int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t *valid_mask);
+bool sonicell_effect_performance_block_parse(const uint8_t *message, size_t length, unsigned section, unsigned effect_type, int16_t values[SONICELL_EFFECT_PARAM_COUNT], uint32_t *valid_mask);
 bool sonicell_mfx_output_address(unsigned section, unsigned parameter, uint8_t address[4]);
 size_t sonicell_mfx_output_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter, uint8_t value);
 size_t sonicell_mfx_output_request_build(uint8_t *out, size_t capacity, uint8_t device_id, unsigned section, unsigned parameter);
