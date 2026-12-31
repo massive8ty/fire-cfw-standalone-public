@@ -328,24 +328,18 @@ check("sonicell_effect_performance_block_parse" not in MAIN
       and "sonicell_effect_param_request_visible_bank" not in MAIN
       and "sonicell_effect_param_request_bank" not in MAIN,
       "selector-only MFX runtime has no parameter cache routing or bank navigation")
-check("size[SONICELL_SECTION_COUNT] = {1u, 1u, 1u, 1u}" in MFX_C
-      and "sonicell_effect_type_requested[section] = true;" in MAIN
-      and "n && midi_sendn(message, (int)n)" in MAIN,
-      "SonicCell effect-type RQ1 requests read one byte and latch only after a successful USB-MIDI send")
-check("uint8_t message[17u]" in MAIN
-      and "sonicell_effect_type_request_build(message, sizeof message" in MAIN,
-      "SonicCell RQ1 readback uses the full 17-byte request buffer")
-check("sonicell_effect_type_request_pump(ms_ticks)" in MAIN
-      and 'cat(h, "NO SYSEX")' in MAIN,
-      "SonicCell effect readback retries timed-out requests and exits the frozen Reading state")
-check("Never guess the current SonicCell effect" in MAIN
-      and "sonicell_effect_type_request(section);" in MAIN
-      and "sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN,
-      "SELECT waits for the actual SonicCell effect readback before applying relative changes")
-check("sonicell_effect_type_request_build" in MFX_C
-      and "sonicell_effect_type_response_parse" in MFX_C
-      and "sonicell_effect_type_turn" in MFX_C,
-      "SonicCell effect selection request, response and encoder-turn helpers remain available")
+check("sonicell_effect_type_turn(sonicell_effect_types, section, d" in MAIN
+      and "sonicell_effect_type_build" in MFX_C
+      and "SONICELL_MFX_TYPE_MAX 65u" in MFX_H,
+      "SELECT advances the local 0-65 effect list and sends the matching DT1 effect-type command")
+check("sonicell_effect_type_request_build" not in MFX_C
+      and "sonicell_effect_type_response_parse" not in MFX_C
+      and "sonicell_effect_type_request" not in MAIN
+      and "sonicell_effect_type_receive" not in MAIN
+      and "Reading..." not in MAIN and "NO SYSEX" not in MAIN,
+      "MFX selector has no RQ1 readback, response parser, retry scheduler or frozen-reading state")
+check("sonicell_effect_types[section] = previous_type;" in MAIN,
+      "local MFX effect index rolls back if the USB-MIDI DT1 send fails")
 
 # Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
 check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
