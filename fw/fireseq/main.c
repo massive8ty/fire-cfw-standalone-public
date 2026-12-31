@@ -2701,6 +2701,12 @@ static void __attribute__((noinline)) render(void)
         cat(ctx, inspect_peek ? "Track preview" : "Track armed");
         stat[0] = 0;
     }
+    /* STEP's second header line always identifies the visible four-track group.
+       Keep transient status text (including MFX focus messages) from replacing it. */
+    if (mode == MODE_STEP) {
+        o = cat(stat, "GROUP ");
+        cat_int(o, view_top / VIEW_ROWS + 1);
+    }
     {
         scr_head_t hd = {left, (int)BPM, G.swing, ext_clock ? 2 : G.clock_out ? 1 : 0, playing || ext_playing, unsaved(), ctx, stat};
         scr_header(&hd, step_held);
