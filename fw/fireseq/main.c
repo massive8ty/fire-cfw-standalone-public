@@ -818,7 +818,7 @@ static uint8_t sonicell_effect_types[SONICELL_SECTION_COUNT];
    interleaved after their straight/triplet neighbours for a more logical scroll.
    Both mappings are pairwise swaps, so the same table converts in either direction. */
 static const uint8_t chorus_note_flame_to_sonicell[22] = {
-    0u, 1u, 2u, 3u, 5u, 4u, 6u, 8u, 7u, 9u, 11u,
+    0u, 1u, 2u, 3u, 5u, 4u, 6u, 7u, 8u, 9u, 11u,
     10u, 12u, 14u, 13u, 15u, 17u, 16u, 18u, 20u, 19u, 21u
 };
 static uint8_t sonicell_chorus_delay_note[3] = {0u, 0u, 0u};
