@@ -75,6 +75,23 @@ int main(void)
             SONICELL_SECTION_MFX1, SONICELL_MFX_OUTPUT_LEVEL, 128u) == 0u);
     }
 
+        /* Chorus Delay NOTE values and feedback: captured DT1 addresses and payloads. */
+    {
+        static const uint8_t addr[3] = {0x0cu, 0x24u, 0x18u};
+        for (unsigned p = 0; p < 3u; ++p) {
+            assert(sonicell_chorus_delay_note_build(message, sizeof message, 0x10u, p, 0u) == 17u);
+            assert(message[9] == 0x04u && message[10] == addr[p]);
+            assert(message[11] == 0x08u && message[12] == 0x00u && message[13] == 0x00u && message[14] == 0x00u);
+            assert(sonicell_chorus_delay_note_build(message, sizeof message, 0x10u, p, 21u) == 17u);
+            assert(message[13] == 0x01u && message[14] == 0x05u);
+        }
+        assert(sonicell_chorus_delay_note_build(message, sizeof message, 0x10u, 3u, 0u) == 0u);
+        assert(sonicell_chorus_delay_note_build(message, sizeof message, 0x10u, 0u, 22u) == 0u);
+        assert(sonicell_chorus_delay_feedback_build(message, sizeof message, 0x10u, 98u) == 17u);
+        assert(message[10] == 0x28u && message[11] == 0x08u && message[12] == 0x00u && message[13] == 0x06u && message[14] == 0x02u);
+        assert(sonicell_chorus_delay_feedback_build(message, sizeof message, 0x10u, 197u) == 0u);
+    }
+
     /* The source-routing helper remains intact for Performance initialisation. */
     assert(sonicell_mfx_sources_build(sources, sizeof sources, 0x10u) ==
         SONICELL_SOURCE_MESSAGES_MAX);
