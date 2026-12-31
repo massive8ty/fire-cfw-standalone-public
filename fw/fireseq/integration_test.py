@@ -113,6 +113,18 @@ check(not re.search(r"\b(?:undo_do|undo_begin|undo_buf|undo_event_push|cc_undo_p
 check("static void mute_snapshot_save(void)" in MAIN and "static void mute_snapshot_recall(void)" in MAIN,
       "removing Undo/Redo preserves normal MUTE snapshot save and recall")
 
+# Patch and rhythm-set names use their distinct SonicCell Performance address areas.
+PATCH_NAME_C = (HERE / "sonicell_patch_name.c").read_text(encoding="utf-8")
+PATCH_NAME_H = (HERE / "sonicell_patch_name.h").read_text(encoding="utf-8")
+check("patch_name_request_rhythm" in MAIN
+      and "patch_name_request_rhythm)" in MAIN
+      and "patch_name_request_rhythm, name" in MAIN,
+      "MUTE patch-name requests and response parsing retain the selected Patch/Rhythm type")
+check("rhythm ? 0x10u : 0u" in PATCH_NAME_C
+      and "message[8] % 0x20u) != expected_offset" in PATCH_NAME_C
+      and "SONICELL_PATCH_NAME_LENGTH" in PATCH_NAME_H,
+      "rhythm names read twelve bytes from Rhythm Common offset 10 00 while presets use Patch Common offset 00 00")
+
 # MFX selector retains the effect-name list but no parameter metadata dictionaries.
 check("sonicell_mfx_names" in MAIN,
       "SonicCell effect-name list remains available to the SELECT effect browser")
