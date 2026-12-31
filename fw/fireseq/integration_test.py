@@ -297,18 +297,20 @@ check("sonicell_sources_sent = false;" in MAIN
 
 # STEP mode latched per-track CC control.
 check("static bool step_cc_view;" in MAIN
-      and "else if (mode == MODE_STEP && !pick_on)" in MAIN
-      and "else if (held_row >= 0 && held_row_t >= 0 && held_row_t < RT_TRACKS)" in MAIN
-      and "armed_track = held_row_t;" in MAIN,
-      "STEP side-button plus KNOB SELECT latches CC control to the selected track")
+      and "case IN_KNOB_SELECT:" in MAIN
+      and "fire_held(IN_ROWBTN[r])" in MAIN
+      and "int target = side_row >= 0 ? step_view_track(side_row) : held_row_t;" in MAIN
+      and "step_cc_view = true;" in MAIN,
+      "STEP side-button plus KNOB SELECT uses the physically held side-button state to latch CC control")
 check("mode == MODE_STEP && step_cc_view" in MAIN
       and "mode == MODE_STEP && step_cc_view && armed_track >= 0" in MAIN
       and "pattern_fader_slot((int)ch + 1, f, true, 64)" in MAIN,
       "latched STEP CC view uses the selected track's MIDI channel and existing MUTE fader controls")
 check("if (step_cc_view) {" in MAIN
       and 'status_brief("STEP lanes");' in MAIN
-      and "step_cc_view = false;" in MAIN,
-      "second KNOB SELECT press exits latched STEP CC view back to standard lanes")
+      and "step_cc_view = false;" in MAIN
+      and "else if (mode == MODE_STEP && !picker_on())" in MAIN,
+      "second KNOB SELECT press exits latched STEP CC view while the initial latch is not blocked by pick_on")
 check("mode == MODE_STEP) { /* STEP has no knob-bank switching" in MAIN
       and "MUTE and latched STEP CC use one fixed bank" in MAIN,
       "STEP knob-bank switching is disabled while retaining the fixed CC control bank")
@@ -320,6 +322,29 @@ check("if (row >= 0 && mode == MODE_STEP && step_cc_view)" in MAIN
 check('o = cat(o, "  CH "); cat_int(o, rt_channel(rt));' in MAIN
       and 'o = cat(o, "  CC "); cat_int(o, bank + 1);' in MAIN,
       "latched CC OLED heading displays the selected track and its active MIDI channel")
+
+# MFX output page: effect index/name and three independently addressable controls.
+check("*h++ = (char)('0' + type / 10u);" in MAIN
+      and "*h++ = (char)('0' + type % 10u);" in MAIN
+      and "sonicell_mfx_name(type)" in MAIN,
+      "DRUM MFX heading prefixes every effect name with its two-digit 00-65 index")
+check('{"K1 CH SEND", "K2 REV SEND", "K3 OUTPUT"}' in MAIN
+      and "sonicell_mfx_chorus_send[section]" in MAIN
+      and "sonicell_mfx_reverb_send[section]" in MAIN
+      and "sonicell_mfx_output_level[section]" in MAIN,
+      "MFX output page renders three horizontal Chorus, Reverb and Output value blocks")
+check("sonicell_mfx_output_build" in MAIN
+      and "SONICELL_MFX_CHORUS_SEND" in MAIN
+      and "SONICELL_MFX_REVERB_SEND" in MAIN
+      and "SONICELL_MFX_OUTPUT_LEVEL" in MAIN
+      and "midi_sendn(sysex, (int)n)" in MAIN,
+      "DRUM knobs 1-3 send live DT1 updates to the currently selected MFX slot")
+check("sonicell_mfx_output_build" in MFX_C
+      and "{0x10u, 0x00u, 0x02u, 0x00u}" in MFX_C
+      and "{0x10u, 0x00u, 0x08u, 0x00u}" in MFX_C
+      and "{0x10u, 0x00u, 0x0au, 0x00u}" in MFX_C
+      and "address[3] = (uint8_t)(0x01u + (unsigned)param);" in MFX_C,
+      "MFX output SysEx uses the manual's separate MFX1/MFX2/MFX3 Performance Common addresses")
 
 # Selector-only MFX intentionally removes all effect-parameter metadata.
 # Selector-only MFX workflow: parameter caches, readback, manual recovery,
