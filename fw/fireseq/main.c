@@ -4188,7 +4188,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             edited_global();
             char *o = cat(status_line, track_name_rt(rt)); o = cat(o, " ch "); cat_int(o, rt_channel(rt));
         } else {
-            scroll_tracks(d);                       /* SELECT: scroll tracks */
+            scroll_tracks(d * (mode == MODE_STEP ? VIEW_ROWS : 1)); /* STEP SELECT: 4 tracks per detent; MUTE: 1 */
         }
         dirty = true;
     }
