@@ -888,6 +888,7 @@ static patch_name_cache_t patch_name_cache[PATCH_NAME_CACHE_COUNT];
 static uint8_t patch_name_cache_next;
 static bool patch_name_request_pending, patch_name_response_pending, patch_name_request_rhythm;
 static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
+static uint8_t patch_name_track;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 static uint8_t track_patch_msb[RT_TRACKS], track_patch_lsb[RT_TRACKS], track_patch_pc[RT_TRACKS];
 static bool track_patch_rhythm[RT_TRACKS], track_patch_valid[RT_TRACKS];
@@ -2312,6 +2313,8 @@ static void rhythm_tone_name_schedule(unsigned track)
 {
     if (track >= RT_TRACKS || !track_patch_valid[track] || !track_patch_rhythm[track]) return;
     unsigned key = rt_note((int)track);
+    if ((rhythm_tone_request_pending || rhythm_tone_response_pending) &&
+        rhythm_tone_track == track && rhythm_tone_key == key) return;
     if (key < 21u || key > 108u) { rhythm_tone_valid[track] = false; return; }
     if (rhythm_tone_valid[track] && rhythm_tone_note[track] == key) return;
     rhythm_tone_track = (uint8_t)track; rhythm_tone_part = (uint8_t)(rt_channel((int)track) - 1);
@@ -2414,8 +2417,8 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
         !sonicell_patch_name_response_parse(message, length, &part, patch_name_request_rhythm, name) ||
         part != patch_name_part) return false;
     patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
-    if (patch_name_request_rhythm && patch_target_track >= 0 && patch_target_track < RT_TRACKS)
-        rhythm_tone_name_schedule((unsigned)patch_target_track);
+    if (patch_name_request_rhythm && patch_name_track < RT_TRACKS)
+        rhythm_tone_name_schedule((unsigned)patch_name_track);
     patch_name_response_pending = false;
     dirty = true;
     return true;
@@ -2435,6 +2438,7 @@ static void patch_send_selected(void)
     track_patch_msb[patch_target_track] = v.msb; track_patch_lsb[patch_target_track] = v.lsb;
     track_patch_pc[patch_target_track] = v.pc; track_patch_rhythm[patch_target_track] = patch_rhythm_active;
     track_patch_valid[patch_target_track] = true; rhythm_tone_valid[patch_target_track] = false;
+    patch_name_track = (uint8_t)patch_target_track;
     patch_name_schedule(ch, &v, patch_rhythm_active);
 }
 static void patch_scroll(int delta)
@@ -2747,6 +2751,7 @@ static void __attribute__((noinline)) render(void)
                 o = cat(heading, track_name_rt(rt));
                 o = cat(o, " CH"); o = cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
+                    rhythm_tone_name_schedule((unsigned)rt);
                     const char *set_name = patch_name_find(track_patch_msb[rt], track_patch_lsb[rt], track_patch_pc[rt], true);
                     if (set_name) { o = cat(o, " "); o = cat(o, set_name); }
                     if (rhythm_tone_valid[rt] && rhythm_tone_note[rt] == rt_note(rt)) {
