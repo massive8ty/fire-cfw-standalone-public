@@ -328,7 +328,7 @@ check("if (row >= 0 && mode == MODE_STEP && step_cc_view)" in MAIN
       and "held_row_turned = true;" in MAIN
       and "else if (held_row == row)" in MAIN,
       "latched STEP CC side buttons retarget the armed track without triggering mute/solo on release")
-check('o = cat(o, " CH");\n            o = cat_int(o, rt_channel(rt));' in MAIN
+check(re.search(r'o = cat\(o, " CH"\);\s*o = cat_int\(o, rt_channel\(rt\)\);', MAIN) is not None
       and 'o = cat(o, "  CC "); cat_int(o, bank + 1);' not in MAIN,
       "latched CC OLED heading appends the active MIDI channel without losing the heading buffer")
 
