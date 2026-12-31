@@ -4635,10 +4635,8 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
                     sonicell_performance_write_transfer_receive(&performance_write_transfer, sx, sx_len)) {
                     dirty = true;
                 } else if (!user_performance_name_receive(sx, sx_len) &&
-                    !patch_name_receive(sx, sx_len) &&
-                    !sonicell_effect_type_receive(sx, sx_len) &&
-                    !sonicell_mfx_output_receive(sx, sx_len))
-                    sonicell_effect_param_receive(sx, sx_len);
+                    !patch_name_receive(sx, sx_len))
+                    (void)sonicell_effect_type_receive(sx, sx_len);
             }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
                 host_cmd(hp, hn);                   /* F0 7D 'O' 'R' 'C' <cmd + data> F7 (a message longer than the buffer is dropped) */
