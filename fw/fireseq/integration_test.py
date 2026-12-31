@@ -313,7 +313,7 @@ check("sonicell_effect_type_request_build" in MFX_C
 # Simplified MFX workflow: effect selection only; no parameter polling or bank scheduler.
 check("sonicell_effect_type_receive" in MAIN and "SONICELL_MFX_TYPE_MAX" in MFX_C,
       "MFX effect-type receive and selector range remain wired")
-check(MAIN.count("sonicell_effect_param_request_pump(") == 1,
-      "MFX parameter polling pump has no runtime call site")
+check("sonicell_effect_param_request_pump" not in MAIN,
+      "MFX parameter polling pump is removed from the selector-only runtime")
 print(f"integration_test: {passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
