@@ -3863,6 +3863,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_PERFORM: perform_down_ms = ms_ticks; dirty = true; break;
         case IN_KNOB_SELECT:
+            /* This is a press action, not a press+release toggle. In STEP
+               CC mode the release event otherwise immediately exits the view. */
+            if (!down) break;
             if (mode == MODE_DRUM) dirty = true;
             else if (mode == MODE_STEP && !pick_on) {
                 if (step_cc_view) {
