@@ -3631,6 +3631,18 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             }
             continue;
         }
+        /* MUTE: hold a track pad and push the SELECT encoder to open its preset browser. */
+        if (idx == IN_SELECT && down && mode == MODE_MUTE && held_mute_track >= 0 &&
+            held_mute_track < RT_TRACKS) {
+            patch_target_track = held_mute_track;
+            patch_view = true;
+            held_mute_used = true;
+            held_mute_pending = false;
+            patch_index = 1u;
+            status_brief("patch browser");
+            dirty = true;
+            continue;
+        }
         if (pad >= 0 && (up_wait >> pad & 1)) {     /* a pad inside its release hold-off */
             if (down) up_wait &= ~((uint64_t)1 << pad);   /* back down: the same hit goes on, nothing sent */
             else up_ms[pad] = ms_ticks;
