@@ -2946,7 +2946,9 @@ static void __attribute__((noinline)) render(void)
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
                 char heading[40];
-                o = cat(heading, track_name_rt(rt));
+                /* CC control is tied to the track's MIDI note; show that note rather
+                   than the internal track index in both MUTE and latched STEP views. */
+                o = cat(heading, note_name((uint8_t)rt_note(rt)));
                 o = cat(o, " CH");
                 o = cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
