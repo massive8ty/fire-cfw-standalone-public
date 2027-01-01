@@ -2733,8 +2733,15 @@ static void __attribute__((noinline)) render(void)
     else { o = cat(ctx, "P"); o = cat_int(o, page + 1); o = cat(o, "/"); cat_int(o, PAGES); }
     int inspect_track = armed_track;
     bool inspect_peek = false;
-    if (inspect_track < 0 && mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
+    /* Long-press inspection is available from both track surfaces:
+       MUTE uses its held pad; STEP uses the held side-row button. */
+    if (inspect_track < 0 && mode == MODE_MUTE && held_mute_track >= 0 &&
+        ctl_held_long(held_mute_ms, ms_ticks)) {
         inspect_track = held_mute_track;
+        inspect_peek = true;
+    } else if (inspect_track < 0 && mode == MODE_STEP && held_row >= 0 &&
+               held_row_t >= 0 && ctl_held_long(held_row_ms, ms_ticks)) {
+        inspect_track = held_row_t;
         inspect_peek = true;
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
