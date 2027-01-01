@@ -3139,6 +3139,7 @@ static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
         changed = true;
     }
     /* External controller changes are authoritative: update state, never echo the CC back. */
+    if (changed) edited_global(); /* persist incoming controller values even when the MUTE overlay is not visible */
     if (changed && mode == MODE_MUTE && (cc == 7 || cc == 10)) {
         pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
         dirty = true;
@@ -4956,7 +4957,7 @@ static void faders_default(void)
     memset(G.fad_cc_ext, 0, sizeof G.fad_cc_ext); memset(G.fad_ch_ext, 0, sizeof G.fad_ch_ext);
     memset(G.fad_val_ext, 0, sizeof G.fad_val_ext);
     for (int i = 0; i < 32; i++) {
-        fad_cc_set(i, (uint8_t)(i < 16 ? 7 : 2));
+        fad_cc_set(i, (uint8_t)(i < 16 ? 7 : 10));
         fad_ch_set(i, (uint8_t)(i < 16 ? i + 1 : i - 15));
                 fad_val_set(i, 100);
     }
@@ -4967,7 +4968,7 @@ static bool faders_external_layout(void)
 {
     bool changed = false;
     for (int i = 0; i < 32; i++) {
-        uint8_t cc = (uint8_t)(i < 16 ? 7 : 2);
+        uint8_t cc = (uint8_t)(i < 16 ? 7 : 10);
         uint8_t ch = (uint8_t)(i < 16 ? i + 1 : i - 15);
         if (i >= G.fad_n) {
             fad_val_set(i, 100);
