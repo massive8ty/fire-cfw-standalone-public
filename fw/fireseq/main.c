@@ -2449,6 +2449,11 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
         memcpy(midi_channel_patch_name[part], name, sizeof midi_channel_patch_name[part]);
         midi_channel_patch_name[part][SONICELL_PATCH_NAME_LENGTH] = 0;
         midi_channel_patch_name_valid[part] = true;
+        /* Keep all tracks on the recalled Part associated with the same
+           cached preset/rhythm-set identity. The name itself is channel-wide. */
+        for (unsigned rt = 0; rt < RT_TRACKS; ++rt)
+            if ((unsigned)rt_channel((int)rt) == part + 1u)
+                track_patch_inherit_channel(rt, part);
     }
     if (patch_name_request_rhythm && patch_name_track < RT_TRACKS)
         rhythm_tone_name_schedule((unsigned)patch_name_track);
@@ -2476,6 +2481,12 @@ static void patch_send_selected(void)
     midi_channel_patch_msb[ch] = v.msb; midi_channel_patch_lsb[ch] = v.lsb;
     midi_channel_patch_pc[ch] = v.pc; midi_channel_patch_rhythm[ch] = patch_rhythm_active;
     midi_channel_patch_valid[ch] = true;
+    /* The recalled preset is channel/Part state. Propagate its identity to
+       every sequencer track routed to this MIDI channel, not just the browser
+       target, so MUTE and STEP long-press views agree. */
+    for (unsigned rt = 0; rt < RT_TRACKS; ++rt)
+        if ((unsigned)rt_channel((int)rt) == (unsigned)ch + 1u)
+            track_patch_inherit_channel(rt, ch);
     /* Reuse an already recalled preset name immediately; otherwise clear the
        channel label until the fresh SonicCell readback arrives. */
     const char *cached_name = patch_name_find(v.msb, v.lsb, v.pc, patch_rhythm_active);
