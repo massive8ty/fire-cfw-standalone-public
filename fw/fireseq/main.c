@@ -2842,10 +2842,11 @@ static void __attribute__((noinline)) render(void)
         ctl_held_long(held_mute_ms, ms_ticks)) {
         inspect_track = held_mute_track;
         inspect_peek = true;
-    } else if (mode == MODE_STEP && held_row >= 0 && held_row_t >= 0 &&
+    } else if (mode == MODE_STEP && !step_cc_view &&
+               held_row >= 0 && held_row_t >= 0 &&
                ctl_held_long(held_row_ms, ms_ticks)) {
-        /* In latched CC mode, keep the selected lane armed while temporarily
-           showing its track details; releasing the side button returns to CC. */
+        /* Preserve the normal STEP long-press track-inspection screen.
+           Latched CC mode reserves the same hold for note selection instead. */
         inspect_track = held_row_t;
         inspect_peek = true;
     }
@@ -4286,7 +4287,10 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             break;
         case IN_PAT_UP:
         case IN_PAT_DN:
-            if (mode == MODE_STEP && row_clear_ok() && held_row_t >= 0 && !rt_track_is_melodic(held_row_t)) {
+            bool step_note_hold = mode == MODE_STEP && held_row >= 0 &&
+                                  held_row_t >= 0 && !rt_track_is_melodic(held_row_t) &&
+                                  (step_cc_view ? ctl_held_long(held_row_ms, ms_ticks) : row_clear_ok());
+            if (step_note_hold) {
                 int n = (int)rt_note(held_row_t) + (idx == IN_PAT_UP ? 1 : -1);
                 if (n < 1) n = 1;
                 if (n > 127) n = 127;
