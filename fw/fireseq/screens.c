@@ -187,9 +187,15 @@ void scr_menu(const char *title, const char *note, const scr_menu_row_t *rows, i
         const char *v = rows[i].value;
         if (i == sel && edit) { char *o = put_str(b, "<"); o = put_str(o, v); put_str(o, ">"); v = b; }
         int vx = right - 2 - (int)strlen(v) * 6;
-        if (vx >= 2 + (int)strlen(rows[i].name) * 6 + 2)        /* a value too wide to clear its label (e.g. "<heat smooth>"  */
-            draw_text(2, y, rows[i].name, 1);                   /*  being edited) shows alone, never drawn over the label */
-        draw_text(vx, y, v, 1);
+        if (!rows[i].name || !*rows[i].name) {
+            /* Name-only browser rows (e.g. project / performance slots):
+               align the item text to the left instead of the normal value column. */
+            draw_text_n(2, y, v, 19, 1);
+        } else {
+            if (vx >= 2 + (int)strlen(rows[i].name) * 6 + 2)
+                draw_text(2, y, rows[i].name, 1);               /* never overlap a long edited value */
+            draw_text(vx, y, v, 1);
+        }
         if (i == sel) draw_invert(0, y - 1, right - 1, y + 8);
     }
     if (n > MENU_ROWS) {                                        /* scroll bar */
