@@ -52,7 +52,7 @@ int main(void)
     /* 1: playing, mid-bar, a status message */
     draw_clear();
     scr_head_t h = {"PAT 3>4", 120, 50, 0, true, true, "P1/4", "rec>T4"};
-    scr_header(&h, false); scr_tracks(NAME, lv, muted, (int8_t[4]){6, 6, 6, 6});
+    scr_header(&h, false); scr_tracks(NAME, lv, muted, (int8_t[4]){6, 6, 6, 6}, 0);
     save(1);
     CHECK(lit(0, 0, 127, 19) > 0 && lit(0, 20, 127, 63) > 0, "header and body both drawn");
 
@@ -61,14 +61,14 @@ int main(void)
     for (int c = 8; c < 16; c++) lv2[3][c] = 255;               /* M1 is 8 steps long */
     draw_clear();
     scr_head_t h2 = {"PAT 12", 96, 58, 2, false, false, "P2/8", "song off"};
-    scr_header(&h2, false); scr_tracks(NAME16, lv2, (uint8_t[4]){0, 0, 0, 0}, (int8_t[4]){-1, -1, -1, -1});
+    scr_header(&h2, false); scr_tracks(NAME16, lv2, (uint8_t[4]){0, 0, 0, 0}, (int8_t[4]){-1, -1, -1, -1}, 0);
     save(2);
     CHECK(lit(0, 0, 127, 63) > 0, "second main view drawn");
 
     /* 3: song mode (long left text pushes the tempo right), clock out */
     draw_clear();
     scr_head_t h3 = {"S3/12 P5 2/4>S4", 128, 50, 1, true, false, "P1/2", "copy>P7"};
-    scr_header(&h3, false); scr_tracks(NAME, lv, muted, (int8_t[4]){15, 3, 15, 7});   /* polymeter: each track's own position */
+    scr_header(&h3, false); scr_tracks(NAME, lv, muted, (int8_t[4]){15, 3, 15, 7}, 0);   /* polymeter: each track's own position */
     save(3);
 
     /* 4: faders */
@@ -125,9 +125,9 @@ int main(void)
     CHECK(lit(124, 10, 126, 61) > 0, "scroll bar for a long page");
 
     /* the playhead: a lane either side of the column, present only when there is one */
-    draw_clear(); scr_tracks(NAME, lv, muted, (int8_t[4]){-1, -1, -1, -1});
+    draw_clear(); scr_tracks(NAME, lv, muted, (int8_t[4]){-1, -1, -1, -1}, 0);
     int none = lit(0, 21, 127, 62);
-    draw_clear(); scr_tracks(NAME, lv, muted, (int8_t[4]){-1, 6, -1, -1});
+    draw_clear(); scr_tracks(NAME, lv, muted, (int8_t[4]){-1, 6, -1, -1}, 0);
     CHECK(lit(0, 21, 127, 62) > none, "playhead adds pixels");
     CHECK(fb[(40 >> 3) * FB_W + (20 + 6 * 6 - 1)] >> (40 & 7) & 1, "row 2's playhead lane at the left of its column");
     CHECK(!(fb[(25 >> 3) * FB_W + (20 + 6 * 6 - 1)] >> (25 & 7) & 1), "no lane on a row without a playhead");
