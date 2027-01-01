@@ -2174,6 +2174,9 @@ static void menu_back(void)                         /* BROWSER: finish an edit, 
 /* A press while a menu or lights are showing. true = it was used here (the normal handler must not see it). */
 static bool overlay_event(int idx, int pad)
 {
+    /* ALT+BROWSER is reserved for an explicit SonicCell Performance Part rescan.
+       Consume BROWSER before it can open/close an unrelated overlay. */
+    if (idx == IN_BROWSER && fire_held(IN_ALT)) return true;
     if (menu_on) {
         if (idx == IN_BROWSER) {
             performance_write_armed = false;
@@ -3768,7 +3771,28 @@ static void row_clear_rt(int p, int rt)
 
 static void __attribute__((noinline)) handle_events(uint32_t now)
 {
-    static bool knob_key;                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
+    static bool knob_key;
+    static bool part_scan_combo_latched;
+    bool part_scan_combo = fire_held(IN_ALT) && fire_held(IN_BROWSER);
+    if (!part_scan_combo) {
+        part_scan_combo_latched = false;
+    } else if (!part_scan_combo_latched) {
+        part_scan_combo_latched = true;
+        if (tud_midi_mounted()) {
+            performance_part_scan_part = 0u;
+            performance_part_scan_waiting = false;
+            performance_part_scan_name_waiting = false;
+            performance_part_scan_active = true;
+            performance_part_scan_due = ms_ticks + 100u;
+            memset(performance_part_receive_valid, 0, sizeof performance_part_receive_valid);
+            patch_name_request_pending = false;
+            patch_name_response_pending = false;
+            status_brief("Part scan started");
+        } else {
+            status_brief("SonicCell offline");
+        }
+        dirty = true;
+    }                       /* KNOB MODE tap is resolved on release; a held step uses it for the page */
 
     /* Detect the STEP CC chord from the debounced physical matrix state,
        independently of event-queue ordering. The row and SELECT press events
@@ -5105,14 +5129,7 @@ int main(void)
                    the complete matrix into one potentially oversized USB-MIDI write. */
                 sonicell_part_route_queue_all();
                 sonicell_sources_sent = sysex_n != 0u;
-                if (sysex_n) {
-                    performance_part_scan_part = 0u;
-                    performance_part_scan_waiting = false;
-                    performance_part_scan_name_waiting = false;
-                    performance_part_scan_active = true;
-                    performance_part_scan_due = ms_ticks + 100u;
-                    memset(performance_part_receive_valid, 0, sizeof performance_part_receive_valid);
-                }
+                /* Performance Part discovery is user-triggered with ALT+BROWSER. */
             }
         } else {
             sonicell_sources_sent = false;
