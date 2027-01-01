@@ -59,6 +59,7 @@
 #include "patch_catalog.h"                          /* CSV-derived category and bank/program ranges */
 #include "sonicell_mfx.h"
 #include "sonicell_parts.h"                          /* CSV-derived category and bank/program ranges */
+#include "roland_sysex.h"                          /* bounded RQ1 builder for Performance Part discovery */
 #include "sonicell_patch_name.h"                     /* SonicCell temporary-part patch-name readback */
 #include "projects_name.h"                              /* Projects browser naming model */
 #include "projects_name_sysex.h"
