@@ -26,7 +26,7 @@ void scr_header(const scr_head_t *h, bool step_held);
  * lv[r][c]: 0 off, 1 soft, 2 normal, 3 accent, 255 = past the track's end (nothing drawn).
  * Off steps on a beat (every 4th) show as a bigger dot. head[r] = column of the step that just played
  * on that row's track (-1 none; tracks can have different lengths): drawn as a lane either side of it. */
-void scr_tracks(const char *const name[4], const uint8_t lv[4][16], const uint8_t muted[4], const int8_t head[4]);
+void scr_tracks(const char *const name[4], const uint8_t lv[4][16], const uint8_t muted[4], const int8_t head[4], uint8_t invert_mask);
 
 /* Faders: up to 4 rows. used 1 = a fader (cc, val), 0 = the "+ add" row, -1 = empty. */
 typedef struct { int used; int num, cc, val; } scr_fader_t;
