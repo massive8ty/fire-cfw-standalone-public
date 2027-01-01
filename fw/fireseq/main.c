@@ -2229,7 +2229,8 @@ static void __attribute__((noinline)) draw_menu(void)
         o = cat_int(o, (int)sonicell_performance_write_transfer_completed(&performance_write_transfer) + 1);
         cat(o, "/39"); note = page_note;
     } else if (menu_grp == 20 && !(menu_toast_ms && ms_ticks - menu_toast_ms < 2000)) {
-        char *o = cat(page_note, "Page "); o = cat_int(o, (int)user_performance_page + 1); cat(o, "/"); cat_int(o, SONICELL_USER_PERFORMANCE_PAGE_COUNT); note = page_note;
+        /* The slot browser uses a compact, actionable header instead of a page counter. */
+        note = "SEL=LOAD SH+SEL=WRITE";
     }
     scr_menu(MENU_TITLE[menu_grp], note, rows, n, menu_sel, menu_edit, unsaved());
 }
