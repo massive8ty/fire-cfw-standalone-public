@@ -3131,16 +3131,24 @@ static void fader_send(int f) { midi_send3((uint8_t)(0xB0 | (fad_ch_get(f) - 1))
    MUTE-mode feedback is retained; there is no longer a dedicated FADERS screen to repaint. */
 static void fader_follow(uint8_t st, uint8_t num, uint8_t val)
 {
-    bool changed = false;
+    bool matched = false, changed = false;
     uint8_t ch = (uint8_t)((st & 15) + 1), cc = (uint8_t)(num & 127), v = (uint8_t)(val & 127);
     for (int i = 0; i < G.fad_n; i++) {
-        if (fad_ch_get(i) != ch || fad_cc_get(i) != cc || fad_val_get(i) == v) continue;
-        fad_val_set(i, v);
-        changed = true;
+        if (fad_ch_get(i) != ch || fad_cc_get(i) != cc) continue;
+        matched = true;
+        if (fad_val_get(i) != v) {
+            fad_val_set(i, v);
+            changed = true;
+        }
     }
-    /* External controller changes are authoritative: update state, never echo the CC back. */
-    if (changed) edited_global(); /* persist incoming controller values even when the MUTE overlay is not visible */
-    if (changed && mode == MODE_MUTE && (cc == 7 || cc == 10)) {
+    /* External CC7 volume / CC10 pan updates the matching virtual fader slot and
+       is also forwarded to the MIDI output on the original MIDI channel. */
+    if (matched && (cc == 7 || cc == 10)) {
+        out_cc((uint8_t)(ch - 1), cc, v);
+        batch_flush();
+    }
+    if (changed) edited_global(); /* persist incoming controller values in every UI mode */
+    if (matched && mode == MODE_MUTE && (cc == 7 || cc == 10)) {
         pat_live_cc = cc; pat_live_value = v; pat_live_cc_ms = ms_ticks;
         dirty = true;
     }
