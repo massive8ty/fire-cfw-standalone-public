@@ -3046,10 +3046,14 @@ static void __attribute__((noinline)) render(void)
         } else if (knob_page == 0 && rt_is_cc(held_t)) {
             o = cat(buf, "1A CC value "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
             draw_text(0, SCR_BODY_Y, buf, 1);
-            o = cat(buf, "1B chance "); cat_int(o, PROB_PCT[step_prob(b)]); cat(o, "%");
+            int hm1 = hold_of(sv.cond);
+            int cp1 = hm1 == H_SLIDE ? C_COUNT : hm1 == H_TIE ? C_COUNT + 1 : cond_of(sv.cond);
+            o = cat(buf, "1B "); cat(o, cp1 == C_COUNT ? "SLIDE" : cp1 == C_COUNT + 1 ? "TIE" : COND_NAME[cp1]);
             draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
             o = cat(buf, "1C note-off"); draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
-            o = cat(buf, "1D timing"); draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
+            int gn = sv.held ? (sv.held + 127) / 128 : 1;
+            o = cat(buf, "1D gate "); cat_int(o, gn); cat(o, " steps");
+            draw_text(0, SCR_BODY_Y + 3 * SCR_ROW_H, buf, 1);
         } else if (knob_page == 0) {
             scr_step_t ss = {step_ratchet(b), PROB_PCT[step_prob(b)], true, "", step_offset(&sv)};
             char nb[16];
