@@ -3092,19 +3092,24 @@ static void __attribute__((noinline)) render(void)
     } else {                                        /* the step view: dots per step, a playhead per track */
         char nm[4][6];
         const char *names[4];
-        uint8_t lv[4][16], mu[4];
+        uint8_t lv[4][16], mu[4], invert_cc = 0;
         int8_t hd[4];
         bool run = playing || ext_playing;
         uint32_t last = gstep ? gstep - 1 : 0;
         for (int r = 0; r < VIEW_ROWS; r++) {
             int t = step_view_track(r), len = step_view_len(CURPAT, t);
-            strcpy(nm[r], track_name_rt(t)); names[r] = nm[r];
+            if (rt_is_cc(t)) {
+                char *label = cat(nm[r], "C");
+                cat_int(label, rt_cc_number(t));
+                invert_cc |= (uint8_t)(1u << r);
+            } else strcpy(nm[r], track_name_rt(t));
+            names[r] = nm[r];
             mu[r] = step_view_muted(t);
             for (int c = 0; c < PAGE; c++) { int st = page * PAGE + c; step_t sv; lv[r][c] = st >= len ? 255 : steps_read(CURPAT, t, st, &sv) ? (uint8_t)(sv.vel ? (sv.vel < 80 ? LV_SOFT : sv.vel < 114 ? LV_NORMAL : LV_ACCENT) : (sv.b & 3)) : 0; }
             int hs = step_view_pos(t, last) - page * PAGE;
             hd[r] = (has_played && run && hs >= 0 && hs < PAGE) ? (int8_t)hs : -1;
         }
-        scr_tracks(names, lv, mu, hd);
+        scr_tracks(names, lv, mu, hd, invert_cc);
     }
 }
 
