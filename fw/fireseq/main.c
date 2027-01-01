@@ -3024,7 +3024,9 @@ static void __attribute__((noinline)) render(void)
             if (knob_page == 0) {
                 o = cat(buf, rt_is_cc(held_t) ? "1A CC value " : "1A vel "); cat_int(o, ctl_step_vel(LEVEL_VEL[b & 3], sv.vel));
                 draw_text(0, SCR_BODY_Y, buf, 1);
-                o = cat(buf, "1B "); cat(o, COND_NAME[cond_of(sv.cond)]);
+                int hm1 = hold_of(sv.cond);
+                int cp1 = hm1 == H_SLIDE ? C_COUNT : hm1 == H_TIE ? C_COUNT + 1 : cond_of(sv.cond);
+                o = cat(buf, "1B "); cat(o, cp1 == C_COUNT ? "SLIDE" : cp1 == C_COUNT + 1 ? "TIE" : COND_NAME[cp1]);
                 draw_text(0, SCR_BODY_Y + SCR_ROW_H, buf, 1);
                 o = cat(buf, "1C micro "); cat_int(o, step_offset(&sv));
                 draw_text(0, SCR_BODY_Y + 2 * SCR_ROW_H, buf, 1);
@@ -3569,10 +3571,14 @@ static int step_knob(int t, int s, int k, int v, bool newest)
             if (k == 0) {                           /* 1A: velocity */
                 int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
                 sv.vel = (uint8_t)ctl_vel_turn(old, v);
-            } else if (k == 1) {                    /* 1B: condition */
-                int c = cond_of(sv.cond) + v;
-                c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c;
-                sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
+            } else if (k == 1) {                    /* 1B: condition, then SLIDE / TIE */
+                int hm = hold_of(sv.cond);
+                int c = hm == H_SLIDE ? C_COUNT : hm == H_TIE ? C_COUNT + 1 : cond_of(sv.cond);
+                c += v;
+                c = c < 0 ? 0 : c > C_COUNT + 1 ? C_COUNT + 1 : c;
+                if (c == C_COUNT) sv.cond = (uint8_t)((sv.cond & 0x3F) | (H_SLIDE << 6));
+                else if (c == C_COUNT + 1) sv.cond = (uint8_t)((sv.cond & 0x3F) | (H_TIE << 6));
+                else sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
             } else if (k == 2) {                    /* 1C: micro-timing */
                 if (!step_nudge(&sv, v)) return 1;
             } else {                                /* 1D: gate length in whole grid steps */
@@ -3604,9 +3610,13 @@ static int step_knob(int t, int s, int k, int v, bool newest)
             int old = ctl_step_vel(LEVEL_VEL[st & 3], sv.vel);
             sv.vel = (uint8_t)ctl_vel_turn(old, v);  /* 1A: per-step CC value */
         } else if (k == 1) {
-            int c = cond_of(sv.cond) + v;
-            c = c < 0 ? 0 : c > C_COUNT - 1 ? C_COUNT - 1 : c;
-            sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
+            int hm = hold_of(sv.cond);
+            int c = hm == H_SLIDE ? C_COUNT : hm == H_TIE ? C_COUNT + 1 : cond_of(sv.cond);
+            c += v;
+            c = c < 0 ? 0 : c > C_COUNT + 1 ? C_COUNT + 1 : c;
+            if (c == C_COUNT) sv.cond = (uint8_t)((sv.cond & 0x3F) | (H_SLIDE << 6));
+            else if (c == C_COUNT + 1) sv.cond = (uint8_t)((sv.cond & 0x3F) | (H_TIE << 6));
+            else sv.cond = (uint8_t)((sv.cond & 0xF0) | c);
         } else if (k == 2) {
             if (!step_nudge(&sv, v)) return 1;
         } else {
