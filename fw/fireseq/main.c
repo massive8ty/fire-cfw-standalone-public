@@ -2842,13 +2842,6 @@ static void __attribute__((noinline)) render(void)
         ctl_held_long(held_mute_ms, ms_ticks)) {
         inspect_track = held_mute_track;
         inspect_peek = true;
-    } else if (mode == MODE_STEP && !step_cc_view &&
-               held_row >= 0 && held_row_t >= 0 &&
-               ctl_held_long(held_row_ms, ms_ticks)) {
-        /* Preserve the normal STEP long-press track-inspection screen.
-           Latched CC mode reserves the same hold for note selection instead. */
-        inspect_track = held_row_t;
-        inspect_peek = true;
     }
     if (inspect_track >= 0 && inspect_track < RT_TRACKS) {
         cat(ctx, inspect_peek ? "Track preview" : "Track armed");
