@@ -2947,9 +2947,14 @@ static void __attribute__((noinline)) render(void)
             draw_fill(0, 0, 127, 63, 0);             /* use the complete OLED for the four-column readout */
             if (rt >= 0) {
                 char heading[40];
-                /* CC control is tied to the track's MIDI note; show that note rather
-                   than the internal track index in both MUTE and latched STEP views. */
-                o = cat(heading, note_name((uint8_t)rt_note(rt)));
+                /* Identify CC tracks by their assigned controller number; note
+                   tracks show their MIDI note. Shared by MUTE and latched STEP. */
+                if (rt_is_cc(rt)) {
+                    o = cat(heading, "CC");
+                    o = cat_int(o, rt_cc_number(rt));
+                } else {
+                    o = cat(heading, note_name((uint8_t)rt_note(rt)));
+                }
                 o = cat(o, " CH");
                 o = cat_int(o, rt_channel(rt));
                 if (track_patch_valid[rt] && track_patch_rhythm[rt]) {
