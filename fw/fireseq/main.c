@@ -1765,7 +1765,7 @@ static void clock_out_toggle(void)
 }
 
 enum { MK_ENUM, MK_ACT, MK_SUB,
-       MK_PROJECT_NAME, MK_INFO,                                     /* a read-only line (the shortcut pages): the name is the whole text */
+       MK_PROJECT_NAME,
        MK_TEMPO, MK_SWING, MK_CLOCK,                /* Playing: the same values SHIFT + SELECT, knob 1, SHIFT + PLAY change */
        MK_PADVEL,                                   /* v0.42 Playing: the live pads' velocity */
        MK_KSEC, MK_KBANK, MK_KSEL, MK_KFN, MK_KCH, MK_KMODE, MK_KBANKS, /* Knobs: section, bank, knob, function, channel, mode, active banks */
@@ -1810,7 +1810,6 @@ static const mitem_t MENU[] = {
     {"Knobs",       0, MK_SUB,    3, 0, {0}},
     {"Display",     0, MK_SUB,    4, 0, {0}},
     {"Memory",      0, MK_SUB,    16, 0, {0}},
-    {"Shortcuts",   0, MK_SUB,    5, 0, {0}},
     {"About",       0, MK_SUB,    17, 0, {0}},     /* v0.35: version + the crash on record, for a tester's photo */
     /* page 1: track note mapping */
     {"Root Note",   1, MK_ROOT,   127, &map_root, {0}},
@@ -1835,17 +1834,6 @@ static const mitem_t MENU[] = {
     {"Colour",      4, MK_ENUM,   MARK_N, &G.mark_col, .names = NM_MARKCOL},
     {"Spacing",     4, MK_ENUM,   3, &G.mark_space, .names = NM_SPACING},
     /* page 5: shortcuts (each a page of read-only lines, <= 19 characters: the screen's width beside the scroll bar) */
-    {"Steps",       5, MK_SUB,    6, 0, {0}},
-    {"Hold a step", 5, MK_SUB,    7, 0, {0}},
-    {"Hold a mute btn", 5, MK_SUB, 8, 0, {0}},
-    {"Patterns",    5, MK_SUB,    9, 0, {0}},
-    {"PAT/SONG", 5, MK_SUB,       10, 0, {0}},   /* v0.45: the launcher + the song editor */
-    {"Playing",     5, MK_SUB,    11, 0, {0}},
-    {"Note mode",   5, MK_SUB,    12, 0, {0}},
-    {"Drum mode",   5, MK_SUB,    13, 0, {0}},
-    {"Faders",      5, MK_SUB,    14, 0, {0}},
-    {"Knobs",       5, MK_SUB,    15, 0, {0}},
-    /* (the shortcut lines themselves: help_pages below) */
     /* page 16: memory (v0.26): how much room the steps have left (read-only) */
     {"Drum steps left", 16, MK_ROOM, 0, 0, {0}}, {"Note steps left", 16, MK_ROOM, 1, 0, {0}},
     {"Memory used", 16, MK_ROOM, 2, 0, {0}},
@@ -1864,72 +1852,18 @@ static const mitem_t MENU[] = {
     {"Name", 19, MK_PROJECT_NAME, 0, 0, {0}},
     /* page 20: eight visible rows per page; SELECT scrolls through all 32 USER slots. */
 };
-/* Each shortcut page is a list of NUL-terminated rows. The compiler adds
-   the final empty row. This saves a pointer and page number per line. */
-static const char *const help_pages[] = {
-    /* page 6 */
-    "Press: step on/off\0" "SH+pad: vel level\0" "ALT+pad: length\0"
-    "GRID: step page\0" "SELECT: scroll rows\0" "Push SEL: audition\0"
-    "SH+PAT: 4 rows\0" "STEP+SEL: 4 rows\0" "STEP+push SEL: jump\0"
-    "KNOB MODE: bank +\0" "  its tracks too\0" "Mute button: mute\0"
-    "Tap PERFORM: faders\0" "Hold PERFORM: fills\0",
-    /* page 7 */
-    "SELECT: velocity\0" "  ALT+SELECT: x10\0" "Hold several: all\0"
-    "KNOB MODE: 1 <-> 2\0" "1A: ratchet\0" "1B: chance\0"
-    "1C: note\0" "1D +/-64 SHIFT x8\0" "2A: condition\0"
-    "  fill=hold PERFORM\0" "2B: lock value\0" "2C: chord\0"
-    "2D: gate 25-95%\0" "  then tie, slide\0",
-    /* page 8 */
-    "1A: track channel\0" "1B: track note\0" "1C: lock CC\0"
-    "M row 1B: new note\0" "SH+1D: note / CC\0" "ALT: clear steps\0"
-    "SELECT: track vol\0" "1D: shift steps\0",
-    /* page 9 */
-    "PAT: next/previous\0" "Hold PAT: picker\0" "PAT+1A: color\0"
-    "ALT+PAT: copy\0",
-    /* page 10 */
-    "PAT/SONG: launcher\0" " L: tracks R: pats\0" "PAT/SONG+pat: chain\0"
-    " ALT+pat: at once\0" " ALT+trk: STACK\0" "again: song editor\0"
-    " top row: slot\0" " rows 2-3: pattern\0" " bottom 1-8: bars\0"
-    " 9-16: songs 1-8\0" " SH+slot: clear\0" "SH+PAT/SONG: song\0",
-    /* page 11 */
-    "PLAY: start/stop\0" "STOP: stop, rewind\0" "SH+SELECT: tempo\0"
-    "SH+ALT+SELECT: x10\0" "SH+PLAY: clock out\0" "SH+DRUM: tap tempo\0"
-    "SH+STEP: accent\0" "REC: record live\0" "STEP again: levels\0"
-    "SH+mute btn: solo\0" "  tap/1A-1D: volume\0" "                \0"
-    "KNOB: next bank\0",
-    /* page 12 */
-    "GRID: octave\0" "SELECT: track M1-8\0" "ALT+SEL: channel\0"
-    "REC: record notes\0" "NOTE again: CHORD\0" "CHORD piano = key\0"
-    " SH+piano: scales\0" "gaps: oct- inv oct+\0" " 3 slots, 4 triads\0"
-    " right: 4 keyboards\0" " ALT+pad: pick it\0" "  +SEL ch +GRID oct\0",
-    /* page 13 */
-    "ALT+tap: pick group\0" "ALT+SEL/1A: channel\0" "ALT+1B: first note\0"
-    "Top mute btn: 16lv\0" "REC: record hits\0" "GRID: groups 5-8\0"
-    "SH+DRUM: tap tempo\0",
-    /* page 14 */
-    "Tap PERFORM: open\0" "Tap column: level\0" "1A-1D: fine tune\0"
-    "SELECT: scroll\0" "Empty mute: add\0" "SH+mute: remove\0"
-    "Mute+1A-C: CC/ch/c\0" "x2 UNIV\0",
-    /* page 15 */
-    "KNOB MODE: bank 1-4\0" "  tap; hold = roll\0" "Lit light: bank\0"
-    "Own banks per mode\0" "BROWSER>Knobs: edit\0",
-};
-static const char *help_page(int g) { return g >= 6 && g <= 15 ? help_pages[g - 6] : ""; }
-static mitem_t info_it = {.kind = MK_INFO};   /* the shortcut line menu_it handed out last */
 #define MENU_ALL ((int)(sizeof MENU / sizeof MENU[0]))
 #define MENU_PAGES 21
-#define MENU_PAGE_MAX 15                            /* the most items one page may hold (draw_menu's arrays) */
-static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "Shortcuts",
-    "Steps", "Hold step", "Hold mute", "Patterns", "PAT/SONG", "Playing", "Note mode", "Drum mode", "Faders", "Knobs", "Memory",
-    "About", "Projects", "Project", ""};   /* <= 10 characters: room before "BRW=back" */
-static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 0, 0, 0, 18, 18};   /* where BROWSER goes back to */
+#define MENU_PAGE_MAX 15
+static const char *const MENU_TITLE[MENU_PAGES] = {"Menu", "Note Map", "Playing", "Knobs", "Display", "", "", "", "", "", "", "", "", "", "", "", "Memory",
+    "About", "Projects", "Project", ""};
+static const uint8_t MENU_PARENT[MENU_PAGES] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 18, 18};
 
 static int menu_count(void)                         /* items on the open page */
 {
     if (menu_grp == 20) return 8;
     int n = 0;
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp) n++;
-    for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1) n++;
     return n;
 }
 static const mitem_t *menu_it(int i)                /* the i-th item of the open page */
@@ -1944,8 +1878,6 @@ static const mitem_t *menu_it(int i)                /* the i-th item of the open
         return &user_slot_item;
     }
     for (int k = 0; k < MENU_ALL; k++) if (MENU[k].grp == menu_grp && i-- == 0) return &MENU[k];
-    for (const char *p = help_page(menu_grp); *p; p += strlen(p) + 1)
-        if (i-- == 0) { info_it.name = p; info_it.grp = menu_grp; return &info_it; }
     return &MENU[0];
 }
 
@@ -2133,7 +2065,7 @@ static void menu_push(void)                         /* SELECT pushed */
     if (m->kind == MK_ACT) m->act();
     else if (m->kind == MK_SUB) { menu_grp = m->n; menu_sel = 0; menu_edit = false; if (m->n == 20) { user_performance_name_valid = 0u; user_performance_name_timeout = 0u; user_performance_scan_slot = 0u; user_performance_page = 0u; user_performance_scan_active = true; user_performance_scan_waiting = false; user_performance_scan_due = ms_ticks; } }
     else if (m->kind == MK_PROJECT_NAME) { if (menu_edit) project_name_apply_temporary(); menu_edit = !menu_edit; }
-    else if (m->kind == MK_INFO || m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
+    else if (m->kind == m->kind == MK_ROOM || m->kind == MK_ABOUT) return;   /* a shortcut line / a readout: nothing to change */
     else menu_edit = !menu_edit;
 }
 
