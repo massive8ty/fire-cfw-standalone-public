@@ -3724,6 +3724,13 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 }
                 continue;
             }
+            /* BROWSER is a dedicated cancel/exit from the MUTE preset browser.
+               Closing never recalls or changes the currently selected preset. */
+            if (idx == IN_BROWSER && down) {
+                patch_view = false; patch_target_track = -1;
+                status_brief("patches closed"); dirty = true;
+                continue;
+            }
             if (idx == IN_SELECT && down) {
                 patch_view = false; patch_target_track = -1;
                 status_brief("patches closed"); dirty = true;
