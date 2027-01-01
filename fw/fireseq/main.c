@@ -2842,8 +2842,10 @@ static void __attribute__((noinline)) render(void)
         ctl_held_long(held_mute_ms, ms_ticks)) {
         inspect_track = held_mute_track;
         inspect_peek = true;
-    } else if (inspect_track < 0 && mode == MODE_STEP && held_row >= 0 &&
-               held_row_t >= 0 && ctl_held_long(held_row_ms, ms_ticks)) {
+    } else if (mode == MODE_STEP && held_row >= 0 && held_row_t >= 0 &&
+               ctl_held_long(held_row_ms, ms_ticks)) {
+        /* In latched CC mode, keep the selected lane armed while temporarily
+           showing its track details; releasing the side button returns to CC. */
         inspect_track = held_row_t;
         inspect_peek = true;
     }
@@ -2897,7 +2899,7 @@ static void __attribute__((noinline)) render(void)
             draw_text(90, 0, bank, 1);
         }
     }
-    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view))) {
+    if (inspect_track >= 0 && inspect_track < RT_TRACKS && !((mode == MODE_MUTE && mute_cc_view) || (mode == MODE_STEP && step_cc_view && !inspect_peek))) {
         char L0[24], L1[40], L2[40], L3[24];
         o = cat(L0, track_name_rt(inspect_track));
         cat(o, inspect_peek ? "  preview" : "  ARMED");
@@ -2909,7 +2911,10 @@ static void __attribute__((noinline)) render(void)
             cat(o, ")");
         }
         o = cat(L2, "");
-        if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
+        if (rt_is_cc(inspect_track)) {
+            o = cat(o, "CC"); o = cat_int(o, rt_cc_number(inspect_track));
+            cat(o, " per-step");
+        } else if (rt_track_is_melodic(inspect_track)) cat(o, "PER-STEP");
         else {
             unsigned note = rt_note(inspect_track);
             o = cat(o, note_name((uint8_t)note));
@@ -4108,6 +4113,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                     armed_track = rt;
                     held_row = row;
                     held_row_t = rt;
+                    held_row_ms = ms_ticks;
                     held_row_turned = true;
                 }
             } else if (held_row == row) {
