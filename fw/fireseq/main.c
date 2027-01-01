@@ -801,7 +801,6 @@ static char menu_toast[22];
 static uint32_t menu_toast_ms;
 static sonicell_performance_write_transfer_t performance_write_transfer;
 static bool performance_write_active;
-static bool performance_write_armed;
 static uint8_t performance_write_sysex[SONICELL_PERFORMANCE_WRITE_MAX_SYSEX];
 static uint8_t sonicell_part_route_pending[SONICELL_PART_COUNT];
 static uint8_t sonicell_part_route_pending_valid[SONICELL_PART_COUNT];
@@ -2042,7 +2041,6 @@ static void menu_value(const mitem_t *m, char *o)
 
 static void menu_turn(int d)
 {
-    if (performance_write_armed) { performance_write_armed = false; menu_toast_set("WRITE cancelled"); }
     if (!menu_edit) {
         if (menu_grp == 20) {
             unsigned page = user_performance_page, row = (unsigned)menu_sel;
@@ -2117,22 +2115,6 @@ static void menu_push(void)                         /* SELECT pushed */
 {
     const mitem_t *m = menu_it(menu_sel);
     if (m->kind == MK_USER_SLOT) {
-        if (performance_write_armed) {
-            performance_write_armed = false;
-            if (!tud_midi_mounted()) { menu_toast_set("MIDI not ready"); return; }
-            if (performance_write_active) { menu_toast_set("WRITE busy"); return; }
-            if (!sonicell_performance_write_transfer_begin(&performance_write_transfer, 0x10u, m->n)) {
-                menu_toast_set("WRITE init error"); return;
-            }
-            performance_write_active = true;
-            user_performance_scan_active = false;
-            user_performance_scan_waiting = false;
-            performance_part_scan_active = false;
-            performance_part_scan_waiting = false;
-            patch_name_response_pending = false;
-            menu_toast_set("WRITE starting");
-            return;
-        }
         /* SonicCell Performance selection is global: use channel 1 and the USER bank. */
         uint8_t select[SONICELL_USER_PERFORMANCE_SELECT_MAX];
         if (!tud_midi_mounted()) {
@@ -2179,7 +2161,6 @@ static bool overlay_event(int idx, int pad)
     if (idx == IN_BROWSER && fire_held(IN_ALT)) return true;
     if (menu_on) {
         if (idx == IN_BROWSER) {
-            performance_write_armed = false;
             if (performance_write_active) {
                 sonicell_performance_write_transfer_cancel(&performance_write_transfer);
                 performance_write_active = false;
@@ -2188,8 +2169,23 @@ static bool overlay_event(int idx, int pad)
         }
         else if (idx == IN_SELECT) {
             if (menu_grp == 20 && fire_held(IN_SHIFT)) {
+                /* SHIFT + SELECT writes the highlighted USER slot immediately;
+                   no second confirmation press is required. */
+                const mitem_t *m = menu_it(menu_sel);
                 if (performance_write_active) menu_toast_set("WRITE busy");
-                else { performance_write_armed = true; menu_toast_set("SELECT=overwrite"); }
+                else if (!tud_midi_mounted()) menu_toast_set("MIDI not ready");
+                else if (m->kind != MK_USER_SLOT) menu_toast_set("select a slot");
+                else if (!sonicell_performance_write_transfer_begin(&performance_write_transfer, 0x10u, m->n))
+                    menu_toast_set("WRITE init error");
+                else {
+                    performance_write_active = true;
+                    user_performance_scan_active = false;
+                    user_performance_scan_waiting = false;
+                    performance_part_scan_active = false;
+                    performance_part_scan_waiting = false;
+                    patch_name_response_pending = false;
+                    menu_toast_set("WRITE starting");
+                }
             } else menu_push();
         }
         else if (idx == IN_PLAY || idx == IN_STOP || idx == IN_SHIFT || idx == IN_ALT) return false;   /* transport + modifiers still work */
