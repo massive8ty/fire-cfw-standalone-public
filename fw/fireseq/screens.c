@@ -58,11 +58,12 @@ static void cell(int x, int y, int lv, int beat, int muted)
 #define STEP_X0 20
 #define STEP_W 6
 
-void scr_tracks(const char *const name[4], const uint8_t lv[4][16], const uint8_t muted[4], const int8_t head[4])
+void scr_tracks(const char *const name[4], const uint8_t lv[4][16], const uint8_t muted[4], const int8_t head[4], uint8_t invert_mask)
 {
     for (int r = 0; r < 4; r++) {
         int y = row_y(r);
         draw_text(0, y, name[r], 1);
+        if (invert_mask & (1u << r)) draw_invert(0, y - 1, 19, y + 8);
         for (int c = 0; c < 16; c++)
             if (lv[r][c] != 255) cell(STEP_X0 + c * STEP_W, y, lv[r][c], c % 4 == 0, muted[r]);
         if (muted[r]) draw_text(120, y, "M", 1);
