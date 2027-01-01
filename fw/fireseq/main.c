@@ -894,7 +894,7 @@ static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint8_t patch_name_track;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
 /* Read-only startup discovery of the 16 active Performance Part assignments. */
-static bool performance_part_scan_active, performance_part_scan_waiting;
+static bool performance_part_scan_active, performance_part_scan_waiting, performance_part_scan_name_waiting;
 static uint8_t performance_part_scan_part, performance_part_receive_channel[16];
 static bool performance_part_receive_valid[16], performance_part_rhythm[16];
 static uint32_t performance_part_scan_due, performance_part_scan_deadline;
@@ -2490,6 +2490,7 @@ static bool performance_part_record_receive(const uint8_t *m, size_t n)
         patch_name_response_pending = false;
         patch_name_request_due = ms_ticks + 60u;
         performance_part_scan_waiting = false;
+        performance_part_scan_name_waiting = true;
         /* The name request completes before advancing to the next Part. */
         return true;
     }
@@ -2501,6 +2502,12 @@ static bool performance_part_record_receive(const uint8_t *m, size_t n)
 static void performance_part_scan_pump(uint32_t now_ms)
 {
     if (!performance_part_scan_active || !tud_midi_mounted()) return;
+    if (performance_part_scan_name_waiting) {
+        if (patch_name_request_pending || patch_name_response_pending) return;
+        performance_part_scan_name_waiting = false;
+        performance_part_scan_part++;
+        performance_part_scan_due = now_ms + 25u;
+    }
     if (performance_part_scan_waiting) {
         if ((int32_t)(now_ms - performance_part_scan_deadline) < 0) return;
         performance_part_scan_waiting = false;
@@ -2543,6 +2550,7 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
                 track_patch_inherit_channel(rt, channel);
     }
     if (performance_part_scan_active && part == performance_part_scan_part) {
+        performance_part_scan_name_waiting = false;
         performance_part_scan_part++;
         performance_part_scan_due = ms_ticks + 25u;
     }
@@ -5099,6 +5107,7 @@ int main(void)
                 if (sysex_n) {
                     performance_part_scan_part = 0u;
                     performance_part_scan_waiting = false;
+                    performance_part_scan_name_waiting = false;
                     performance_part_scan_active = true;
                     performance_part_scan_due = ms_ticks + 100u;
                     memset(performance_part_receive_valid, 0, sizeof performance_part_receive_valid);
