@@ -893,6 +893,12 @@ static bool patch_name_request_pending, patch_name_response_pending, patch_name_
 static uint8_t patch_name_part, patch_name_msb, patch_name_lsb, patch_name_pc;
 static uint8_t patch_name_track;
 static uint32_t patch_name_request_due, patch_name_response_deadline;
+/* Read-only startup discovery of the 16 active Performance Part assignments. */
+static bool performance_part_scan_active, performance_part_scan_waiting;
+static uint8_t performance_part_scan_part, performance_part_receive_channel[16];
+static bool performance_part_receive_valid[16], performance_part_rhythm[16];
+static uint32_t performance_part_scan_due, performance_part_scan_deadline;
+
 static uint8_t track_patch_msb[RT_TRACKS], track_patch_lsb[RT_TRACKS], track_patch_pc[RT_TRACKS];
 static bool track_patch_rhythm[RT_TRACKS], track_patch_valid[RT_TRACKS];
 /* The SonicCell patch belongs to its MIDI channel/Part, not to a sequencer track.
@@ -2120,6 +2126,8 @@ static void menu_push(void)                         /* SELECT pushed */
             performance_write_active = true;
             user_performance_scan_active = false;
             user_performance_scan_waiting = false;
+            performance_part_scan_active = false;
+            performance_part_scan_waiting = false;
             patch_name_response_pending = false;
             menu_toast_set("WRITE starting");
             return;
@@ -2437,6 +2445,85 @@ static bool user_performance_name_receive(const uint8_t *message, size_t length)
     return true;
 }
 
+/* SonicCell Temporary Performance Part records: 10 00 20..2F 00.
+   Each seven-byte record contains receive channel/switch and bank MSB/LSB/PC. */
+static bool performance_part_record_receive(const uint8_t *m, size_t n)
+{
+    if (!performance_part_scan_active || !performance_part_scan_waiting ||
+        n != 20u || m[0] != 0xf0u || m[1] != 0x41u || m[5] != 0x25u ||
+        m[6] != 0x12u || m[7] != 0x10u || m[8] != 0u ||
+        m[9] != (uint8_t)(0x20u + performance_part_scan_part) ||
+        m[10] != 0u || m[19] != 0xf7u) return false;
+    unsigned sum = 0u;
+    for (unsigned i = 7u; i < 18u; ++i) sum += m[i];
+    if (m[18] != (uint8_t)((128u - (sum & 0x7fu)) & 0x7fu)) return false;
+    const uint8_t *d = &m[11];
+    unsigned part = performance_part_scan_part;
+    unsigned channel = d[0];
+    bool known = false, rhythm = false;
+    if (channel < 16u && d[1] != 0u) {
+        /* Roland Bank Select MSB/LSB families from the SonicCell MIDI map.
+           Unknown bank combinations are deliberately left unclassified. */
+        if ((d[4] == 86u && (d[5] == 0u || d[5] == 64u)) ||
+            (d[4] == 92u) || (d[4] == 120u)) { known = true; rhythm = true; }
+        else if ((d[4] == 87u && (d[5] == 0u || d[5] == 1u ||
+                                  d[5] == 64u || d[5] == 65u)) ||
+                 d[4] == 93u || d[4] == 121u) { known = true; rhythm = false; }
+    }
+    performance_part_receive_valid[part] = known;
+    if (known) {
+        performance_part_receive_channel[part] = (uint8_t)channel;
+        performance_part_rhythm[part] = rhythm;
+        midi_channel_patch_msb[channel] = d[4];
+        midi_channel_patch_lsb[channel] = d[5];
+        midi_channel_patch_pc[channel] = d[6];
+        midi_channel_patch_rhythm[channel] = rhythm;
+        midi_channel_patch_valid[channel] = true;
+        midi_channel_patch_name_valid[channel] = false;
+        for (unsigned rt = 0; rt < RT_TRACKS; ++rt)
+            if ((unsigned)rt_channel((int)rt) == channel + 1u)
+                track_patch_inherit_channel(rt, channel);
+        patch_name_part = (uint8_t)part;
+        patch_name_msb = d[4]; patch_name_lsb = d[5]; patch_name_pc = d[6];
+        patch_name_request_rhythm = rhythm;
+        patch_name_request_pending = true;
+        patch_name_response_pending = false;
+        patch_name_request_due = ms_ticks + 60u;
+        performance_part_scan_waiting = false;
+        /* The name request completes before advancing to the next Part. */
+        return true;
+    }
+    performance_part_scan_waiting = false;
+    performance_part_scan_part++;
+    performance_part_scan_due = ms_ticks + 25u;
+    return true;
+}
+static void performance_part_scan_pump(uint32_t now_ms)
+{
+    if (!performance_part_scan_active || !tud_midi_mounted()) return;
+    if (performance_part_scan_waiting) {
+        if ((int32_t)(now_ms - performance_part_scan_deadline) < 0) return;
+        performance_part_scan_waiting = false;
+        performance_part_scan_part++;
+        performance_part_scan_due = now_ms + 25u;
+    }
+    if (performance_part_scan_part >= 16u) {
+        performance_part_scan_active = false;
+        dirty = true;
+        return;
+    }
+    if (patch_name_request_pending || patch_name_response_pending) return;
+    if ((int32_t)(now_ms - performance_part_scan_due) < 0) return;
+    uint8_t address[4] = {0x10u, 0x00u, (uint8_t)(0x20u + performance_part_scan_part), 0x00u};
+    const uint8_t size[4] = {0x00u, 0x00u, 0x00u, 0x07u};
+    uint8_t message[17];
+    size_t n = sonicell_rq1_build(message, sizeof message, 0x10u, address, size);
+    if (n && midi_sendn(message, (int)n)) {
+        performance_part_scan_waiting = true;
+        performance_part_scan_deadline = now_ms + 500u;
+    } else performance_part_scan_due = now_ms + 25u;
+}
+
 static bool patch_name_receive(const uint8_t *message, size_t length)
 {
     unsigned part;
@@ -2446,14 +2533,18 @@ static bool patch_name_receive(const uint8_t *message, size_t length)
         part != patch_name_part) return false;
     patch_name_store(patch_name_msb, patch_name_lsb, patch_name_pc, patch_name_request_rhythm, name);
     if (part < 16u) {
-        memcpy(midi_channel_patch_name[part], name, sizeof midi_channel_patch_name[part]);
-        midi_channel_patch_name[part][SONICELL_PATCH_NAME_LENGTH] = 0;
-        midi_channel_patch_name_valid[part] = true;
-        /* Keep all tracks on the recalled Part associated with the same
-           cached preset/rhythm-set identity. The name itself is channel-wide. */
+        unsigned channel = performance_part_receive_valid[part] ?
+                           performance_part_receive_channel[part] : part;
+        memcpy(midi_channel_patch_name[channel], name, sizeof midi_channel_patch_name[channel]);
+        midi_channel_patch_name[channel][SONICELL_PATCH_NAME_LENGTH] = 0;
+        midi_channel_patch_name_valid[channel] = true;
         for (unsigned rt = 0; rt < RT_TRACKS; ++rt)
-            if ((unsigned)rt_channel((int)rt) == part + 1u)
-                track_patch_inherit_channel(rt, part);
+            if ((unsigned)rt_channel((int)rt) == channel + 1u)
+                track_patch_inherit_channel(rt, channel);
+    }
+    if (performance_part_scan_active && part == performance_part_scan_part) {
+        performance_part_scan_part++;
+        performance_part_scan_due = ms_ticks + 25u;
     }
     if (patch_name_request_rhythm && patch_name_track < RT_TRACKS)
         rhythm_tone_name_schedule((unsigned)patch_name_track);
@@ -4679,8 +4770,10 @@ static void __attribute__((noinline)) midi_in_byte(uint8_t b, uint32_t now)
                 if (performance_write_active &&
                     sonicell_performance_write_transfer_receive(&performance_write_transfer, sx, sx_len)) {
                     dirty = true;
-                } else if (!user_performance_name_receive(sx, sx_len)) {
-                    if (!rhythm_tone_name_receive(sx, sx_len)) (void)patch_name_receive(sx, sx_len);
+                } else if (!performance_part_record_receive(sx, sx_len)) {
+                    if (!user_performance_name_receive(sx, sx_len)) {
+                        if (!rhythm_tone_name_receive(sx, sx_len)) (void)patch_name_receive(sx, sx_len);
+                    }
                 }
             }
             else if (ctl_sysex_payload(sx, sx_len, sizeof sx, &hp, &hn))
@@ -4986,6 +5079,7 @@ int main(void)
             patch_name_request_pump(ms_ticks);
             rhythm_tone_name_pump(ms_ticks);
             user_performance_scan_pump(ms_ticks);
+            performance_part_scan_pump(ms_ticks);
         }
         sonicell_part_route_pump();
         /* Enforce SonicCell Performance ownership once per USB-MIDI connection.
@@ -5002,6 +5096,13 @@ int main(void)
                    the complete matrix into one potentially oversized USB-MIDI write. */
                 sonicell_part_route_queue_all();
                 sonicell_sources_sent = sysex_n != 0u;
+                if (sysex_n) {
+                    performance_part_scan_part = 0u;
+                    performance_part_scan_waiting = false;
+                    performance_part_scan_active = true;
+                    performance_part_scan_due = ms_ticks + 100u;
+                    memset(performance_part_receive_valid, 0, sizeof performance_part_receive_valid);
+                }
             }
         } else {
             sonicell_sources_sent = false;
