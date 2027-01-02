@@ -161,6 +161,58 @@ int main(void)
     steps_clear_all();
     CHECK(agree() && steps_used() == 0, "empty");
     {
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+        step_t d0 = {.b=2, .cond=7, .lock=91, .vel=117, .off=3, .held=321};
+        step_t d1 = {.b=3, .cond=11, .lock=42, .vel=88, .off=5, .held=654};
+        step_t m0 = {.b=2, .note=60, .cond=9, .lock=12, .ch2=4, .ch3=-7, .vel=111, .ch4=12, .off=2, .held=321};
+        step_t m1 = {.b=3, .note=84, .cond=6, .lock=22, .ch2=-3, .ch3=8, .vel=73, .ch4=-12, .off=5, .held=654};
+        steps_len[0][2] = refl[0][2] = 48;
+        steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 48;
+        CHECK(steps_write(0, 2, 1, &d0) && steps_write(0, 2, 18, &d1)
+              && steps_write(0, 2, 35, &d0) && steps_write(0, 2, 70, &d1),
+              "prepare drum bars with a hidden step beyond the loop");
+        ref[0][2][1] = norm(2, d0); ref[0][2][18] = norm(2, d1);
+        ref[0][2][35] = norm(2, d0); ref[0][2][70] = norm(2, d1);
+        CHECK(steps_write(0, ST_MEL_FIRST, 3, &m0) && steps_write(0, ST_MEL_FIRST, 20, &m1)
+              && steps_write(0, ST_MEL_FIRST, 39, &m0),
+              "prepare melodic bars with full chord and timing data");
+        ref[0][ST_MEL_FIRST][3] = norm(ST_MEL_FIRST, m0);
+        ref[0][ST_MEL_FIRST][20] = norm(ST_MEL_FIRST, m1);
+        ref[0][ST_MEL_FIRST][39] = norm(ST_MEL_FIRST, m0);
+
+        int copied = steps_insert_bar(0, 2, 0) && steps_insert_bar(0, ST_MEL_FIRST, 0);
+        if (copied) {
+            ref[0][2][34] = ref[0][2][18]; ref[0][2][18] = ref[0][2][18];
+            ref[0][2][51] = ref[0][2][35]; ref[0][2][86] = ref[0][2][70];
+            memset(&ref[0][2][70], 0, sizeof ref[0][2][70]);
+            ref[0][ST_MEL_FIRST][19] = ref[0][ST_MEL_FIRST][3];
+            ref[0][ST_MEL_FIRST][35] = ref[0][ST_MEL_FIRST][20];
+            ref[0][ST_MEL_FIRST][55] = ref[0][ST_MEL_FIRST][39];
+            steps_len[0][2] = refl[0][2] = 64;
+            steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 64;
+        }
+        CHECK(copied && agree(), "duplicate bar inserts a full copy and shifts later drum/melodic steps, preserving every field");
+
+        int removed = steps_delete_bar(0, 2, 1) && steps_delete_bar(0, ST_MEL_FIRST, 1);
+        if (removed) {
+            memset(&ref[0][2][17], 0, sizeof ref[0][2][17]);
+            ref[0][2][18] = (step_t){0};
+            ref[0][2][18] = norm(2, d1);
+            ref[0][2][35] = norm(2, d0);
+            ref[0][2][70] = norm(2, d1);
+            memset(&ref[0][2][86], 0, sizeof ref[0][2][86]);
+            ref[0][ST_MEL_FIRST][3] = norm(ST_MEL_FIRST, m0);
+            ref[0][ST_MEL_FIRST][23] = norm(ST_MEL_FIRST, m0);
+            ref[0][ST_MEL_FIRST][39] = (step_t){0};
+            steps_len[0][2] = refl[0][2] = 48;
+            steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 48;
+        }
+        CHECK(removed && agree(), "delete bar closes the gap on drum and melodic tracks without losing later step attributes");
+        CHECK(!steps_insert_bar(0, 2, 7) && !steps_delete_bar(0, 2, 7),
+              "bar operations reject positions outside the track's current length");
+        steps_clear_all(); memset(ref, 0, sizeof ref); memset(refl, 0, sizeof refl);
+    }
+    {
         step_t d = {2, 0, 0, 0, 0, 0}, m = {2, 60, 0, 0, 0, 0}, off = {0, 0, 0, 0, 0, 0};
         CHECK(steps_room() == ST_POOL, "room: an empty pool has all its room free");
         steps_write(0, 0, 5, &d);
