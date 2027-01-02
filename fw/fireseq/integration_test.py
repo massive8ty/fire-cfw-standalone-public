@@ -93,8 +93,9 @@ src_line = MAKEFILE[MAKEFILE.find("SRC :="):MAKEFILE.find("ASM :=")]
 check("daw.c" not in src_line and "paint.c" not in src_line
       and not (HERE / "daw.c").exists() and not (HERE / "paint.c").exists(),
       "removed MCU/HUI DAW and Paint modules are absent from the firmware build")
-check(not re.search(r"\broll_[A-Za-z0-9_]*\b", MAIN) and "KNOB: next bank" in MAIN,
-      "obsolete roller state and controls are absent")
+check(not re.search(r"\\broll_[A-Za-z0-9_]*\\b", MAIN)
+      and "STEP keeps a fixed knob layout; no bank or page switching." in MAIN,
+      "obsolete roller state is absent and STEP keeps its fixed knob layout")
 check('static const char *const slot_names[3] = {"MFX1 ", "MFX2 ", "MFX3 "};' in MAIN
       and "sonicell_mfx_name(type)" in MAIN
       and 'draw_text(0, 24, "SELECT: CHANGE EFFECT", 1);' not in MAIN
