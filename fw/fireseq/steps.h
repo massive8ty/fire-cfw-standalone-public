@@ -88,6 +88,8 @@ bool steps_copy_track(int p, int src, int dst);
 bool steps_copy_track_between(int srcp, int srct, int dstp, int dstt); /* cross-pattern track copy; false = no room (dst unchanged) */      /* one track's steps + length; false = no room (dst unchanged) */
 bool steps_track_empty(int t);                      /* no lit step in any pattern */
 bool steps_rotate_track(int p, int t, int delta);
+bool steps_insert_bar(int p, int t, int bar);    /* duplicate this 16-step bar, inserting it after itself */
+bool steps_delete_bar(int p, int t, int bar);    /* remove this 16-step bar and close the gap */
 bool steps_track_used(int p, int t);                /* v0.41: track t has a lit step in pattern p */
 uint32_t steps_used(void);                          /* pool bytes in use */
 uint32_t steps_room(void);                          /* pool bytes still free, by the rule that refuses a new step (see steps.c) */
