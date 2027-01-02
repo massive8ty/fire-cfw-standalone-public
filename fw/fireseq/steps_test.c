@@ -182,12 +182,15 @@ int main(void)
 
         int copied = steps_insert_bar(0, 2, 0) && steps_insert_bar(0, ST_MEL_FIRST, 0);
         if (copied) {
-            ref[0][2][34] = ref[0][2][18]; ref[0][2][18] = ref[0][2][18];
-            ref[0][2][51] = ref[0][2][35]; ref[0][2][86] = ref[0][2][70];
-            memset(&ref[0][2][70], 0, sizeof ref[0][2][70]);
-            ref[0][ST_MEL_FIRST][19] = ref[0][ST_MEL_FIRST][3];
-            ref[0][ST_MEL_FIRST][35] = ref[0][ST_MEL_FIRST][20];
-            ref[0][ST_MEL_FIRST][55] = ref[0][ST_MEL_FIRST][39];
+            memset(ref[0][2], 0, sizeof ref[0][2]);
+            ref[0][2][1] = norm(2, d0); ref[0][2][17] = norm(2, d0);
+            ref[0][2][34] = norm(2, d1); ref[0][2][51] = norm(2, d0);
+            ref[0][2][86] = norm(2, d1);
+            memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
+            ref[0][ST_MEL_FIRST][3] = norm(ST_MEL_FIRST, m0);
+            ref[0][ST_MEL_FIRST][19] = norm(ST_MEL_FIRST, m0);
+            ref[0][ST_MEL_FIRST][36] = norm(ST_MEL_FIRST, m1);
+            ref[0][ST_MEL_FIRST][55] = norm(ST_MEL_FIRST, m0);
             steps_len[0][2] = refl[0][2] = 64;
             steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 64;
         }
@@ -195,15 +198,13 @@ int main(void)
 
         int removed = steps_delete_bar(0, 2, 1) && steps_delete_bar(0, ST_MEL_FIRST, 1);
         if (removed) {
-            memset(&ref[0][2][17], 0, sizeof ref[0][2][17]);
-            ref[0][2][18] = (step_t){0};
-            ref[0][2][18] = norm(2, d1);
-            ref[0][2][35] = norm(2, d0);
-            ref[0][2][70] = norm(2, d1);
-            memset(&ref[0][2][86], 0, sizeof ref[0][2][86]);
+            memset(ref[0][2], 0, sizeof ref[0][2]);
+            ref[0][2][1] = norm(2, d0); ref[0][2][18] = norm(2, d1);
+            ref[0][2][35] = norm(2, d0); ref[0][2][70] = norm(2, d1);
+            memset(ref[0][ST_MEL_FIRST], 0, sizeof ref[0][ST_MEL_FIRST]);
             ref[0][ST_MEL_FIRST][3] = norm(ST_MEL_FIRST, m0);
-            ref[0][ST_MEL_FIRST][23] = norm(ST_MEL_FIRST, m0);
-            ref[0][ST_MEL_FIRST][39] = (step_t){0};
+            ref[0][ST_MEL_FIRST][20] = norm(ST_MEL_FIRST, m1);
+            ref[0][ST_MEL_FIRST][39] = norm(ST_MEL_FIRST, m0);
             steps_len[0][2] = refl[0][2] = 48;
             steps_len[0][ST_MEL_FIRST] = refl[0][ST_MEL_FIRST] = 48;
         }
