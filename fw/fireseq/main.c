@@ -5216,14 +5216,12 @@ int main(void)
                 play_step((uint32_t)pending, now);
                 pending = -1;
             }
-            if (fixed_rec_active && gstep >= fixed_rec_end_step) {
-                stop(false);
-            }
             if (G.clock_out && clock_k < 6 && (int32_t)(now - (step_start_us + (uint32_t)clock_k * step_us() / 6)) >= 0) {
                 midi_send1(0xF8);
                 clock_k++;
             }
         }
+        if (fixed_rec_active && gstep >= fixed_rec_end_step) stop(false);
         crash_stage(ST_QUEUES);
         timing_poll(now, false);
         for (int i = 0; i < NOFFS; i++)
