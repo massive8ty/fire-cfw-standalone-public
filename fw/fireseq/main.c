@@ -1674,9 +1674,26 @@ static void paint_mute(void)
                 int t = vtrack(i);
                 const uint8_t *rgb = TRACK_RGB[t % 8];
                 bool pend = (pend_flip >> t & 1) || (pend_solo_set && ((pend_solo >> t & 1) != (solo_v >> t & 1)));
-                int k = steps_track_empty(t) ? 0 : muted(t) ? 1 : (solo_v >> t & 1) ? 7 : 4;
-                if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) { R = Gn = B = 7; }   /* it just played */
-                else { if (pend && blink) k = k > 1 ? 1 : 4; R = (rgb[0] * k + 6) / 7; Gn = (rgb[1] * k + 6) / 7; B = (rgb[2] * k + 6) / 7; }
+                bool soloed = (solo_v >> t) & 1;
+                bool was_playing = !mute_bit(t) && !steps_track_empty(t);
+                int k = steps_track_empty(t) ? 0 : muted(t) ? 1 : soloed ? 7 : 4;
+                if (solo_v && !soloed && was_playing) {
+                    /* While soloing, tracks that were playing beforehand blink grey;
+                       the soloed track alone keeps its own column colour. */
+                    R = Gn = B = blink ? 4 : 0;
+                } else if (soloed) {
+                    int sk = blink ? 7 : 2;
+                    R = (rgb[0] * sk + 6) / 7;
+                    Gn = (rgb[1] * sk + 6) / 7;
+                    B = (rgb[2] * sk + 6) / 7;
+                } else if (!muted(t) && flash_ms[t] && ms_ticks - flash_ms[t] < 90) {
+                    R = Gn = B = 7;                       /* it just played */
+                } else {
+                    if (pend && blink) k = k > 1 ? 1 : 4;
+                    R = (rgb[0] * k + 6) / 7;
+                    Gn = (rgb[1] * k + 6) / 7;
+                    B = (rgb[2] * k + 6) / 7;
+                }
                 if (mute_bit(t) && !k) R = 1;               /* an empty track that is muted: a faint red */
             } else if (p >= 0) {                    /* the launcher: bright = playing, blinking = next, chained = middle, grey = empty */
                 if (p == CURPAT) R = Gn = B = 7;    /* v0.43: the playing one WHITE (its colour at full was too close to the rest: the owner) */
