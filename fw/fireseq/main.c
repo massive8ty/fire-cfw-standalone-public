@@ -2204,10 +2204,12 @@ typedef struct { uint8_t msb, lsb, pc; } patch_value_t;
 static const uint8_t patch_synth_categories[36] = {
     0,1,2,3,4,6,7,8,9,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38
 };
-static const uint8_t patch_rhythm_categories[3] = {5,10,11};
+/* BEAT&GROOVE (category 5) is a normal Patch bank. Only DRUM_MENU
+   and DRUM_SETS use the separate Rhythm Patch Common name address. */
+static const uint8_t patch_rhythm_categories[2] = {10,11};
 static int patch_category(void)
 {
-    if (patch_rhythm_active) return patch_rhythm_categories[patch_rhythm_sel % 3];
+    if (patch_rhythm_active) return patch_rhythm_categories[patch_rhythm_sel % 2];
     return patch_synth_sel ? patch_synth_categories[patch_synth_sel - 1] : -1;
 }
 static int patch_count(void)
@@ -2292,8 +2294,11 @@ static void patch_name_schedule(uint8_t part, const patch_value_t *v, bool rhyth
 {
     patch_name_part = part; patch_name_msb = v->msb; patch_name_lsb = v->lsb; patch_name_pc = v->pc;
     patch_name_request_rhythm = rhythm;
-    patch_name_request_pending = true; patch_name_response_pending = false;
-    patch_name_request_due = ms_ticks + 60u;
+    /* Keep an in-flight response alive. A later scroll replaces only the
+       queued request; it must not let an older readback be attributed to the
+       newly selected preset on the same Part. */
+    patch_name_request_pending = true;
+    patch_name_request_due = ms_ticks + 120u;
 }
 static void rhythm_tone_name_schedule(unsigned track)
 {
@@ -2353,8 +2358,10 @@ static bool rhythm_tone_name_receive(const uint8_t *message, size_t length)
 }
 static void patch_name_request_pump(uint32_t now_ms)
 {
-    if (patch_name_response_pending && (int32_t)(now_ms - patch_name_response_deadline) >= 0)
+    if (patch_name_response_pending) {
+        if ((int32_t)(now_ms - patch_name_response_deadline) < 0) return;
         patch_name_response_pending = false;
+    }
     if (!patch_name_request_pending || (int32_t)(now_ms - patch_name_request_due) < 0) return;
     uint8_t message[SONICELL_PATCH_NAME_REQUEST_MAX];
     size_t n = sonicell_patch_name_request_build(message, sizeof message, 0x10u, patch_name_part, patch_name_request_rhythm);
@@ -2585,7 +2592,7 @@ static void patch_scroll(int delta)
 }
 static void patch_category_turn(bool rhythm, int delta)
 {
-    int max = rhythm ? 3 : 37;                      /* SAVED + 36 synthesis groups */
+    int max = rhythm ? 2 : 37;                      /* SAVED + 36 synthesis groups */
     int cur = rhythm ? patch_rhythm_sel : patch_synth_sel;
     int ticks = delta > 0 ? delta : -delta, dir = delta > 0 ? 1 : -1;
     while (ticks--) {
