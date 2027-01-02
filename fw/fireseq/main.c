@@ -4210,9 +4210,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
-            stop_combo_bar = (mode == MODE_MUTE && held_mute_track >= 0 &&
-                              ctl_held_long(held_mute_ms, ms_ticks))
-                           ? mute_current_bar() : -1;
+            stop_combo_bar = mode == MODE_MUTE ? mute_current_bar() : -1;
             stop(true); break;
         case IN_PATSONG:                            /* MUTE-mode pattern launcher; holding while tapping patterns builds a chain. */
             if (fire_held(IN_SHIFT)) {
