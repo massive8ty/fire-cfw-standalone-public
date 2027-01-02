@@ -4223,7 +4223,7 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
-            stop_combo_bar = mode == MODE_MUTE ? mute_current_bar() : -1;
+            stop_combo_bar = (mode == MODE_MUTE || mode == MODE_STEP) ? mute_current_bar() : -1;
             stop(true); break;
         case IN_PATSONG:                            /* MUTE-mode pattern launcher; holding while tapping patterns builds a chain. */
             if (fire_held(IN_SHIFT)) {
@@ -4273,12 +4273,15 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 int bar = stop_combo_bar >= 0 ? stop_combo_bar : mute_current_bar();
                 play_start_page = (uint8_t)bar;
                 rt_track_bar_edit(held_mute_track, bar, idx == IN_GRID_R);
-            } else if (mode == MODE_STEP && fire_held(IN_STOP) && hold.n &&
-                       held_t >= 0 && held_s >= 0 &&
-                       ctl_held_long(hold.e[hold.n - 1].at, ms_ticks)) {
-                int rt = held_t, bar = held_s / PAGE;
-                ctl_hold_turned(&hold);
-                hold_sync();
+            } else if (mode == MODE_STEP && fire_held(IN_STOP) && held_row >= 0 &&
+                       held_row_t >= 0 && held_row_t < RT_TRACKS &&
+                       ctl_held_long(held_row_ms, ms_ticks)) {
+                /* Match MUTE: hold the side MUTE/SOLO button for the target
+                   track, hold STOP, then press GRID to edit the current bar. */
+                int rt = held_row_t;
+                int bar = stop_combo_bar >= 0 ? stop_combo_bar : mute_current_bar();
+                held_row_turned = true;
+                row_consumed |= (uint8_t)(1u << held_row);
                 rt_track_bar_edit(rt, bar, idx == IN_GRID_R);
             } else if (mode == MODE_DRUM) {
                 /* MFX is an effect selector only; GRID does not page parameters. */
