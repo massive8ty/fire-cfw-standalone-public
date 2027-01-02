@@ -228,26 +228,35 @@ bool steps_rotate_track(int p, int t, int delta)
 }
 
 
-/* Rebuild one sparse track block after a bar insertion/removal. The complete
-   step records are staged first; the shared pool is changed only after the
-   replacement size has passed both live and saved-record capacity checks. */
-static bool track_bar_rebuild(int p, int t, const step_t *v, const uint8_t *have, int new_len)
+/* Rebuild one sparse track block after a bar insertion/removal. Only the
+   original records are staged; the destination is packed directly into the
+   temporary block. Capacity is checked before the shared pool is modified. */
+static bool track_bar_rebuild(int p, int t, const step_t *v, const uint8_t *have,
+                              int start, bool insert, int new_len)
 {
     uint32_t map[4] = {0, 0, 0, 0};
     uint8_t tmp[ST_MAPB + ST_MAXSTEPS * ST_MEL_SIZE];
     int k = blk(p, t), e = (int)esize(t), count = 0;
     uint32_t old_size = used_blk(k) ? (uint32_t)(off[k + 1] - off[k]) : 0u;
-    for (int s = 0; s < ST_MAXSTEPS; s++)
-        if (have[s]) map[s >> 5] |= 1u << (s & 31);
+    for (int d = 0; d < ST_MAXSTEPS; d++) {
+        int src;
+        if (insert) {
+            if (d < start + 16) src = d;
+            else if (d < start + 32) src = start + d - (start + 16);
+            else src = d - 16;
+        } else {
+            src = d < start ? d : d + 16;
+        }
+        if (src < 0 || src >= ST_MAXSTEPS || !have[src]) continue;
+        map[d >> 5] |= 1u << (d & 31);
+        pack(t, &v[src], tmp + ST_MAPB + count * e);
+        count++;
+    }
     for (int w = 0; w < 4; w++) {
         tmp[4 * w] = (uint8_t)map[w];
         tmp[4 * w + 1] = (uint8_t)(map[w] >> 8);
         tmp[4 * w + 2] = (uint8_t)(map[w] >> 16);
         tmp[4 * w + 3] = (uint8_t)(map[w] >> 24);
-    }
-    for (int s = 0; s < ST_MAXSTEPS; s++) if (have[s]) {
-        pack(t, &v[s], tmp + ST_MAPB + count * e);
-        count++;
     }
     uint32_t new_size = count ? ST_MAPB + (uint32_t)count * (uint32_t)e : 0u;
     uint32_t new_live = live_size(p) - old_size + new_size;
@@ -268,26 +277,14 @@ bool steps_insert_bar(int p, int t, int bar)
     if (p < 0 || p >= ST_PATTERNS || t < 0 || t >= ST_TRACKS || bar < 0 || bar >= 8)
         return false;
     int old_len = steps_len[p][t] ? steps_len[p][t] : 16;
-    int start = bar * 16, insert = start + 16;
+    int start = bar * 16;
     if (start >= old_len || old_len > ST_MAXSTEPS - 16) return false;
 
-    step_t before[ST_MAXSTEPS], after[ST_MAXSTEPS];
-    uint8_t have_before[ST_MAXSTEPS], have_after[ST_MAXSTEPS] = {0};
+    step_t before[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
     for (int s = 0; s < ST_MAXSTEPS; s++)
-        have_before[s] = steps_read(p, t, s, &before[s]);
-
-    /* Shift the tail right one bar, then place a copy of the selected bar
-       into the newly opened slot. The final 16 physical steps are discarded. */
-    for (int s = 0; s < ST_MAXSTEPS - 16; s++) if (have_before[s]) {
-        int d = s < insert ? s : s + 16;
-        after[d] = before[s];
-        have_after[d] = 1;
-    }
-    for (int j = 0; j < 16; j++) if (have_before[start + j]) {
-        after[insert + j] = before[start + j];
-        have_after[insert + j] = 1;
-    }
-    return track_bar_rebuild(p, t, after, have_after, old_len + 16);
+        have[s] = steps_read(p, t, s, &before[s]);
+    return track_bar_rebuild(p, t, before, have, start, true, old_len + 16);
 }
 
 bool steps_delete_bar(int p, int t, int bar)
@@ -298,23 +295,13 @@ bool steps_delete_bar(int p, int t, int bar)
     int start = bar * 16;
     if (old_len <= 16 || start >= old_len) return false;
 
-    step_t before[ST_MAXSTEPS], after[ST_MAXSTEPS];
-    uint8_t have_before[ST_MAXSTEPS], have_after[ST_MAXSTEPS] = {0};
+    step_t before[ST_MAXSTEPS];
+    uint8_t have[ST_MAXSTEPS];
     for (int s = 0; s < ST_MAXSTEPS; s++)
-        have_before[s] = steps_read(p, t, s, &before[s]);
-
-    /* Drop the selected bar and move every later step left by 16. */
-    for (int s = 0; s < ST_MAXSTEPS; s++) if (have_before[s]) {
-        int d;
-        if (s < start) d = s;
-        else if (s >= start + 16) d = s - 16;
-        else continue;
-        after[d] = before[s];
-        have_after[d] = 1;
-    }
+        have[s] = steps_read(p, t, s, &before[s]);
     int new_len = old_len - 16;
     if (new_len < 16) new_len = 16;
-    return track_bar_rebuild(p, t, after, have_after, new_len);
+    return track_bar_rebuild(p, t, before, have, start, false, new_len);
 }
 
 uint8_t steps_get(int p, int t, int s) { step_t v; steps_read(p, t, s, &v); return v.b; }
