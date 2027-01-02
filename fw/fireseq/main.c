@@ -924,6 +924,8 @@ static uint8_t m_cur[RT_MEL_TRACKS];             /* current note for each M33-M5
 static uint32_t flash_ms[RT_TRACKS];                   /* DRUM mode: when the sequencer last played each track */
 static bool rec_arm;
 static bool rec_arm_before_key;
+static bool fixed_rec_waiting, fixed_rec_active;
+static uint32_t fixed_rec_end_step;
 static int armed_track = -1; /* storage index: T1-T32 = 0-31, M33-M56 = 32-55 */
 static int arm_row_gesture = -1;
 static int held_mute_track = -1; /* storage-native track index (0-55) */
@@ -1399,6 +1401,10 @@ static void all_notes_off(void)
 static void stop(bool rewind)
 {
     count_in_active = false;
+    if (fixed_rec_active || fixed_rec_waiting) {
+        fixed_rec_waiting = fixed_rec_active = false;
+        rec_arm = false;
+    }
     if (playing && G.clock_out) midi_send1(0xFC);
     playing = false;
     ext_playing = false;
@@ -1693,7 +1699,7 @@ static void __attribute__((noinline)) paint(void)
         led_set(LED_STEP_Y, accent_on ? (((ms_ticks / 150) & 1) ? 7 : 0) : mode == MODE_STEP ? 7 : 1);
         led_set(LED_NOTE_Y, mode == MODE_STEP && audition_on ? 4 : 1);
         led_set(LED_DRUM_Y, mode == MODE_DRUM ? 7 : 1);
-        led_set(LED_REC_Y, rec_arm ? 7 : 0);
+        led_set(LED_REC_Y, fixed_rec_waiting || fixed_rec_active ? (((ms_ticks / 180u) & 1u) ? 7 : 1) : rec_arm ? 7 : 0);
         if (mode == MODE_MUTE && held_mute_track >= 0 && ctl_held_long(held_mute_ms, ms_ticks)) {
             led_set(LED_GRID_L, rt_tlen(CURPAT, held_mute_track) > 16 ? 5 : 1);
             led_set(LED_GRID_R, rt_tlen(CURPAT, held_mute_track) < MAXSTEPS ? 5 : 1);
@@ -3266,6 +3272,13 @@ static void record_in(uint8_t ch0, uint8_t note, uint8_t vel, uint32_t now)
     int in_ch = G.midi_in_ch ? G.midi_in_ch : 16;
     if (armed_track >= 0 && armed_track < RT_TRACKS && ch0 != (uint8_t)(in_ch - 1)) return;
     if (!playing && !ext_playing && !ext_clock) start(now);
+    if (fixed_rec_waiting && armed_track >= 0 && armed_track < RT_TRACKS) {
+        int len = rt_tlen(CURPAT, armed_track);
+        uint32_t origin = first_step_pending ? gstep : (gstep ? gstep - 1u : 0u);
+        fixed_rec_end_step = origin + (uint32_t)len;
+        fixed_rec_waiting = false;
+        fixed_rec_active = true;
+    }
     int lv = vel < 80 ? LV_SOFT : vel < 114 ? LV_NORMAL : LV_ACCENT;
     if (armed_track >= 0 && armed_track < RT_TRACKS) {
         int rt = armed_track;
@@ -4235,8 +4248,22 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             else set_mode(mode == MODE_DRUM ? MODE_STEP : MODE_DRUM);
             break;
         case IN_REC:
-            rec_arm_before_key = rec_arm;                 /* REC + track pad/row is a modifier gesture, not a REC toggle */
-            rec_arm = !rec_arm; dirty = true; break;
+            if (fire_held(IN_ALT)) {
+                if (armed_track >= 0 && armed_track < RT_TRACKS) {
+                    fixed_rec_waiting = true;
+                    fixed_rec_active = false;
+                    fixed_rec_end_step = 0;
+                    rec_arm = true;
+                    status_brief("FIXED REC");
+                } else {
+                    status_brief("ARM TRACK");
+                }
+            } else {
+                rec_arm_before_key = rec_arm;           /* REC + track pad/row is a modifier gesture, not a REC toggle */
+                rec_arm = !rec_arm;
+                fixed_rec_waiting = fixed_rec_active = false;
+            }
+            dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
             if (mode == MODE_MUTE && fire_held(IN_STOP) && held_mute_track >= 0 &&
@@ -5188,6 +5215,9 @@ int main(void)
             if (pending >= 0 && (int32_t)(now - (step_start_us + ((pending & 1) ? swing_us() : 0))) >= 0) {
                 play_step((uint32_t)pending, now);
                 pending = -1;
+            }
+            if (fixed_rec_active && gstep >= fixed_rec_end_step) {
+                stop(false);
             }
             if (G.clock_out && clock_k < 6 && (int32_t)(now - (step_start_us + (uint32_t)clock_k * step_us() / 6)) >= 0) {
                 midi_send1(0xF8);
