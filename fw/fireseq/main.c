@@ -931,6 +931,7 @@ static uint8_t mute_pat_page; /* visible MUTE launcher bank: 8 patterns per page
 static bool held_mute_used;
 static bool held_mute_pending;
 static uint32_t held_mute_ms;
+static int stop_combo_bar = -1; /* MUTE playhead bar captured before STOP rewinds */
 static int mute_copy_track_src = -1, mute_copy_pat_src = -1, mute_pat_pending = -1; /* MUTE copy source / deferred pattern tap */
 static int mute_copy_track_src_pat = -1, mute_copy_track_dst_pat = -1;
 static uint32_t mute_copy_pat_ms;
@@ -4187,7 +4188,11 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             ps_down = false; dirty = true;
             continue;
         }
-        if (!down) { if (idx == IN_SHIFT || idx == IN_ALT || idx == IN_PERFORM || idx == IN_PATSONG) dirty = true; continue; }
+        if (!down) {
+            if (idx == IN_STOP) stop_combo_bar = -1;
+            if (idx == IN_SHIFT || idx == IN_ALT || idx == IN_PERFORM || idx == IN_PATSONG) dirty = true;
+            continue;
+        }
         switch (idx) {
         case IN_PLAY:
             if (fire_held(IN_SHIFT)) {
@@ -4205,6 +4210,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             } else start(now);
             break;
         case IN_STOP:
+            stop_combo_bar = (mode == MODE_MUTE && held_mute_track >= 0 &&
+                              ctl_held_long(held_mute_ms, ms_ticks))
+                           ? mute_current_bar() : -1;
             stop(true); break;
         case IN_PATSONG:                            /* MUTE-mode pattern launcher; holding while tapping patterns builds a chain. */
             if (fire_held(IN_SHIFT)) {
@@ -4237,7 +4245,9 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
                 ctl_held_long(held_mute_ms, ms_ticks)) {
                 held_mute_used = true;
                 held_mute_pending = false;
-                rt_track_bar_edit(held_mute_track, mute_current_bar(), idx == IN_GRID_R);
+                int bar = stop_combo_bar >= 0 ? stop_combo_bar : mute_current_bar();
+                play_start_page = (uint8_t)bar;
+                rt_track_bar_edit(held_mute_track, bar, idx == IN_GRID_R);
             } else if (mode == MODE_STEP && fire_held(IN_STOP) && hold.n &&
                        held_t >= 0 && held_s >= 0 &&
                        ctl_held_long(hold.e[hold.n - 1].at, ms_ticks)) {
