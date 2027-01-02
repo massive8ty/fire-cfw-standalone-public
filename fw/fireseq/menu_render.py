@@ -22,14 +22,8 @@ arrays = {m.group(1): re.findall(r'"([^"]*)"', m.group(2))
 titles = re.findall(r'"([^"]*)"', re.search(r"MENU_TITLE\[MENU_PAGES\] = \{(.*?)\};", SRC, re.S).group(1))
 body = re.search(r"static const mitem_t MENU\[\] = \{(.*?)\n\};", SRC, re.S).group(1)
 items = re.findall(r'\{"([^"]*)",\s*(\d+),\s*(MK_\w+),\s*([^,]+),\s*([^,]+),\s*(?:\.names = )?([^}]+)', body)
-_help = re.search(r"static const char \*const help_pages\[\] = \{(.*?)\n\};", SRC, re.S).group(1)
-_pages = re.split(r"/\* page (\d+) \*/", _help)[1:]
-_rows = [(name, page) for page, block in zip(_pages[::2], _pages[1::2])
-         for name in re.findall(r'"([^"]*)\\0"', block)]
-items += [(n, pg, "MK_INFO", "0", "0", "0") for n, pg in _rows]
-
 WIDEST = {"MK_SUB": ">", "MK_TEMPO": "300 bpm", "MK_SWING": "75%", "MK_CLOCK": "off", "MK_KBANK": "4",
-          "MK_KSEL": "4D", "MK_KFN": "CC 127", "MK_KCH": "ch 16", "MK_KMODE": "absolute", "MK_INFO": "",
+          "MK_KSEL": "4D", "MK_KFN": "CC 127", "MK_KCH": "ch 16", "MK_KMODE": "absolute",
           "MK_ACT": "", "MK_ROOT": "C#-1", "MK_SPEED": "x4.00", "MK_EFFECT": "Scanner", "MK_ROOM": "6826"}
 # v0.35 About rows: the widest each can be (crash.c crash_about_value; crash_test checks the 13-character cap, the short
 # cause <= 10 and stage <= 9). The version is main.c's FW_VERSION, read from the source.
