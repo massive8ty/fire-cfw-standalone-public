@@ -1458,6 +1458,34 @@ static void rt_track_length_step(int rt, int dir)
     dirty = true;
 }
 
+static int mute_current_bar(void)
+{
+    int bars = pat_bars(CURPAT);
+    if (bars < 1) bars = 1;
+    if (playing || ext_playing)
+        return (int)(((gstep ? gstep - 1u : 0u) / PAGE) % (uint32_t)bars);
+    int bar = play_start_page;
+    return bar < bars ? bar : bars - 1;
+}
+static void rt_track_bar_edit(int rt, int bar, bool duplicate)
+{
+    if (rt < 0 || rt >= RT_TRACKS) return;
+    bool ok = duplicate ? steps_insert_bar(CURPAT, rt, bar)
+                        : steps_delete_bar(CURPAT, rt, bar);
+    if (!ok) {
+        status_brief(duplicate ? "bar copy failed" : "bar delete failed");
+        return;
+    }
+    edited_pattern(CURPAT);
+    if (!duplicate && mode == MODE_MUTE) {
+        int last = pat_bars(CURPAT) - 1;
+        if (last < 0) last = 0;
+        if (play_start_page > last) play_start_page = (uint8_t)last;
+    }
+    status_brief(duplicate ? "bar duplicated" : "bar deleted");
+    dirty = true;
+}
+
 static void paint_mute(void)
 {
     bool alt = fire_held(IN_ALT) && !fire_held(IN_SHIFT);
@@ -4205,7 +4233,19 @@ static void __attribute__((noinline)) handle_events(uint32_t now)
             rec_arm = !rec_arm; dirty = true; break;
         case IN_GRID_L:
         case IN_GRID_R:
-            if (mode == MODE_DRUM) {
+            if (mode == MODE_MUTE && fire_held(IN_STOP) && held_mute_track >= 0 &&
+                ctl_held_long(held_mute_ms, ms_ticks)) {
+                held_mute_used = true;
+                held_mute_pending = false;
+                rt_track_bar_edit(held_mute_track, mute_current_bar(), idx == IN_GRID_R);
+            } else if (mode == MODE_STEP && fire_held(IN_STOP) && hold.n &&
+                       held_t >= 0 && held_s >= 0 &&
+                       ctl_held_long(hold.e[hold.n - 1].at, ms_ticks)) {
+                int rt = held_t, bar = held_s / PAGE;
+                ctl_hold_turned(&hold);
+                hold_sync();
+                rt_track_bar_edit(rt, bar, idx == IN_GRID_R);
+            } else if (mode == MODE_DRUM) {
                 /* MFX is an effect selector only; GRID does not page parameters. */
                 dirty = true;
             }
