@@ -56,9 +56,9 @@ bool sonicell_patch_name_response_parse(const uint8_t *message, size_t length,
 bool sonicell_rhythm_tone_name_address(unsigned part, unsigned key, uint8_t address[4])
 {
     if (!address || part >= 16u || key < 21u || key > 108u) return false;
-    /* Roland addresses are base-128. Key 21 starts at 00 10 00;
-       each successive key advances two address units. */
-    unsigned offset = (key - 21u) * 2u;
+    /* The Rhythm Tone name table is indexed from MIDI key 13; each key
+       advances two base-128 address units. The editable key range starts at 21. */
+    unsigned offset = (key - 13u) * 2u;
     address[0] = (uint8_t)(0x11u + part / 4u);
     address[1] = (uint8_t)((part % 4u) * 0x20u + 0x10u + (offset >> 7));
     address[2] = (uint8_t)(offset & 0x7fu);
