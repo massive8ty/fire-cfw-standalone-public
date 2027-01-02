@@ -5221,7 +5221,17 @@ int main(void)
                 clock_k++;
             }
         }
-        if (fixed_rec_active && gstep >= fixed_rec_end_step) stop(false);
+        if (fixed_rec_active && gstep >= fixed_rec_end_step) {
+            /* End the recording take at the track boundary without stopping
+               the sequencer: playback and clock output continue normally. */
+            uint32_t rec_end_now = us_now();
+            for (int i = 0; i < NRECP; i++)
+                if (recp[i].key) rec_finish(i, rec_end_now);
+            fixed_rec_active = false;
+            fixed_rec_waiting = false;
+            rec_arm = false;
+            dirty = true;
+        }
         crash_stage(ST_QUEUES);
         timing_poll(now, false);
         for (int i = 0; i < NOFFS; i++)
